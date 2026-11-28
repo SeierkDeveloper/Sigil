@@ -572,6 +572,20 @@ CREATE TABLE IF NOT EXISTS disclosures (
 );
 CREATE INDEX IF NOT EXISTS disclosures_by_user ON disclosures (user_id, created_at);
 
+-- Zero-knowledge proofs of membership: the tag of each epoch of a team space's
+-- key, Poseidon2 of a key derived from it, which a member sets when it is
+-- missing (an admin may set it again), and when the epoch began, written when a
+-- removal gave the space a new key. The tag says nothing about the key.
+CREATE TABLE IF NOT EXISTS space_epochs (
+  space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  epoch INTEGER NOT NULL,
+  started_at TEXT,
+  tag TEXT,
+  tag_by TEXT,
+  tag_at TEXT,
+  PRIMARY KEY (space_id, epoch)
+);
+
 -- The emergency card: ciphertext under a key that lives only in the link's
 -- fragment, which the server never receives. owner_box is that key and the
 -- card under the vault key. One card per vault; re-issuing replaces it.

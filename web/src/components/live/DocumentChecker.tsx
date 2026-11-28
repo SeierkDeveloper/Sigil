@@ -5,7 +5,9 @@
 // receipt of the AI self. Each is recognised by its format line. Nothing about
 // it is sent anywhere, except the hours whose published roots are looked up, a
 // receipt's fingerprint when its proof is asked for, and its self key when the
-// identity statement behind it is read.
+// identity statement behind it is read. A zero-knowledge proof is checked by
+// the proof worker, which loads only when one is opened; it receives the proof
+// and its public values, which are on this page already.
 
 import { useEffect, useState } from "react";
 import {
@@ -27,6 +29,7 @@ import {
   type CertificateCheck,
 } from "@sigil/core";
 import { chainRoots, siteRoots, type ChainInfo } from "@/lib/roots";
+import { stageShare, stageText, zkChecker, type ZkProgress } from "@/zk/client";
 
 interface Outcome {
   ok: boolean;
@@ -37,9 +40,13 @@ interface Outcome {
   checks: CertificateCheck[];
   /** Whether it rests on the site's seals. */
   seals: boolean;
+  /** For a proof of a fact: whether it is a zero-knowledge proof, and what it shows and keeps hidden. */
+  zeroKnowledge?: boolean;
+  shown?: string[];
+  hidden?: string[];
 }
 
-type State = { kind: "idle" } | { kind: "loading" } | { kind: "error"; reason: string } | { kind: "done"; outcome: Outcome; chain: boolean };
+type State = { kind: "idle" } | { kind: "loading"; progress?: ZkProgress | null } | { kind: "error"; reason: string } | { kind: "done"; outcome: Outcome; chain: boolean };
 
 async function sources() {
   let chain: ChainInfo | null = null;
@@ -120,7 +127,15 @@ async function checkReceiptDocument(text: string, chain: ChainInfo | null, perio
   };
 }
 
-export async function checkDocument(text: string): Promise<State> {
+/** The site's record of a team space's tag, for a membership proof made on this site. */
+async function spaceTag(space: string, epoch: number) {
+  const r = await fetch(`/api/spaces/${encodeURIComponent(space)}/proof-tag/${epoch}`, { cache: "no-store" });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error("The space's record could not be read.");
+  return ((await r.json()) as { tag: { tag: string; current: boolean; endedAt: string | null } }).tag;
+}
+
+export async function checkDocument(text: string, onProgress?: (p: ZkProgress) => void): Promise<State> {
   let format = "";
   try {
     const v = JSON.parse(text) as { format?: unknown; receipt?: { format?: unknown } };
@@ -134,9 +149,24 @@ export async function checkDocument(text: string): Promise<State> {
     if (format === DISCLOSURE_FORMAT) {
       const d = parseDisclosure(text);
       const same = d.statement.origin === window.location.origin;
-      const r = await verifyDisclosure(d, { published: same ? siteRoots() : undefined, onChain });
+      const zk = d.version === 2 ? zkChecker(onProgress) : undefined;
+      const r = await verifyDisclosure(d, { published: same ? siteRoots() : undefined, onChain, zk, spaceTag: same ? spaceTag : undefined });
       if (!same) r.checks.push({ name: "published", ok: false, detail: `This proof was made on ${d.statement.origin}. Check it on that site to compare its roots with the seals it publishes.` });
-      return { kind: "done", chain: !!chain, outcome: { ok: r.ok && same, kind: "A proof of a fact", headline: r.claim, attestedBy: r.attestedBy, checks: r.checks, seals: true } };
+      return {
+        kind: "done",
+        chain: !!chain,
+        outcome: {
+          ok: r.ok && same,
+          kind: r.zeroKnowledge ? "A zero-knowledge proof of a fact" : "A proof of a fact",
+          headline: r.claim,
+          attestedBy: r.attestedBy,
+          checks: r.checks,
+          seals: true,
+          zeroKnowledge: r.zeroKnowledge,
+          shown: r.shown,
+          hidden: r.hidden,
+        },
+      };
     }
     if (format === AGREEMENT_FORMAT) {
       const a = parseAgreement(text);
@@ -174,7 +204,8 @@ export function DocumentChecker() {
         if (!r.ok) throw new Error((JSON.parse(body) as { error?: string }).error ?? "This proof could not be loaded.");
         if (!alive) return;
         setText(body);
-        setState(await checkDocument(body));
+        setState({ kind: "loading" });
+        setState(await checkDocument(body, (p) => alive && setState({ kind: "loading", progress: p })));
       })
       .catch((err) => alive && setState({ kind: "error", reason: (err as Error).message }));
     return () => {
@@ -184,7 +215,7 @@ export function DocumentChecker() {
 
   const run = async (value = text) => {
     setState({ kind: "loading" });
-    setState(await checkDocument(value));
+    setState(await checkDocument(value, (p) => setState({ kind: "loading", progress: p })));
   };
 
   return (
@@ -216,6 +247,14 @@ export function DocumentChecker() {
       <button type="button" className="button button-primary" disabled={!text.trim() || state.kind === "loading"} onClick={() => void run()}>
         {state.kind === "loading" ? "Checking" : "Check it"}
       </button>
+      {state.kind === "loading" && state.progress ? (
+        <div className="prove-progress" role="status" aria-live="polite">
+          <div className="prove-progress-track" aria-hidden="true">
+            <span style={{ width: `${Math.round(stageShare(state.progress) * 100)}%` }} />
+          </div>
+          <p className="small">{stageText(state.progress, "check")}</p>
+        </div>
+      ) : null}
       {state.kind === "error" ? (
         <div className="verifier-result" data-ok="false" role="status" data-testid="document-result">
           <p className="verifier-verdict">Not verified</p>
@@ -230,6 +269,22 @@ export function DocumentChecker() {
             <p className="document-headline" data-testid="document-headline">
               {state.outcome.headline}
             </p>
+          ) : null}
+          {state.outcome.shown?.length || state.outcome.hidden?.length ? (
+            <dl className="prove-parts document-parts" data-testid="document-parts">
+              <div>
+                <dt>Seen by anyone checking</dt>
+                {state.outcome.shown?.map((x) => (
+                  <dd key={x}>{x}</dd>
+                ))}
+              </div>
+              <div>
+                <dt>What stayed hidden</dt>
+                {state.outcome.hidden?.map((x) => (
+                  <dd key={x}>{x}</dd>
+                ))}
+              </div>
+            </dl>
           ) : null}
           <ul className="proof-steps certificate-checks">
             {state.outcome.checks.map((c, i) => (

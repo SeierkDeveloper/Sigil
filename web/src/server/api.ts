@@ -160,7 +160,7 @@ import { appBackup, backupAppIds, listRuns, recordAppRun, recordRun, setBackupAp
 import { assertNotMoved, cancelMove, fetchMove, fetchRemote, finishMove, health, notifyOldNode, recordArrival, remoteOrigin, sendMove, startMove, vaultNodes } from "./nodes";
 import { captureByToken, captureInto, captureText, captureVaultKey, createCaptureKey, listCaptureKeys, revokeCaptureKey, type CaptureAuth } from "./captures";
 import { askInSession, book, closeSession, ownerSessions, publicOffer, saveOffer, sessionQuestionStatus, sessionStatus } from "./sessions";
-import { addHeir, leaveSpace, removeHeir } from "./spaces";
+import { addHeir, leaveSpace, removeHeir, setSpaceProofTag, spaceProofTag } from "./spaces";
 import { immuneRounds } from "./immune";
 
 // ---------------------------------------------------------------- input shapes
@@ -1795,6 +1795,23 @@ route("GET", "proofs/:id", (ctx, [proofId]) => {
 });
 
 route("GET", "proof/space/:id", (ctx, [spaceId]) => json({ entry: spaceJoinEntry(ctx.db, userOf(ctx), spaceId) }));
+
+// The tag of a team space's key for one epoch: set by a member for zero-knowledge proofs of membership, read by anyone checking one.
+route("PUT", "spaces/:id/proof-tag", async (ctx, [spaceId]) => {
+  const userId = userOf(ctx);
+  rateLimit(`space-tag:${userId}`, 30, 60_000);
+  const body = parse(z.object({ epoch: z.number().int().min(1), tag: hex32 }), await readJson(ctx.req, 4 * KB));
+  setSpaceProofTag(ctx.db, userId, spaceId, body.epoch, body.tag);
+  return json({ ok: true });
+});
+
+route("GET", "spaces/:id/proof-tag/:epoch", (ctx, [spaceId, epoch]) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  const n = Number(epoch);
+  const tag = Number.isInteger(n) && n >= 1 ? spaceProofTag(ctx.db, spaceId, n) : null;
+  if (!tag) throw new HttpError(404, "This site has no tag for that space's key.", "no_tag");
+  return new Response(JSON.stringify({ tag }), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+});
 
 // ---- the emergency card: ciphertext under a key the server never receives
 

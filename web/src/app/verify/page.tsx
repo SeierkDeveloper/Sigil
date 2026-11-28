@@ -9,7 +9,7 @@ import { DocumentChecker } from "@/components/live/DocumentChecker";
 
 export const metadata: Metadata = {
   title: "Verify",
-  description: "Check a Sigil seal, a read-log entry, a life certificate, a proof of a fact, a sealed agreement, an identity statement, a knowledge pack or a receipt of an AI self: in your browser, or with a few lines of your own code.",
+  description: "Check a Sigil seal, a read-log entry, a life certificate, a proof of a fact (zero-knowledge proofs included), a sealed agreement, an identity statement, a knowledge pack or a receipt of an AI self: in your browser, or with a few lines of your own code.",
 };
 
 const rules = `leaf  = SHA-256( 0x00 || data )
@@ -135,9 +135,9 @@ export default function VerifyPage() {
               </p>
               <ol className="mini-steps">
                 <li>
-                  <strong>A proof of a fact.</strong> One claim, signed by the vault&apos;s key, with its evidence, and the statement sealed in the hour it was made.
-                  Sealed history and team spaces are checked in full here. A single field or an age is the owner&apos;s own statement: signed and committed, not checked by anyone
-                  else.
+                  <strong>A proof of a fact.</strong> One claim, signed by the vault&apos;s key, and the statement sealed in the hour it was made. A date, an age, a number,
+                  one of a list or a team space comes with a zero-knowledge proof: this page checks it, so the comparison is computed here while the value stays hidden. A
+                  single field is shown as written, and sealed history is checked in full from two sealed hours.
                 </li>
                 <li>
                   <strong>A sealed agreement.</strong> The text and both parties hash to the fingerprint both vaults signed, and the fingerprint is in the seal of the hour it was
@@ -155,8 +155,9 @@ export default function VerifyPage() {
                 </li>
               </ol>
               <p className="muted">
-                None of these says who a person is. A proof of an age rests on what the owner wrote in their own vault; zero-knowledge proofs, where nobody sees the date and a
-                checker still computes the age, are on the <Link href="/roadmap">roadmap</Link>.
+                None of these says who a person is. A zero-knowledge proof shows that the value its vault committed to meets the claim, and the checker computes that without
+                seeing it; the value itself is still what the owner wrote in their own vault, not a document anyone else checked. The checker for these proofs loads only when
+                one is opened, from this site.
               </p>
             </div>
             <div className="panel">

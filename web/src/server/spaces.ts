@@ -206,6 +206,8 @@ export function rotateSpace(
     if (!sameSet((r.heirs ?? []).map((h) => h.id), heirIds)) throw stale();
     const at = now();
     db.prepare("UPDATE spaces SET meta = ?, epoch = ?, updated_at = ? WHERE id = ?").run(r.meta, r.epoch, at, spaceId);
+    // When the new key began: a membership proof made with an older key after this time does not hold.
+    db.prepare("INSERT INTO space_epochs (space_id, epoch, started_at) VALUES (?, ?, ?) ON CONFLICT (space_id, epoch) DO UPDATE SET started_at = excluded.started_at").run(spaceId, r.epoch, at);
     const mem = db.prepare("UPDATE space_memories SET head = ?, body = ?, size = ? WHERE id = ? AND space_id = ?");
     for (const m of r.memories) mem.run(m.head, m.body!, m.head.length + m.body!.length, m.id, spaceId);
     const upd = db.prepare("UPDATE space_members SET sealed_key = ?, tag = ?, label = ? WHERE id = ? AND space_id = ?");
@@ -460,4 +462,39 @@ export function heirsTick(db: Db): number {
   let n = 0;
   for (const r of released) n += tx(db, () => releaseHeirs(db, String(r.user_id)));
   return n;
+}
+
+// ---------------------------------------------------------------- tags for membership proofs
+
+export interface SpaceProofTag {
+  space: string;
+  epoch: number;
+  tag: string;
+  current: boolean;
+  /** When the next epoch's key replaced this one, if it was replaced since the site keeps these times. */
+  endedAt: string | null;
+}
+
+/** Sets the tag of the space's current epoch. A member sets it when it is missing; an admin may set it again. */
+export function setSpaceProofTag(db: Db, userId: string, spaceId: string, epoch: number, tag: string): void {
+  tx(db, () => {
+    const me = need(db, spaceId, { kind: "vault", userId }, "read");
+    const s = spaceRow(db, spaceId);
+    if (epoch !== Number(s.epoch)) throw new HttpError(409, "The space has a newer key. Reload and try again.", "stale");
+    const row = db.prepare("SELECT tag FROM space_epochs WHERE space_id = ? AND epoch = ?").get(spaceId, epoch) as Row | undefined;
+    if (row?.tag && String(row.tag) !== tag && me.role !== "admin") throw new HttpError(409, "This space's tag is already set. Ask an admin of the space to set it again.", "tag_set");
+    db.prepare(
+      "INSERT INTO space_epochs (space_id, epoch, tag, tag_by, tag_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (space_id, epoch) DO UPDATE SET tag = excluded.tag, tag_by = excluded.tag_by, tag_at = excluded.tag_at",
+    ).run(spaceId, epoch, tag, me.id, now());
+  });
+}
+
+/** The public record of a space's tag for one epoch, for anyone checking a membership proof. Null when there is none. */
+export function spaceProofTag(db: Db, spaceId: string, epoch: number): SpaceProofTag | null {
+  const s = db.prepare("SELECT epoch FROM spaces WHERE id = ?").get(spaceId) as Row | undefined;
+  if (!s) return null;
+  const row = db.prepare("SELECT tag FROM space_epochs WHERE space_id = ? AND epoch = ?").get(spaceId, epoch) as Row | undefined;
+  if (!row?.tag) return null;
+  const nextStart = db.prepare("SELECT started_at FROM space_epochs WHERE space_id = ? AND epoch = ?").get(spaceId, epoch + 1) as Row | undefined;
+  return { space: spaceId, epoch, tag: String(row.tag), current: Number(s.epoch) === epoch, endedAt: nextStart?.started_at ? String(nextStart.started_at) : null };
 }

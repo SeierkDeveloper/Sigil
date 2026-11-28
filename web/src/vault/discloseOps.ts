@@ -3,13 +3,22 @@
 // statement's hash goes to the server for the log. Once that hour is sealed,
 // the proof is completed with the sealed entry and can be downloaded or shared
 // by link. The proof itself is kept under the vault key.
+//
+// Version 2 proofs (zero knowledge) are made here too: the hidden value, its
+// salt and the space key stay on this device; the proof worker computes the
+// commitment and the proof, and only the statement's hash goes to the server.
 
 import {
   AAD,
   beforeClaim,
   commitFields,
   decryptJson,
+  disclosureHash,
   encryptJson,
+  makeZkDisclosure,
+  spaceProofKey,
+  COMMIT_KIND,
+  encodeSpace,
   fieldClaim,
   historyClaim,
   memoryFields,
@@ -18,12 +27,15 @@ import {
   statementHash,
   vaultSigningKey,
   type CertificateHour,
+  type AnyDisclosure,
   type Claim,
   type Disclosure,
+  type ZkRequest,
   type Memory,
   type SealedEntry,
 } from "@sigil/core";
 import type { Api } from "./api";
+import { zkEngine, type ZkProgress } from "@/zk/client";
 import type { Unlocked } from "./ops";
 
 export interface ServerDisclosure {
@@ -37,16 +49,18 @@ export interface DisclosureView {
   id: string;
   published: boolean;
   createdAt: string;
-  proof: Disclosure | null;
+  proof: AnyDisclosure | null;
+  /** For a proof just made on this device: how long making it took, in milliseconds. */
+  ms?: number;
 }
 
 export async function openDisclosures(vault: Unlocked, rows: ServerDisclosure[]): Promise<{ disclosures: DisclosureView[]; unreadable: number }> {
   let unreadable = 0;
   const disclosures: DisclosureView[] = [];
   for (const r of rows) {
-    let proof: Disclosure | null = null;
+    let proof: AnyDisclosure | null = null;
     try {
-      proof = await decryptJson<Disclosure>(vault.key, r.box, AAD.disclosure(r.id));
+      proof = await decryptJson<AnyDisclosure>(vault.key, r.box, AAD.disclosure(r.id));
     } catch {
       unreadable++;
     }
@@ -61,13 +75,63 @@ interface PresenceProofs {
   hours: CertificateHour[];
 }
 
+/** Writes a signed proof's hash into the log and keeps the proof under the vault key. */
+export async function keep(api: Api, vault: Unlocked, d: AnyDisclosure): Promise<DisclosureView> {
+  const id = randomId();
+  const r = await api.post<{ disclosure: ServerDisclosure }>("disclosures", { id, hash: d.version === 2 ? disclosureHash(d) : statementHash(d.statement), box: await encryptJson(vault.key, d, AAD.disclosure(id)) });
+  return { id, published: false, createdAt: r.disclosure.createdAt, proof: d };
+}
+
 /** Signs a claim and writes its hash into the log. */
 async function make(api: Api, vault: Unlocked, claim: Claim, base: { origin: string; periodSeconds: number }): Promise<DisclosureView> {
   const key = await vaultSigningKey(vault.raw);
-  const d = signDisclosure(key, { origin: base.origin, periodSeconds: base.periodSeconds, signingKey: key.publicKey, issuedAt: new Date().toISOString(), claim });
-  const id = randomId();
-  const r = await api.post<{ disclosure: ServerDisclosure }>("disclosures", { id, hash: statementHash(d.statement), box: await encryptJson(vault.key, d, AAD.disclosure(id)) });
-  return { id, published: false, createdAt: r.disclosure.createdAt, proof: d };
+  const d: Disclosure = signDisclosure(key, { origin: base.origin, periodSeconds: base.periodSeconds, signingKey: key.publicKey, issuedAt: new Date().toISOString(), claim });
+  return keep(api, vault, d);
+}
+
+/** The site's address and seal period, for a statement. */
+async function siteBase(): Promise<{ origin: string; periodSeconds: number }> {
+  const r = await fetch("/api/seals?limit=1", { cache: "no-store", credentials: "same-origin" });
+  const body = r.ok ? ((await r.json()) as { periodSeconds?: number }) : {};
+  return { origin: window.location.origin, periodSeconds: body.periodSeconds ?? 3600 };
+}
+
+/**
+ * A zero-knowledge proof of a claim about a hidden value, made in this browser.
+ * The value is read from the memory here and never sent; the claim is refused if
+ * the value does not meet it.
+ */
+export async function proveHidden(api: Api, vault: Unlocked, request: ZkRequest, progress?: (p: ZkProgress) => void): Promise<DisclosureView> {
+  const t0 = performance.now();
+  const key = await vaultSigningKey(vault.raw);
+  const d = await makeZkDisclosure(zkEngine(progress), key, await siteBase(), request);
+  const ms = Math.round(performance.now() - t0);
+  return { ...(await keep(api, vault, d)), ms };
+}
+
+/**
+ * A zero-knowledge proof that this vault holds a team space's key as it is now,
+ * without showing which member it is. The space's tag for this key is set first
+ * when the site has none; the proof is refused when the site's tag is not this key's.
+ */
+export async function proveSpaceMember(api: Api, vault: Unlocked, space: { id: string; name: string; epoch: number; raw: Uint8Array }, progress?: (p: ZkProgress) => void): Promise<DisclosureView> {
+  const t0 = performance.now();
+  const key = await vaultSigningKey(vault.raw);
+  const engine = zkEngine(progress);
+  const secret = await spaceProofKey(space.raw, space.id, space.epoch);
+  const tag = "0x" + (await engine.hash([COMMIT_KIND.space, encodeSpace(space.id), secret])).toString(16).padStart(64, "0");
+  const res = await fetch(`/api/spaces/${encodeURIComponent(space.id)}/proof-tag/${space.epoch}`, { cache: "no-store", credentials: "same-origin" });
+  const site = res.ok ? ((await res.json()) as { tag: { tag: string } }).tag.tag : null;
+  if (site !== tag) {
+    try {
+      await api.put(`spaces/${space.id}/proof-tag`, { epoch: space.epoch, tag });
+    } catch (err) {
+      throw new Error(site ? `This site holds another tag for the space's key, so a proof would not check. ${(err as Error).message}` : (err as Error).message);
+    }
+  }
+  const d = await makeZkDisclosure(engine, key, await siteBase(), { kind: "spaceMember", space: space.id, label: space.name, epoch: space.epoch, key: secret });
+  const ms = Math.round(performance.now() - t0);
+  return { ...(await keep(api, vault, d)), ms };
 }
 
 async function site(api: Api): Promise<PresenceProofs> {

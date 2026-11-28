@@ -180,7 +180,7 @@ Fr constant MINUS_ONE = Fr.wrap(MODULUS - 1);
 Fr constant ONE = Fr.wrap(1);
 Fr constant ZERO = Fr.wrap(0);
 
-// SmallSubgroupIPA opening-claim layout — mirrors SMALL_IPA_CLAIMS in
+// SmallSubgroupIPA opening-claim layout - mirrors SMALL_IPA_CLAIMS in
 // barretenberg/cpp/src/barretenberg/commitment_schemes/small_subgroup_ipa/small_subgroup_ipa_utils.hpp.
 uint256 constant NUM_SMALL_IPA_OPENING_CLAIMS = 5;
 uint256 constant SMALL_IPA_BOUNDARY_OPENING_IDX = 3;
@@ -2306,7 +2306,7 @@ abstract contract BaseZKHonkVerifier is IVerifier {
         mem.denominators[SMALL_IPA_BOUNDARY_OPENING_IDX] = ONE.div(tp.shplonkZ - ONE);
         mem.denominators[NUM_SMALL_IPA_OPENING_CLAIMS - 1] = mem.denominators[0];
 
-        // Iterate the opening claims in three segments — the inner loops can't be merged without an extra induction
+        // Iterate the opening claims in three segments - the inner loops can't be merged without an extra induction
         // variable, which pushes us into stack-too-deep.
         for (uint256 i = 0; i < SMALL_IPA_BOUNDARY_OPENING_IDX; i++) {
             Fr scalingFactor = mem.denominators[i] * mem.batchingChallenge;
@@ -2356,7 +2356,7 @@ abstract contract BaseZKHonkVerifier is IVerifier {
         pair.P_0 = batchMul(commitments, scalars);
         pair.P_1 = negateInplace(quotient_commitment);
 
-        // Aggregate pairing points (skip if default/infinity — no recursive verification occurred)
+        // Aggregate pairing points (skip if default/infinity - no recursive verification occurred)
         if (!arePairingPointsDefault(proof.pairingPointObject)) {
             Fr recursionSeparator = generateRecursionSeparator(proof.pairingPointObject, pair.P_0, pair.P_1);
             (Honk.G1Point memory P_0_other, Honk.G1Point memory P_1_other) =

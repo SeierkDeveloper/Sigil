@@ -176,7 +176,15 @@ const publicEndpoints: Endpoint[] = [
     path: "/api/proofs/:id",
     summary: "A proof of a fact its owner shared by link: one claim, its evidence, the signature and the sealed entry of the statement.",
     response: `{ "format": "sigil-disclosure", "version": 1, "statement": { "claim": { "kind": "field", "opening": { "name": "Nationality", "value": "...", "salt": "...", "index": 2, "proof": ["0x..."] }, "commitment": "0x..." }, "...": "..." }, "signature": "...", "anchor": { "kind": "disclose", "memoryId": "0x...", "hour": 496233, "proof": ["0x..."], "root": "0x..." } }`,
-    notes: "404 no_proof once the owner takes it down. How to check one is on the verify page.",
+    notes: "404 no_proof once the owner takes it down. Version 2 is a zero-knowledge proof: the claim holds a commitment instead of the value, and \"proof\" holds the UltraHonk proof and its circuit. How to check either is on the verify page and in part 8 of the open standard.",
+  },
+  {
+    id: "space-proof-tag",
+    method: "GET",
+    path: "/api/spaces/:id/proof-tag/:epoch",
+    summary: "The tag of one key of a team space, which a zero-knowledge proof of membership is checked against: whether that key is still the space's, and when a newer key replaced it.",
+    response: `{ "tag": { "space": "...", "epoch": 1, "tag": "0x...", "current": true, "endedAt": null } }`,
+    notes: "404 no_tag when no member has set one for that key. A member sets it when it is missing and an admin may set it again; it says nothing about the key itself.",
   },
   {
     id: "emergency-card",
