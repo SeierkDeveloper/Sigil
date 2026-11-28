@@ -10,7 +10,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "vectors": "SIGIL_WRITE_VECTORS=1 vitest run test/spec.test.ts"
+    "vectors": "SIGIL_WRITE_VECTORS=1 vitest run test/spec.test.ts",
+    "circuits": "SIGIL_WRITE_CIRCUITS=1 vitest run test/zk-circuits.test.ts && SIGIL_WRITE_CIRCUITS=fixtures vitest run test/zk-circuits.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.11.0",
@@ -22,7 +23,10 @@
     "shamir-secret-sharing": "0.0.4"
   },
   "devDependencies": {
+    "@aztec/bb.js": "5.3.0",
     "@huggingface/tokenizers": "^0.2.0",
+    "@noir-lang/noir_js": "1.0.0",
+    "@noir-lang/noir_wasm": "1.0.0",
     "@types/node": "^26.6.6",
     "onnxruntime-web": "^1.31.1",
     "typescript": "^5.9.3",

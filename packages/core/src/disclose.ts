@@ -12,7 +12,9 @@
 //   before    a date field (a birth date) is before a given date. The date stays
 //             hidden. This is the owner's own statement: it is committed, so it
 //             can be opened later, but nothing here computes the comparison for
-//             the checker. Zero-knowledge proofs for it are on the roadmap.
+//             the checker. Version 2 (zk.ts) proves it instead: the vault makes
+//             version 2 proofs for dates, numbers, lists and team spaces, and
+//             this file checks both versions.
 //   history   the vault has at least N months of sealed history: the first and a
 //             latest sealed presence statement, each signed by the same key and
 //             each with its proof. Checked in full by anyone.
@@ -29,6 +31,32 @@ import { randomBytes } from "./crypto";
 import { fromBase64Url, toBase64Url, toHex, utf8 } from "./encoding";
 import { canonicalJson, isSigningKey, presenceLeaf, signingFingerprint, verifyPresence, type CertificateCheck, type CertificateHour, type RootSource, type SigningKey } from "./life";
 import { fromHex32, hex32, leafHash, merkleProof, merkleRoot, readEntryLeaf, verifyProof, type ReadKind } from "./merkle";
+import {
+  addDays,
+  ageBound,
+  circuitFor,
+  COMMIT_KIND,
+  describeZkClaim,
+  encodeSpace,
+  fieldNumber,
+  parseDay,
+  randomField,
+  zkFieldValue,
+  zkWitnessInputs,
+  proofBytes,
+  zkAttestedBy,
+  zkClaimParts,
+  zkClaimProblem,
+  zkPublicInputs,
+  zkStatementHash,
+  zkStatementMessage,
+  ZK_PROOF_SYSTEM,
+  type ZkCircuitId,
+  type ZkClaim,
+  type ZkProof,
+  type ZkSecret,
+  type ZkStatement,
+} from "./zk";
 
 export const DISCLOSURE_FORMAT = "sigil-disclosure";
 export const DISCLOSE_APP = "vault";
@@ -140,6 +168,24 @@ export interface Disclosure {
   anchor: SealedEntry | null;
 }
 
+/** Version 2: a zero-knowledge proof of a claim about a hidden value (zk.ts). */
+export interface ZkDisclosure {
+  format: typeof DISCLOSURE_FORMAT;
+  version: 2;
+  statement: ZkStatement;
+  /** Ed25519 by the signing key over "sigil-disclosure-v2", a newline and the statement, base64url. */
+  signature: string;
+  proof: ZkProof;
+  /** The "disclose" entry with the statement's hash, once its hour is sealed. */
+  anchor: SealedEntry | null;
+}
+
+export type AnyDisclosure = Disclosure | ZkDisclosure;
+
+export function isZkDisclosure(d: AnyDisclosure): d is ZkDisclosure {
+  return d.version === 2;
+}
+
 export function statementMessage(s: DisclosureStatement): Uint8Array {
   return utf8(`${DISCLOSURE_FORMAT}-v1\n${canonicalJson(s)}`);
 }
@@ -172,6 +218,23 @@ export function claimAttestedBy(c: Claim): string {
   return "The owner's vault alone: the date stays hidden and the comparison is the owner's own statement, not computed here.";
 }
 
+/** What a checker sees of a version 1 claim, and what stays hidden. */
+export function claimParts(c: Claim): { shown: string[]; hidden: string[] } {
+  if (c.kind === "field") return { shown: [`${c.opening.name}: ${c.opening.value}`], hidden: ["Every other line of the memory"] };
+  if (c.kind === "before") return { shown: [`The name of the field (${c.field}) and the day`], hidden: ["The date itself: that it is before the day is the owner's own statement, not computed"] };
+  if (c.kind === "history") return { shown: ["The first and a latest sealed hour, with their presence statements"], hidden: ["Everything in the vault"] };
+  return { shown: ["The space's id, the owner's name for it and the sealed record of joining it, with its time"], hidden: ["Everything in the space"] };
+}
+
+/** Any proof's claim in one plain sentence. */
+export function describeDisclosure(d: AnyDisclosure): string {
+  return isZkDisclosure(d) ? describeZkClaim(d.statement.claim) : describeClaim(d.statement.claim);
+}
+
+export function disclosureParts(d: AnyDisclosure): { shown: string[]; hidden: string[] } {
+  return isZkDisclosure(d) ? zkClaimParts(d.statement.claim) : claimParts(d.statement.claim);
+}
+
 export function historyMonths(first: number, latest: number, periodSeconds: number): number {
   return Math.floor(((latest + 1 - first) * periodSeconds * 1000) / DAY / 30);
 }
@@ -181,6 +244,17 @@ export function historyMonths(first: number, latest: number, periodSeconds: numb
 export function signDisclosure(key: SigningKey, statement: DisclosureStatement): Disclosure {
   if (statement.signingKey !== key.publicKey) throw new Error("The statement names another signing key.");
   return { format: DISCLOSURE_FORMAT, version: 1, statement, signature: toBase64Url(ed25519.sign(statementMessage(statement), key.seed)), anchor: null };
+}
+
+/** Signs a version 2 statement, with the proof made for it. */
+export function signZkDisclosure(key: SigningKey, statement: ZkStatement, proof: ZkProof): ZkDisclosure {
+  if (statement.signingKey !== key.publicKey) throw new Error("The statement names another signing key.");
+  return { format: DISCLOSURE_FORMAT, version: 2, statement, signature: toBase64Url(ed25519.sign(zkStatementMessage(statement), key.seed)), proof, anchor: null };
+}
+
+/** The hash a proof's "disclose" entry carries, for either version. */
+export function disclosureHash(d: AnyDisclosure): string {
+  return isZkDisclosure(d) ? zkStatementHash(d.statement) : statementHash(d.statement);
 }
 
 /** The field claim for one field of a commitment. */
@@ -211,15 +285,16 @@ export function historyClaim(first: CertificateHour, latest: CertificateHour, pe
 
 // ---------------------------------------------------------------- checking one
 
-export function parseDisclosure(text: string): Disclosure {
+export function parseDisclosure(text: string): AnyDisclosure {
   let v: unknown;
   try {
     v = JSON.parse(text);
   } catch {
     throw new Error("This is not a proof: it is not valid JSON.");
   }
-  const d = v as Disclosure;
-  if (!d || d.format !== DISCLOSURE_FORMAT || d.version !== 1 || !d.statement || typeof d.signature !== "string" || !d.statement.claim) throw new Error("This is not a Sigil proof of a fact.");
+  const d = v as AnyDisclosure;
+  if (!d || d.format !== DISCLOSURE_FORMAT || (d.version !== 1 && d.version !== 2) || !d.statement || typeof d.signature !== "string" || !d.statement.claim) throw new Error("This is not a Sigil proof of a fact.");
+  if (d.version === 2 && (!d.proof || d.proof.system !== ZK_PROOF_SYSTEM || typeof d.proof.bytes !== "string" || typeof d.proof.circuit !== "string")) throw new Error("This proof of a fact has no zero-knowledge proof in a form this checker knows.");
   return d;
 }
 
@@ -246,15 +321,163 @@ export interface DisclosureResult {
   claim: string | null;
   attestedBy: string;
   checks: CertificateCheck[];
+  /** Whether the claim was proved with the value hidden (version 2). */
+  zeroKnowledge: boolean;
+  /** What the proof shows the checker, and what it keeps hidden, in short lines. */
+  shown: string[];
+  hidden: string[];
+}
+
+/** Checks a zero-knowledge proof against a circuit's own verification key. */
+export interface ZkChecker {
+  verify(circuit: ZkCircuitId, proof: Uint8Array, publicInputs: string[]): Promise<boolean>;
+}
+
+/** What a site records of a team space's tag for one epoch of its key. */
+export interface SpaceTagRecord {
+  tag: string;
+  /** Whether this epoch's key is still the space's key. */
+  current: boolean;
+  /** When the next key replaced it, if the site knows. */
+  endedAt: string | null;
 }
 
 export interface DisclosureVerifyOptions {
   published?: RootSource;
   onChain?: RootSource;
+  /** The checker of version 2 proofs. "skip" leaves the proof itself unchecked (a site storing a proof its owner shares). */
+  zk?: ZkChecker | "skip";
+  /** The site's record of a team space's tag, for a membership proof. */
+  spaceTag?: (space: string, epoch: number) => Promise<SpaceTagRecord | null>;
 }
 
-/** Checks a proof on this device. Lookups of published and on-chain roots are passed in. */
-export async function verifyDisclosure(d: Disclosure, opts: DisclosureVerifyOptions = {}): Promise<DisclosureResult> {
+function anchorCheck(a: SealedEntry | null, hash: string, issuedAt: string, period: number): { ok: boolean; detail: string } {
+  if (!a) return { ok: false, detail: "The statement is not sealed yet. Its proof is complete once the hour it was made in is over." };
+  const ok =
+    a.kind === "disclose" &&
+    a.appId === DISCLOSE_APP &&
+    a.memoryId === hash &&
+    a.count === 1 &&
+    hourOk(a.at, a.hour, period) &&
+    Date.parse(a.at) >= Date.parse(issuedAt) - 60_000 &&
+    proofOk(entryLeaf(a), a.proof ?? [], a.root);
+  return {
+    ok,
+    detail: ok ? `The statement was sealed in the hour that began ${new Date(a.hour * period * 1000).toISOString().replace("T", " ").slice(0, 16)} UTC.` : "The sealed entry does not carry this statement's hash, or its proof does not hold.",
+  };
+}
+
+async function compareRoots(checks: CertificateCheck[], roots: { hour: number; root: string }[], opts: DisclosureVerifyOptions): Promise<void> {
+  const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
+  const compare = async (name: string, source: RootSource | undefined, what: string) => {
+    if (!source || roots.length === 0) return;
+    let found: Map<number, string>;
+    try {
+      found = await source(roots.map((r) => r.hour));
+    } catch (err) {
+      add(name, false, `The ${what} could not be read: ${(err as Error).message}`);
+      return;
+    }
+    const missing = roots.filter((r) => !found.has(r.hour)).length;
+    const differ = roots.filter((r) => found.has(r.hour) && found.get(r.hour)!.toLowerCase() !== r.root.toLowerCase()).length;
+    add(name, missing === 0 && differ === 0, differ ? `${differ} roots differ from the ${what}.` : missing ? `${missing} of ${roots.length} hours are not in the ${what}.` : `All ${roots.length} roots match the ${what}.`);
+  };
+  await compare("published", opts.published, "seals this site publishes");
+  await compare("chain", opts.onChain, "seals on chain");
+  // Roots taken from the proof itself prove nothing on their own: a proof may make up its own root.
+  if (roots.length && !opts.published && !opts.onChain) add("roots", false, "The roots were not compared with any published or on-chain seals, so the proofs only show the document agrees with itself.");
+}
+
+/** Checks a version 2 proof: the signature, the zero-knowledge proof against the claim's public values, the space's tag for a membership, the seal. */
+async function verifyZkDisclosure(d: ZkDisclosure, opts: DisclosureVerifyOptions): Promise<DisclosureResult> {
+  const checks: CertificateCheck[] = [];
+  const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
+  const s = d.statement;
+  const c = s.claim;
+  const period = Number(s.periodSeconds);
+  let sigOk = false;
+  try {
+    sigOk = isSigningKey(s.signingKey) && ed25519.verify(fromBase64Url(d.signature), zkStatementMessage(s), fromBase64Url(s.signingKey));
+  } catch {
+    sigOk = false;
+  }
+  add("signature", sigOk, sigOk ? `Signed by the vault key ${signingFingerprint(s.signingKey)}.` : "The statement is not signed by the key it names, or it was changed after signing.");
+
+  const problem = zkClaimProblem(c);
+  let inputs: string[] | null = null;
+  if (!problem) {
+    try {
+      inputs = zkPublicInputs(s);
+    } catch {
+      inputs = null;
+    }
+  }
+  const circuit = !problem ? circuitFor(c) : null;
+  if (!inputs || !circuit || d.proof.circuit !== circuit) {
+    add("claim", false, problem ?? "The proof is for another circuit than its claim.");
+  } else if (opts.zk !== "skip") {
+    let ok = false;
+    if (opts.zk) {
+      try {
+        ok = await opts.zk.verify(circuit, proofBytes(d.proof), inputs);
+      } catch {
+        ok = false;
+      }
+    }
+    add(
+      "proof",
+      ok,
+      !opts.zk
+        ? "The zero-knowledge proof was not checked: this checker has no prover library loaded."
+        : ok
+          ? `The zero-knowledge proof holds for this claim, computed against the circuit ${circuit}. The hidden value never left the owner's device.`
+          : "The zero-knowledge proof does not hold for this claim: the value does not meet it, or the proof, the claim or the commitment was changed.",
+    );
+  }
+
+  if (c.kind === "spaceMember" && !problem) {
+    let rec: SpaceTagRecord | null = null;
+    let readFailed = false;
+    if (opts.spaceTag) {
+      try {
+        rec = await opts.spaceTag(c.space, c.epoch);
+      } catch {
+        readFailed = true;
+      }
+    }
+    const at = d.anchor ? Date.parse(d.anchor.at) : NaN;
+    const inTime = !!rec && (rec.current || (rec.endedAt !== null && Number.isFinite(at) && at < Date.parse(rec.endedAt)));
+    const ok = !!rec && rec.tag.toLowerCase() === c.tag.toLowerCase() && inTime;
+    add(
+      "space",
+      ok,
+      !opts.spaceTag
+        ? "The space's tag was not compared with the record of the site the proof was made on."
+        : readFailed
+          ? "The site's record of this space could not be read."
+          : !rec
+            ? "This site has no record of that space's key."
+            : rec.tag.toLowerCase() !== c.tag.toLowerCase()
+              ? "The tag in the proof is not the one this site records for the space."
+              : !inTime
+                ? "The space had a new key before this proof was sealed: whoever made it was not shown to hold the key it had then."
+                : rec.current
+                  ? "The tag is the one this site records for the space's current key."
+                  : "The tag is the one this site recorded for the space's key when the proof was made. The space has had a new key since.",
+    );
+  }
+
+  const anchor = anchorCheck(d.anchor, zkStatementHash(s), s.issuedAt, period);
+  add("anchor", anchor.ok, anchor.detail);
+  await compareRoots(checks, anchor.ok && d.anchor ? [{ hour: d.anchor.hour, root: d.anchor.root }] : [], opts);
+
+  const parts = problem ? { shown: [], hidden: [] } : zkClaimParts(c);
+  return { ok: checks.every((x) => x.ok), claim: sigOk && !problem ? describeZkClaim(c) : null, attestedBy: problem ? "" : zkAttestedBy(c), checks, zeroKnowledge: true, ...parts };
+}
+
+/** Checks a proof on this device. Lookups of published and on-chain roots, and the checker of zero-knowledge proofs, are passed in. */
+export async function verifyDisclosure(d: AnyDisclosure, opts: DisclosureVerifyOptions = {}): Promise<DisclosureResult> {
+  if (isZkDisclosure(d)) return verifyZkDisclosure(d, opts);
   const checks: CertificateCheck[] = [];
   const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
   const s = d.statement;
@@ -310,38 +533,91 @@ export async function verifyDisclosure(d: Disclosure, opts: DisclosureVerifyOpti
   }
 
   const a = d.anchor;
-  if (!a) {
-    add("anchor", false, "The statement is not sealed yet. Its proof is complete once the hour it was made in is over.");
-  } else {
-    const ok =
-      a.kind === "disclose" &&
-      a.appId === DISCLOSE_APP &&
-      a.memoryId === statementHash(s) &&
-      a.count === 1 &&
-      hourOk(a.at, a.hour, period) &&
-      Date.parse(a.at) >= Date.parse(s.issuedAt) - 60_000 &&
-      proofOk(entryLeaf(a), a.proof ?? [], a.root);
-    if (ok) roots.push({ hour: a.hour, root: a.root });
-    add("anchor", ok, ok ? `The statement was sealed in the hour that began ${new Date(a.hour * period * 1000).toISOString().replace("T", " ").slice(0, 16)} UTC.` : "The sealed entry does not carry this statement's hash, or its proof does not hold.");
-  }
+  const anchor = anchorCheck(a, statementHash(s), s.issuedAt, period);
+  if (anchor.ok && a) roots.push({ hour: a.hour, root: a.root });
+  add("anchor", anchor.ok, anchor.detail);
+  await compareRoots(checks, roots, opts);
 
-  const compare = async (name: string, source: RootSource | undefined, what: string) => {
-    if (!source || roots.length === 0) return;
-    let found: Map<number, string>;
-    try {
-      found = await source(roots.map((r) => r.hour));
-    } catch (err) {
-      add(name, false, `The ${what} could not be read: ${(err as Error).message}`);
-      return;
+  return { ok: checks.every((x) => x.ok), claim: sigOk ? describeClaim(c) : null, attestedBy: claimAttestedBy(c), checks, zeroKnowledge: false, ...claimParts(c) };
+}
+
+// ---------------------------------------------------------------- making a version 2 proof
+
+/** What a device needs to make a zero-knowledge proof: Poseidon2 and the prover, run where the hidden value is. */
+export interface ZkEngine {
+  hash(inputs: bigint[]): Promise<bigint>;
+  prove(circuit: ZkCircuitId, inputs: Record<string, unknown>): Promise<{ proof: Uint8Array; publicInputs: string[] }>;
+}
+
+/** A claim to prove, with the hidden value it is about. The value stays on this device. */
+export type ZkRequest =
+  | { kind: "date"; field: string; value: string; years: number; on: string }
+  | { kind: "date"; field: string; value: string; before?: string | null; after?: string | null }
+  | { kind: "number"; field: string; value: string; min?: string | null; max?: string | null }
+  | { kind: "oneOf"; field: string; value: string; options: string[] }
+  | { kind: "spaceMember"; space: string; label: string; epoch: number; key: bigint };
+
+function zkClaimFor(r: ZkRequest): ZkClaim {
+  const field = r.kind === "spaceMember" ? "" : r.field.trim().slice(0, 40);
+  if (r.kind === "date") {
+    if ("years" in r) {
+      if (!Number.isInteger(r.years) || r.years < 1 || r.years > 150) throw new Error("Choose a number of years from 1 to 150.");
+      return { kind: "range", type: "date", field, commitment: ZERO, min: null, max: ageBound(r.on, r.years), years: r.years, on: r.on };
     }
-    const missing = roots.filter((r) => !found.has(r.hour)).length;
-    const differ = roots.filter((r) => found.has(r.hour) && found.get(r.hour)!.toLowerCase() !== r.root.toLowerCase()).length;
-    add(name, missing === 0 && differ === 0, differ ? `${differ} roots differ from the ${what}.` : missing ? `${missing} of ${roots.length} hours are not in the ${what}.` : `All ${roots.length} roots match the ${what}.`);
-  };
-  await compare("published", opts.published, "seals this site publishes");
-  await compare("chain", opts.onChain, "seals on chain");
-  // Roots taken from the proof itself prove nothing on their own: a proof may make up its own root.
-  if (roots.length && !opts.published && !opts.onChain) add("roots", false, "The roots were not compared with any published or on-chain seals, so the proofs only show the document agrees with itself.");
+    const before = r.before ? parseDay(r.before) : null;
+    const after = r.after ? parseDay(r.after) : null;
+    if (!before && !after) throw new Error("Choose a day to compare with.");
+    return { kind: "range", type: "date", field, commitment: ZERO, min: after ? addDays(after, 1) : null, max: before ? addDays(before, -1) : null };
+  }
+  if (r.kind === "number") {
+    const value = fieldNumber(r.value);
+    if (!value) throw new Error(`"${r.value}" is not a number this proof can use.`);
+    const bound = (v: string | null | undefined) => {
+      if (v === null || v === undefined || v.trim() === "") return null;
+      const n = fieldNumber(v);
+      if (!n) throw new Error(`"${v}" is not a number.`);
+      return n.number;
+    };
+    const min = bound(r.min);
+    const max = bound(r.max);
+    if (min === null && max === null) throw new Error("Choose a number to compare with.");
+    return { kind: "range", type: "number", field, commitment: ZERO, min, max, unit: value.unit };
+  }
+  if (r.kind === "oneOf") {
+    const options = r.options.map((o) => o.trim().replace(/\s+/g, " ")).filter(Boolean);
+    return { kind: "oneOf", field, commitment: ZERO, options };
+  }
+  return { kind: "spaceMember", space: r.space, label: r.label.trim().slice(0, 120), epoch: r.epoch, tag: ZERO };
+}
 
-  return { ok: checks.every((x) => x.ok), claim: sigOk ? describeClaim(c) : null, attestedBy: claimAttestedBy(c), checks };
+const ZERO = "0x" + "00".repeat(32);
+const hexField = (v: bigint) => "0x" + v.toString(16).padStart(64, "0");
+
+/**
+ * Makes a version 2 proof on this device: commits to the hidden value, signs the
+ * statement with the vault's signing key and proves the claim against it. Refuses
+ * a claim the value does not meet. The caller writes the statement's hash into
+ * the log (disclosureHash), as for version 1.
+ */
+export async function makeZkDisclosure(engine: ZkEngine, key: SigningKey, base: { origin: string; periodSeconds: number; issuedAt?: string }, request: ZkRequest): Promise<ZkDisclosure> {
+  const claim = zkClaimFor(request);
+  let secret: ZkSecret;
+  if (claim.kind === "spaceMember") {
+    if (request.kind !== "spaceMember") throw new Error("A membership needs the space's key.");
+    claim.tag = hexField(await engine.hash([COMMIT_KIND.space, encodeSpace(claim.space), request.key]));
+    secret = { key: request.key };
+  } else {
+    if (request.kind === "spaceMember") throw new Error("This claim needs a value.");
+    const v = zkFieldValue(claim, request.value);
+    const salt = randomField();
+    claim.commitment = hexField(await engine.hash([v.kind, v.code, salt]));
+    secret = { value: v.code, salt };
+  }
+  const problem = zkClaimProblem(claim);
+  if (problem) throw new Error(problem);
+  const statement: ZkStatement = { origin: base.origin.replace(/\/$/, ""), periodSeconds: base.periodSeconds, signingKey: key.publicKey, issuedAt: base.issuedAt ?? new Date().toISOString(), claim };
+  const circuit = circuitFor(claim);
+  const made = await engine.prove(circuit, zkWitnessInputs(statement, secret));
+  if (made.publicInputs.join() !== zkPublicInputs(statement).join()) throw new Error("The proof was made for other public values than the claim's.");
+  return signZkDisclosure(key, statement, { system: ZK_PROOF_SYSTEM, circuit, bytes: toBase64Url(made.proof) });
 }

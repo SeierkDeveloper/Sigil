@@ -1,0 +1,7 @@
+[package]
+name = "sigil_range"
+type = "bin"
+authors = ["Sigil"]
+compiler_version = ">=1.0.0"
+
+[dependencies]

@@ -2,7 +2,7 @@
 // code. Run with SIGIL_WRITE_VECTORS=1 (npm run vectors -w @sigil/core) to
 // write them again after a deliberate change to the format.
 
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -18,7 +18,10 @@ import {
   toHex,
   AAD,
   SPEC_VERSION,
+  vaultSigningKey,
+  verifyDisclosure,
 } from "../src";
+import { closeBb, nodeZk } from "./fixtures/zk";
 import { decryptStoredMemory, deterministic, INPUT, sealed } from "./fixtures/spec";
 
 const SPEC = path.resolve(import.meta.dirname, "../../../docs/spec");
@@ -33,6 +36,7 @@ if (process.env.SIGIL_WRITE_VECTORS === "1") {
     writeFileSync(FILE, `${JSON.stringify({ format: "sigil-spec-vectors", version: SPEC_VERSION, input: INPUT, deterministic: await deterministic(), sealed: kept }, null, 2)}\n`);
   });
 } else {
+  afterAll(closeBb);
   describe("the open standard's test vectors", () => {
     const vectors = JSON.parse(readFileSync(FILE, "utf8")) as {
       version: string;
@@ -66,6 +70,15 @@ if (process.env.SIGIL_WRITE_VECTORS === "1") {
       expect(openMeetMessage(key, s.meetMessage.ids, s.meetMessage.box)).toEqual(s.meetMessage.message);
       expect(await openCard(fromHex(s.emergencyCard.key), s.emergencyCard.cardId, s.emergencyCard.envelope)).toEqual(s.emergencyCard.opened);
     });
+
+    it("hold zero-knowledge proofs that check, signed by the vault of the inputs", async () => {
+      for (const [name, doc] of Object.entries(vectors.sealed.zkDisclosure)) {
+        const r = await verifyDisclosure(doc, { zk: nodeZk, spaceTag: async () => ({ tag: (doc.statement.claim as { tag: string }).tag, current: true, endedAt: null }) });
+        // Unsealed, so the anchor is all that may fail.
+        expect(r.checks.filter((c) => !c.ok).map((c) => c.name), name).toEqual(["anchor"]);
+        expect(doc.statement.signingKey).toBe((await vaultSigningKey(fromHex(INPUT.vaultKey))).publicKey);
+      }
+    }, 60_000);
 
     it("are each described in the spec", () => {
       const text = readdirSync(SPEC)

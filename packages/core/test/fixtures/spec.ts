@@ -4,7 +4,21 @@
 // fresh random nonce (envelopes, sealed boxes) cannot be made again; for those
 // the check opens the stored value with the stored key and compares the result.
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fixtureStatements } from "./zkfixtures";
+import { hash as zkHash } from "./zk";
 import {
+  encodeDay,
+  encodeNumber,
+  encodeSpace,
+  encodeText,
+  signZkDisclosure,
+  spaceProofKey,
+  zkBind,
+  zkPublicInputs,
+  zkStatementHash,
+  type ZkCircuitId,
   AAD,
   agentSessionKey,
   clearedHash,
@@ -266,6 +280,7 @@ export async function deterministic() {
     },
     privacyScore: { score: score.score, level: score.level, parts: score.parts.map((p) => [p.key, p.points]) },
     ...(await versionOneOne(vault, signing)),
+    ...(await versionOneSeven(signing)),
     ...(await versionOneTwo(vault, signing)),
     ...(await versionOneThree()),
     ...(await versionOneFive(vault)),
@@ -465,6 +480,32 @@ async function versionOneOne(vault: Uint8Array, signing: Awaited<ReturnType<type
   };
 }
 
+/** 1.7: zero-knowledge proofs of a fact. Commitments and tags are Poseidon2, computed by Barretenberg as the circuits compute them. */
+async function versionOneSeven(signing: Awaited<ReturnType<typeof vaultSigningKey>>) {
+  const statements = await fixtureStatements();
+  const SPACE_KEY = Uint8Array.from({ length: 32 }, (_, i) => 200 - i);
+  const key = await spaceProofKey(SPACE_KEY, "space-fixture-0001", 1);
+  const field = (v: bigint) => "0x" + v.toString(16).padStart(64, "0");
+  return {
+    zkEncoding: {
+      days: Object.fromEntries(["1969-12-31", "1970-01-01", "1990-04-02", "2008-11-28"].map((d) => [d, field(encodeDay(d))])),
+      numbers: Object.fromEntries(["0", "85000", "-3.25", "1.82", "0.000001"].map((n) => [n, field(encodeNumber(n))])),
+      texts: Object.fromEntries(["Sweden", "  sweden ", "Norway"].map((t) => [t, field(encodeText(t))])),
+      spaces: { "space-fixture-0001": field(encodeSpace("space-fixture-0001")) },
+    },
+    zkCommitment: {
+      date: { kind: 1, value: field(encodeDay("1990-04-02")), salt: field(0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fn), commitment: field(await zkHash([1n, encodeDay("1990-04-02"), 0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fn])) },
+      spaceTag: { spaceKey: toHex(SPACE_KEY), space: "space-fixture-0001", epoch: 1, key: field(key), tag: field(await zkHash([4n, encodeSpace("space-fixture-0001"), key])) },
+    },
+    zkStatement: Object.fromEntries(
+      statements.map(({ file, statement }) => {
+        const signed = signZkDisclosure(signing, statement, { system: "ultrahonk-keccak-zk", circuit: "sigil-range-v1", bytes: "" });
+        return [file.replace(".json", ""), { canonicalStatement: canonicalJson(statement), hash: zkStatementHash(statement), bind: field(zkBind(statement)), publicInputs: zkPublicInputs(statement), signature: signed.signature }];
+      }),
+    ),
+  };
+}
+
 /** Values made with a fresh nonce. The check opens them and compares what is inside. */
 export async function sealed() {
   const vk = await importKey(fromHex(INPUT.vaultKey));
@@ -485,6 +526,7 @@ export async function sealed() {
       message: { v: 1, text: "Tuesday at 14:00?", done: false },
       box: sealMeetMessage(meetKey(box, encodeBoxPublicKey(peer.publicKey), INPUT.meetId), { meetId: INPUT.meetId, turn: 1, from: encodeBoxPublicKey(box.publicKey) }, { v: 1, text: "Tuesday at 14:00?", done: false }),
     },
+    zkDisclosure: await zkDocuments(),
     emergencyCard: {
       key: INPUT.linkSecret,
       cardId: "card-0000001",
@@ -509,4 +551,17 @@ const EMERGENCY_CARD = {
 
 export async function decryptStoredMemory(folderKeyHex: string, stored: { id: string; folderId: string; head: string; body?: string }) {
   return decryptMemory({ key: await importKey(fromHex(folderKeyHex)) }, stored);
+}
+
+/** Whole version 2 proofs: the statements of zkStatement with the proofs the contract tests check. Each proof carries fresh randomness. */
+async function zkDocuments() {
+  const signing = await vaultSigningKey(fromHex(INPUT.vaultKey));
+  const dir = path.resolve(import.meta.dirname, "../../../../contracts/test/fixtures/zk");
+  return Object.fromEntries(
+    (await fixtureStatements()).map(({ file, statement }) => {
+      const f = JSON.parse(readFileSync(path.join(dir, file), "utf8")) as { circuit: ZkCircuitId; proof: string };
+      const doc = signZkDisclosure(signing, statement, { system: "ultrahonk-keccak-zk", circuit: f.circuit, bytes: toBase64Url(fromHex(f.proof.slice(2))) });
+      return [file.replace(".json", ""), doc];
+    }),
+  );
 }

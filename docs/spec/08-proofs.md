@@ -1,6 +1,9 @@
 # 8. Proofs of a fact
 
-A vault can prove one claim without showing anything else. Version 1 is selective disclosure: a statement signed by the vault's Ed25519 signing key (part 5), with its evidence, and the statement's hash sealed in the hour it was made. It is not a zero-knowledge proof: where a claim is the owner's own statement, it says so.
+A vault can prove one claim without showing anything else. There are two versions, and a checker must accept both:
+
+- **Version 1, selective disclosure**: a statement signed by the vault's Ed25519 signing key (part 5), with its evidence, and the statement's hash sealed in the hour it was made. It is not a zero-knowledge proof: where a claim is the owner's own statement, it says so.
+- **Version 2, zero-knowledge proofs** (since 1.7): the same signed and sealed statement, holding a commitment to one hidden value, and a zero-knowledge proof that the committed value meets the claim. The comparison is computed in the proof and checked by the checker; the value never leaves the owner's device.
 
 ## Fields of a memory
 
@@ -40,6 +43,77 @@ A checker must confirm, on its own:
 3. the anchor is a `disclose` entry by `vault` with count 1, whose memoryId is the statement's hash, made no earlier than the statement, in the hour it names, and its proof leads to the listed root;
 4. every root (of the anchor and of the evidence) is one the site publishes, and the one on chain when the seals are anchored.
 
+## Version 2: zero-knowledge proofs
+
+### The proof system
+
+Proofs are UltraHonk proofs over BN254 (Barretenberg), made for the EVM target: a keccak transcript with zero knowledge on, so the same bytes check in a browser and in the Solidity verifiers. They need no setup of their own: the commitment key is the first 8,192 points of the universal setup of the Aztec Ignition ceremony, kept with the reference code (`packages/core/zk`), whose consecutive points the tests check are powers of one secret. A checker only needs the setup's G2 point and the generator. The circuits are written in Noir 1.0.0 (`circuits/`); their compiled bytecode and verification keys are generated from the sources (`npm run circuits -w @sigil/core`) and checked against them on every test run. A checker must use the verification key of the circuit the proof names, never one carried with a proof.
+
+| Circuit | Hidden inputs | Public inputs, in order | What it proves |
+| --- | --- | --- | --- |
+| `sigil-range-v1` | `value` (u64), `salt` | `bind`, `commitment`, `kind`, `lo`, `hi` | `commitment = Poseidon2(kind, value, salt)`, `kind` is 1 (a day) or 2 (a number), and `lo <= value <= hi` |
+| `sigil-one-of-v1` | `value`, `salt` | `bind`, `commitment`, `set[0..31]` | `commitment = Poseidon2(3, value, salt)` and `value` is one of `set` |
+| `sigil-member-v1` | `key` | `bind`, `space`, `tag` | `tag = Poseidon2(4, space, key)` |
+
+Poseidon2 is Barretenberg's hash over BN254: a sponge of rate 3 whose capacity holds the input length times 2^64, so for three inputs `Poseidon2(a, b, c)` is the first element of the Poseidon2 permutation of `[a, b, c, 3 * 2^64]`.
+
+### Encodings
+
+Every value is an element of BN254's scalar field (`r`), written as hex32.
+
+| Value | Encoding |
+| --- | --- |
+| A day | 2^63 plus the number of days since 1970-01-01 (negative before it) |
+| A number | 2^63 plus the number times 10^6; at most six decimals |
+| A text | SHA-256 of `sigil-zk-text-v1`, a newline and the text after Unicode NFC, trimming, collapsing spaces and lower case, mod `r` |
+| A space | SHA-256 of `sigil-zk-space-v1`, a newline and the space id, mod `r` |
+| `bind` | The statement's hash (below) mod `r` |
+| `salt` | 31 random bytes, new for every proof |
+
+A field's value is read as a day when it starts with `YYYY-MM-DD`, or as a date in words; as a number when it is digits with optional thousands separators and decimals, optionally with a currency sign before it or a unit of up to 12 letters after it. The unit is shown with the claim and is not committed. The `zkEncoding` vector shows days, numbers, texts and a space encoded; the `zkCommitment` vector shows a commitment and a space tag.
+
+### Claims
+
+| Kind | What it holds | Circuit, `lo` and `hi` or the set |
+| --- | --- | --- |
+| `range`, `type` `date` | `field`, `commitment`, `min` and `max` (days, either may be null, both inclusive). An age has `years` and `on` (a day), with `min` null and `max` the day `years` before `on` (28 February for 29 February in a year without one) | `sigil-range-v1`, `kind` 1, `lo` the encoded `min` or 0, `hi` the encoded `max` or 2^64 - 1 |
+| `range`, `type` `number` | `field`, `commitment`, `min` and `max` (plain decimals, either may be null, both inclusive), `unit` or null | `sigil-range-v1`, `kind` 2, as above |
+| `oneOf` | `field`, `commitment`, `options`: 1 to 32 texts, none twice after normalising | `sigil-one-of-v1`, the encoded options, the last repeated to 32 |
+| `spaceMember` | `space` (its id), `label` (the owner's own name for it), `epoch` (of the space key), `tag` | `sigil-member-v1`, `space` the encoded id |
+
+The vault commits to a field's value with a fresh salt for each proof and refuses to prove a claim the value does not meet; the circuit cannot give a proof for one. For a membership, `key` is HKDF-SHA256 of the space key of that epoch with the info `sigil:space:proof:v1:<space id>:<epoch>`, 31 bytes, read as a number. The site keeps one tag per epoch of a space (`GET /api/spaces/<id>/proof-tag/<epoch>`: the tag, whether the epoch is the current one, and when the next key replaced it): a member sets it when it is missing, and an admin may set it again. Removing a member gives the space a new key (part 2), so a former member can no longer prove membership.
+
+### The document
+
+```json
+{ "format": "sigil-disclosure", "version": 2,
+  "statement": { "origin": "...", "periodSeconds": 3600, "signingKey": "...", "issuedAt": "...", "claim": { "kind": "range", ... } },
+  "signature": "<base64url>",
+  "proof": { "system": "ultrahonk-keccak-zk", "circuit": "sigil-range-v1", "bytes": "<base64url>" },
+  "anchor": { "id", "appId": "vault", "kind": "disclose", "memoryId": "<statement hash>", ... } }
+```
+
+The signature is Ed25519 over `sigil-disclosure-v2`, a newline and the statement as canonical JSON; the statement hash is hex32 of SHA-256 over the same bytes, and it is sealed as a `disclose` entry exactly as in version 1. Because the proof's first public input is that hash mod `r`, the proof holds for this one statement: moved into a statement with another commitment, another bound or another vault's key, it no longer checks. The `zkStatement` vector shows each claim's canonical statement, hash, `bind`, public inputs and signature; the `zkDisclosure` vectors are whole documents with proofs, which carry fresh randomness: a checker must find each signature and proof valid.
+
+A checker must confirm, on its own:
+
+1. the statement is signed by the key it names;
+2. the claim is well formed, and the proof names the circuit of its kind;
+3. the proof holds against that circuit's verification key, with the public inputs computed from the statement as above;
+4. for a `spaceMember` claim, the tag is the one the site records for that space and epoch, and that epoch's key was the space's key when the anchor was sealed;
+5. the anchor and its root, as in steps 3 and 4 of version 1.
+
+Solidity verifiers for the three circuits are in `contracts/src/zk` (generated by Barretenberg from the verification keys, checked against them on every test run); `verify(proof, publicInputs)` takes the proof's bytes and the public inputs above. They are not deployed.
+
+### What stays hidden
+
+| Claim | Shown | Hidden |
+| --- | --- | --- |
+| A day | The field's name and the bounds | The day, the memory and every other line of it |
+| A number | The field's name, the bounds and the unit | The number, the memory and every other line of it |
+| One of a list | The field's name and the list | Which entry it is, the memory and every other line of it |
+| A team space | The space's id and the owner's label for it | Which member is proving, when it joined, the space's key, name and memories |
+
 ## Limits
 
-A proof says nothing about who holds the vault. A `field` or `before` claim is only as true as what the owner wrote in their own vault: Sigil does not check a passport. Zero-knowledge proofs, in which a checker computes an age from a hidden date that someone else attested, are not part of this version.
+A proof says nothing about who holds the vault. A `field`, `before`, `range` or `oneOf` claim is only as true as what the owner wrote in their own vault: Sigil does not check a passport. In version 2 the comparison is computed and checked, but the hidden value is still the owner's own statement, committed and signed by the vault and sealed with the hour. A `spaceMember` proof rests on the site's record of the space's tag. Sealed history (`history`) is still proved by version 1, which shows the first and a latest sealed hour: proving it with the hours hidden would mean checking Ed25519 signatures and SHA-256 seals inside a circuit, which is not part of this version.

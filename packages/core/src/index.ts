@@ -33,6 +33,8 @@ export * from "./receipts";
 export * from "./acting";
 export * from "./negotiate";
 export * from "./disclose";
+export * from "./zk";
+export * from "./zkrun";
 export * from "./emergency";
 export * from "./agreement";
 export * from "./pack";
@@ -49,5 +51,5 @@ export * from "./immunerun";
 export * from "./versions";
 
 /** The version of the Sigil open standard this code follows (docs/spec). */
-export const SPEC_VERSION = "1.6.0";
+export const SPEC_VERSION = "1.7.0";
 export * from "./you";

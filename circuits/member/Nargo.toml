@@ -1,0 +1,7 @@
+[package]
+name = "sigil_member"
+type = "bin"
+authors = ["Sigil"]
+compiler_version = ">=1.0.0"
+
+[dependencies]
