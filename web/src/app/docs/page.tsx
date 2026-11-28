@@ -1267,14 +1267,21 @@ if (r.rank >= 2) {
           <section id="prove" className="doc-section">
             <h2>Proving a fact</h2>
             <p>
-              Under <strong>Proof</strong>, Prove a fact makes one claim, signed by your vault and sealed with the hour, that shows nothing else: one field of a
-              memory (a line such as Nationality: ...), that a date in a memory is more than a number of years ago (an age, with the date kept back), how many
-              months of sealed history the vault has, or that it joined a team space and when. Share it by link or file; the verify page checks it in any browser.
+              Under <strong>Proof</strong>, Prove a fact makes one claim, signed by your vault and sealed with the hour, that shows nothing else. Four kinds keep the value
+              hidden with a zero-knowledge proof made in your browser: that a date in a memory is before or after a day, or more than a number of years ago (an age);
+              that a number in a memory is at least, at most or between numbers you choose; that a line of a memory is one of a list you write, without showing which;
+              and that your vault is a member of a team space now, without showing which member or since when. Two kinds show what they prove: one field of a memory
+              (a line such as Nationality: ...), and how many months of sealed history the vault has, from its first and a latest sealed hour.
             </p>
             <p>
-              Who stands behind each: sealed history and team spaces rest on the site&apos;s seals and are checked in full. A field or an age is your vault&apos;s own
-              statement, committed and signed; nobody else checked it. Zero-knowledge proofs, where a checker computes an age from a date nobody sees, are on the{" "}
-              <Link href="/roadmap">roadmap</Link>.
+              Making a proof loads the prover from this site the first time, about 8 MB; after that a proof takes under a second on a laptop. The value is read on your device and
+              committed with a fresh random salt; only the statement&apos;s fingerprint goes to the server, and the proof is complete once the hour is sealed. Share it by
+              link or file; the verify page checks it in any browser, and the same proof checks with the Solidity verifiers in the repository.
+            </p>
+            <p>
+              Who stands behind each: for a date, a number or a list the comparison is computed in the proof and checked by whoever opens it, but the value is what your
+              memory says, committed and signed by your vault; nobody else checked it. A team space rests on this site&apos;s record of the space&apos;s key, sealed
+              history on the site&apos;s seals, and one field is shown as you wrote it.
             </p>
           </section>
 

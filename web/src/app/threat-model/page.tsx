@@ -300,7 +300,7 @@ const notCovered = [
   {
     threat: "Taking a proof of a field or an age as checked fact",
     answer:
-      "It is your vault's own statement, signed and sealed: nobody checked the passport. Only proofs of sealed history and of team spaces are checked in full. Zero-knowledge proofs of facts that someone else attested are on the roadmap.",
+      "A zero-knowledge proof shows that the value the vault committed to meets the claim, computed by whoever checks it, but the value is still the vault's own statement, signed and sealed: nobody checked the passport. A proof of a team space rests on this site's record of the space's key; proofs of sealed history are checked in full against the seals.",
   },
   {
     threat: "Anyone who sees your lock screen",

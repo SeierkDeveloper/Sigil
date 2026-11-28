@@ -7,7 +7,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-0d0e10?style=for-the-badge&labelColor=0b0c0e)](LICENSE)
 [![Encryption](https://img.shields.io/badge/AES--256--GCM-client--side-0d0e10?style=for-the-badge&labelColor=0b0c0e)](#the-encryption-model)
 [![MCP](https://img.shields.io/badge/MCP-connector-0d0e10?style=for-the-badge&labelColor=0b0c0e)](#the-connector)
-[![Tests](https://img.shields.io/badge/tests-887%20%2B%2062%20e2e-0d0e10?style=for-the-badge&labelColor=0b0c0e)](#tests)
+[![Tests](https://img.shields.io/badge/tests-926%20%2B%2063%20e2e-0d0e10?style=for-the-badge&labelColor=0b0c0e)](#tests)
 [![CI](https://img.shields.io/github/actions/workflow/status/SeierkDeveloper/Sigil/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=0b0c0e)](https://github.com/SeierkDeveloper/Sigil/actions/workflows/ci.yml)
 [![Security](https://img.shields.io/github/actions/workflow/status/SeierkDeveloper/Sigil/security.yml?branch=main&style=for-the-badge&label=security&labelColor=0b0c0e)](https://github.com/SeierkDeveloper/Sigil/actions/workflows/security.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-0d0e10?style=for-the-badge&labelColor=0b0c0e)](#repository)
@@ -46,7 +46,7 @@ Every AI app keeps its own memory of you, locked inside that app, readable by th
 - **An AI self that works and learns.** It drafts replies, plans your week and answers people, all into an approval queue; nothing is sent until you approve, and your edits become notes it follows next time.
 - **An identity and a wallet for your AI self.** A key of its own made from your vault key, a statement signed by both, and a wallet contract that lets it spend only within your caps and rules, which you can freeze at any time (the registry is on chain; each owner creates their own wallet from the vault).
 - **A self that acts.** It runs your inbox and calendar within thresholds you set, negotiates times, prices and terms within your ranges and stops to ask at the edge, and AI apps with their own mail access ask it first; everything it does alone carries a signed receipt.
-- **Prove a fact without showing it.** One field of a memory, an age, months of sealed history or a team space, signed and sealed, checked by anyone in a browser.
+- **Prove a fact without showing it.** A date or an age, a number, one of a list or a team space, proved with the value hidden by a zero-knowledge proof made in your browser; or one field of a memory and months of sealed history, shown. Signed and sealed, checked by anyone in a browser.
 - **Emergency access.** A medical card behind a code on your lock screen, encrypted with a key that lives only in its link, every opening shown to you.
 - **Sealed agreements and knowledge packs.** Agreements two vaults both sign and seal, and folders published as signed packs others follow, free.
 - **Your vault, kept where you choose.** The whole vault as one encrypted bundle, signed on your device: download it, or store it in your own bucket, on IPFS or on Arweave with your own tokens, every day or week, and restore it on any Sigil node with your recovery phrase or wallet.
@@ -171,7 +171,8 @@ Data for a vault that is not open is a **sealed box**: a fresh X25519 key pair p
 | That two vaults' AI selves talk, whose turn it is, how many turns | What they say: every turn is encrypted between the two vaults |
 | The AI self's address and the identity statement you sign | The self key, your wallet rules, what the AI self drafts |
 | That a draft waits, its kind, and for an answer the question it answers | The draft, your edit, what it learned |
-| The hash of a proof's signed statement; the proof itself only if you share it | The memory and any field you did not reveal |
+| The hash of a proof's signed statement; the proof itself only if you share it | The memory, any field you did not reveal, the value behind a zero-knowledge proof |
+| A team space's tag for proofs of membership, and when its key last changed | The space's key, which member proves it |
 | That an emergency card exists, and when it was opened, on what kind of device, in what language | The card |
 | An agreement's fingerprint, the two vaults' keys and their signatures | Its text |
 | A knowledge pack you publish, in full | Which packs you follow (an encrypted setting), apart from the fetches and your log lines |
@@ -408,14 +409,20 @@ Under **Limits**, *Ranges* set what the self may agree to: times (in your free h
 
 Under **Proof**, Prove a fact signs one claim with your vault's key and seals the statement's hash with the hour; once that hour is sealed the proof is complete. Share it by link or file and anyone checks it on `/verify`, which sees only the claim.
 
-| Claim | What it shows | Who stands behind it |
-| --- | --- | --- |
-| One field | One `Name: value` line of a memory, with its salt and its path to a commitment of all the memory's fields | Your vault: it is what your memory says |
-| An age | That a date in a memory is more than N years ago; the date stays hidden | Your vault alone: the comparison is your own statement |
-| Sealed history | The first and a latest sealed presence hour, months apart | The site's seals, checked in full |
-| A team space | The sealed record of your vault joining the space | The site's seals, checked in full |
+Four kinds keep the value hidden with a **zero-knowledge proof** made in your browser. The vault commits to the value with a fresh random salt (Poseidon2), signs a statement holding that commitment, and proves with UltraHonk (Barretenberg, from [Noir circuits](circuits)) that the committed value meets the claim. The checker computes the comparison from the proof; the value never leaves your device. The proof is bound to the signed statement, so it cannot be moved to another vault, value or bound.
 
-Zero-knowledge proofs (an age computed by the checker from a date nobody sees, attested by someone other than you) are on the roadmap: no established library ran in the browser within this project's limits. Sigil does not check a passport.
+| Claim | What anyone checking sees | What stays hidden | Who stands behind it |
+| --- | --- | --- | --- |
+| A date or an age | The field's name and the day (before, after, or at least N years ago) | The date, the memory and every other line of it | The proof computes the comparison; the date is what your memory says, committed and signed by your vault |
+| A number | The field's name, the bound or bounds and the unit | The number, the memory and every other line of it | As above |
+| One of a list | The field's name and the list | Which entry it is, the memory and every other line of it | As above |
+| A team space | The space's id and your name for it | Which member you are, when you joined, the space's key, name and memories | The proof shows you hold the space's key as it is now, checked against this site's record of that key's tag |
+| One field | One `Name: value` line of a memory, with its salt and its path to a commitment of all the memory's fields | Every other line of the memory | Your vault: it is what your memory says |
+| Sealed history | The first and a latest sealed presence hour, months apart | Everything in the vault | The site's seals, checked in full |
+
+The prover loads from this site only when you make a proof (about 8 MB the first time) and runs in a worker; after that a proof takes under a second on a laptop. The verify page loads only the checker, and only when it opens a zero-knowledge proof. There is no setup ceremony of Sigil's own: the circuits use the first 8,192 points of the Aztec Ignition setup, kept in the repository and checked by the tests. The compiled circuits, their verification keys and the Solidity verifiers in `contracts/src/zk` are rebuilt with `npm run circuits -w @sigil/core` and checked against the sources on every test run; the verifiers are tested with proofs made by the same code the vault runs, and are not deployed. Proofs made before keep checking as they did.
+
+A proof says nothing about who holds the vault, and Sigil does not check a passport: a hidden value is what you wrote in your own vault. Sealed history is still proved by showing two sealed hours; proving it with the hours hidden would mean checking Ed25519 signatures and SHA-256 seals inside the circuit, which is not part of this release.
 
 ## Emergency access
 
@@ -503,7 +510,7 @@ Under **Shared memory**, start a family's or a team's history on a shared space:
 
 ## An open standard and a privacy score
 
-[`docs/spec`](docs/spec/README.md) is the open standard, version 1.6.0: the memory format, folder keys and sealed boxes, the connector's tools and permissions, the access log entry, seals and presence, certificates, since 1.1 the AI self's identity and wallet rules, proofs of a fact, the emergency card, agreements and knowledge packs, since 1.2 the vault bundle, storage, nodes and moving, capture keys, sessions and shared memory, since 1.3 the memory immune system, the v2 ask link key, the connector bundle's HMAC and the legacy release proof, in 1.4 the self wallet's formats as fixed after the HeyResearch security review, in 1.5 the AI self's limits for acting and its signed receipts, and in 1.6 its thresholds for mail and invites, its negotiation ranges and receipts an app signs under the self key's word. Its test vectors are generated from the code and checked on every test run; the site renders it at `/spec`.
+[`docs/spec`](docs/spec/README.md) is the open standard, version 1.7.0: the memory format, folder keys and sealed boxes, the connector's tools and permissions, the access log entry, seals and presence, certificates, since 1.1 the AI self's identity and wallet rules, proofs of a fact, the emergency card, agreements and knowledge packs, since 1.2 the vault bundle, storage, nodes and moving, capture keys, sessions and shared memory, since 1.3 the memory immune system, the v2 ask link key, the connector bundle's HMAC and the legacy release proof, in 1.4 the self wallet's formats as fixed after the HeyResearch security review, in 1.5 the AI self's limits for acting and its signed receipts, in 1.6 its thresholds for mail and invites, its negotiation ranges and receipts an app signs under the self key's word, and in 1.7 zero-knowledge proofs of a fact: the circuits, encodings, commitments and how to check one. Its test vectors are generated from the code and checked on every test run; the site renders it at `/spec`.
 
 Under **Apps** and **Agents**, each app has a privacy score computed in your browser from your own read log of the last 30 days: how much of what it may read it read, how many folders, protected reads, how often, and its writes, each with its points shown. It says what was read, not what an app did with it.
 
@@ -795,7 +802,7 @@ The logo, favicon and app icons are made from `web/brand/sigil-logo.png` with `n
 Every push runs all of these on GitHub ([CI](.github/workflows/ci.yml): the contracts with 4,096 fuzz runs each, every package, the full build, the browser tests against a local chain and the production container), plus [security checks](.github/workflows/security.yml): CodeQL, Slither, a leak scan of the whole history and npm audit.
 
 ```sh
-npm run test:unit       # 786: cryptography, sealed boxes, the ask link relay, sharing, search by meaning,
+npm run test:unit       # 818: cryptography, sealed boxes, the ask link relay, sharing, search by meaning,
                         #      the AI self and its rules, briefs, contradictions, expiry, every import
                         #      parser with fixtures, seals, server, connector, extension, SDK, Shamir
                         #      split and combine, sealed shares and bundles, the legacy heartbeat and
@@ -824,13 +831,21 @@ npm run test:unit       # 786: cryptography, sealed boxes, the ask link relay, s
                         #      stops, seeded fuzz tests for every parser of outside input and every API
                         #      route, the memory immune system's rules against attacks and ordinary mail,
                         #      its wrapper, strains and sealed record, the getting-started guide, and the
-                        #      sign-in of a live sync source on the owner's computer
-npm run test:contracts  # 101: SigilSeal, SigilSelfRegistry and SigilSelfWallet, with fuzzing of the
+                        #      sign-in of a live sync source on the owner's computer; since stage 04:
+                        #      every zero-knowledge claim (a date and an age, a number, one of a list, a
+                        #      team space) proved and checked with the WebAssembly prover, a wrong value,
+                        #      a changed bound, a tampered proof, a proof moved to another commitment or
+                        #      vault and an older space key all refused, the circuits compiled again and
+                        #      compared with the committed bytecode, keys and Solidity verifiers, and the
+                        #      setup's points checked as powers of one secret
+npm run test:contracts  # 108: SigilSeal, SigilSelfRegistry and SigilSelfWallet, with fuzzing of the
                         #     wallet's caps, freeze, expiry and signatures (used once, not in their
                         #     malleable form, not on another chain), an invariant run of random payments
                         #     against the caps, entries checked by their data, and the standard's vectors
-                        #     signed in TypeScript and accepted by both new contracts
-npm run test:e2e        # 62: sign up, import (ChatGPT, Claude, Takeout, Obsidian), connect, read, revoke,
+                        #     signed in TypeScript and accepted by both new contracts, and the
+                        #     three zero-knowledge verifiers checking proofs made in TypeScript and refusing
+                        #     changed proofs and public inputs
+npm run test:e2e        # 63: sign up, import (ChatGPT, Claude, Takeout, Obsidian), connect, read, revoke,
                         #     the inbox, the Self card, search by meaning, sharing, Sign in with Sigil,
                         #     the AI self test chat, an ask link answered across two browsers, the
                         #     weekly brief, contradictions, expiry, merging every group, the site,
@@ -842,7 +857,9 @@ npm run test:e2e        # 62: sign up, import (ChatGPT, Claude, Takeout, Obsidia
                         #     public AI self asked from another browser, two selves meeting across
                         #     two browsers, the privacy score, the Identity tab off chain, a draft
                         #     approved with an edit and learned from, a proof of a fact and of an age
-                        #     verified in another browser, the emergency card opened on a phone and
+                        #     verified in another browser, zero-knowledge proofs of a date, a number, a
+                        #     list and a team space checked in another browser with the values in no
+                        #     proof, link or request, the emergency card opened on a phone and
                         #     revoked, an agreement signed across two browsers, a pack followed and
                         #     updated, a bundle downloaded and restored on a second node, a vault moved
                         #     between two nodes, voice in the test chat with the tiny speech model, a
@@ -867,7 +884,7 @@ Only what comes next. Everything already built is in the sections above and on t
 | --- | --- | --- |
 | 1 | **Ask your whole life**: living timelines of people, projects and places; a brief before every meeting; a fully local mode with a model on your own machine; unlock in under two seconds with 100,000 memories | Next |
 | 2 | **A model of you**: a personal model fine-tuned on your device from the folders you allow, weights encrypted in your vault; every lesson shown in plain words, one lesson or the whole model rolled back to a date; one model for every app through the connector | Next |
-| 4 | **Proofs that show nothing**: zero-knowledge proofs of age, membership, history length and any field of a memory; proof of a real, continuous human from years of sealed history, with no biometrics; apps receive proofs, never data | Later |
+| 4 | **Proofs that show nothing**: history length proved without showing the first sealed hour; proof of a real, continuous human from years of sealed history, with no biometrics; apps receive proofs, never data; privacy scores shared as proofs (ages, numbers, lists and team spaces are proved with zero knowledge since 28 Nov) | Now |
 | 5 | **The network of selves**: private matching so two selves learn only what they share; reputation from sealed agreements kept and broken; rooms where many selves meet, end to end encrypted; introductions sent only with your yes | Later |
 | 6 | **Recovery and inheritance**: recovery through people you trust (any three of five); a legacy self that speaks in your voice to the people you chose; time capsules that open on a date, an age or an event; a last instruction set carried out by the network | Later |
 | 7 | **Memory for organisations**: a company memory with roles where every read is sealed; agent fleets sharing one memory with budgets and a full audit trail; data requests answered from the vault in one step | Later |

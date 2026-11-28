@@ -10,6 +10,26 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-11-28",
+    title: "Prove a fact, hide the value",
+    area: "Proof",
+    summary:
+      "Prove a date, an age, a number, one of a list or membership of a team space without showing the value. The proof is a zero-knowledge proof made in your own browser, and anyone checks it on the verify page. This is the first part of stage 04 of the roadmap, Proofs that show nothing.",
+    items: [
+      "A date or an age: that a date in a memory, such as a birth date, is before or after a day, or more than a number of years ago, with the date itself hidden",
+      "A number: that a number in a memory, such as an income or a score, is at least, at most or between numbers you choose, with the number hidden",
+      "One of a list: that a line of a memory, such as a country, is one of a list you write, without showing which one",
+      "A team space: that your vault is a member now, without showing which member it is or since when; a member who was removed can no longer prove it",
+      "Made on your device in under a second once the prover has loaded: the value is committed and signed by your vault and sealed with the hour, and only the statement's fingerprint reaches the server",
+      "The verify page checks each proof in any browser and shows what was proved and what stayed hidden; every proof made before keeps checking as it did",
+      "The value is still what you wrote in your vault: the proof shows that it meets the claim, not that anyone else checked it",
+      "Built on Noir circuits and UltraHonk proofs from Barretenberg, with no setup ceremony of Sigil's own; every file the prover needs comes from this site, and it loads only when a proof is made or checked",
+      "Solidity verifiers for the three circuits are in the repository, tested with proofs made by the same code the vault runs; they are not deployed",
+      "Open standard 1.7.0 describes the circuits, the commitments and how to check a proof, with test vectors",
+      "Sealed history is still proved by showing two sealed hours: proving it with the hours hidden is the next part of the stage",
+    ],
+  },
+  {
     date: "2026-11-27",
     title: "A self that acts: your inbox, your calendar and your negotiations",
     area: "AI self",
