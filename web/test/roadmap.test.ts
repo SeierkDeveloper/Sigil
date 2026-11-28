@@ -35,7 +35,20 @@ describe("the roadmap", () => {
     for (const s of stages) if (s.done) expect(s.items).toEqual([]);
     expect(stages).toHaveLength(10);
     expect(stages[0]).toMatchObject({ title: "Ask your whole life", horizon: "now" });
-    expect(stages.slice(3).every((s) => s.horizon === "later" || s.horizon === "vision")).toBe(true);
+    expect(stages.slice(4).every((s) => s.horizon === "later" || s.horizon === "vision")).toBe(true);
+  });
+
+  it("shows stage 04, Proofs that show nothing, in progress with its first part live", () => {
+    const proofs = stages[3];
+    expect(proofs).toMatchObject({ title: "Proofs that show nothing", horizon: "now" });
+    expect(proofs.done).toBeUndefined();
+    expect(proofs.built).toHaveLength(1);
+    expect(proofs.built![0]).toContain("zero-knowledge proof made in your browser");
+    expect(proofs.built![0]).toContain("(live 28 Nov)");
+    // What is not built stays on the list: history length with the hours hidden, and the rest of the stage.
+    expect(proofs.items[0]).toBe("History length, proved without revealing the first sealed hour");
+    expect(proofs.items.join("\n")).toContain("Apps ask a question and receive a proof");
+    expect(JSON.stringify(stages)).not.toContain("Age, membership, history length and any field");
   });
 
   it("shows the done mark as an engraved SVG, not a symbol", () => {
@@ -46,8 +59,19 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with this release, in the site's words and without a fee split", () => {
+  it("leads with the first part of stage 04, in the site's words, claiming only what it does", () => {
     const r = releases[0];
+    expect(r).toMatchObject({ date: "2026-11-28", area: "Proof", title: "Prove a fact, hide the value" });
+    const text = [r.title, r.summary, ...r.items].join("\n");
+    expect(text).toContain("first part of stage 04");
+    expect(text).toContain("not that anyone else checked it");
+    expect(text).toContain("they are not deployed");
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|%/i);
+    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+  });
+
+  it("keeps the release of stage 03, in the site's words and without a fee split", () => {
+    const r = releases.find((x) => x.title === "A self that acts: your inbox, your calendar and your negotiations")!;
     expect(r).toMatchObject({ date: "2026-11-27", area: "AI self", title: "A self that acts: your inbox, your calendar and your negotiations" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("Stage 03 of the roadmap is done");

@@ -283,7 +283,9 @@ export default function Security() {
               </li>
               <li>
                 <strong>Proofs of a fact.</strong> Each field of a memory is committed with its own 32 random bytes of salt, so the commitment says nothing without
-                them. Only the hash of the signed statement reaches the server before you share a proof; it is sealed with the hour.
+                them. Only the hash of the signed statement reaches the server before you share a proof; it is sealed with the hour. A zero-knowledge proof
+                commits to the value with Poseidon2 and a fresh 31-byte salt and is made in a worker on your device with UltraHonk; the value, the salt and a
+                space&apos;s key never leave it, and the proof is bound to the signed statement, so it cannot be moved to another vault or claim.
               </li>
               <li>
                 <strong>The emergency card.</strong> AES-256-GCM under a fresh key that is only in the link after the <code>#</code>, bound to the card&apos;s id. The
@@ -375,8 +377,9 @@ export default function Security() {
                 <strong>A revoked device keeps what it showed.</strong> Revoking ends its access from then on; it cannot reach into the device.
               </li>
               <li>
-                <strong>A proof of a field or an age is your own word.</strong> It is signed and sealed, not checked by anyone else: Sigil does not read a
-                passport. Only sealed history and team spaces are checked in full.
+                <strong>A proof of a field or an age is your own word.</strong> A zero-knowledge proof computes the comparison for whoever checks it, but the
+                value is what you wrote, signed and sealed, not checked by anyone else: Sigil does not read a passport. Sealed history is checked in full, and a
+                team space against this site&apos;s record of the space&apos;s key.
               </li>
               <li>
                 <strong>An emergency card is for anyone who sees the code.</strong> That is its purpose. A phone that opened it may keep its ciphertext, and the key
