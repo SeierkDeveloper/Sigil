@@ -711,6 +711,18 @@ svg {
   font-size: 2rem;
 }
 
+.site-footer-contracts {
+  max-width: calc(var(--container) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: 0 var(--gutter) var(--space-6);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  font-size: 13px;
+}
+.site-footer-contracts p { margin: 0; overflow-wrap: anywhere; }
+.site-footer-contracts .site-footer-label { margin-right: 8px; }
+.site-footer-contracts a { color: inherit; }
 .site-footer-tagline {
   max-width: 26ch;
   margin: var(--space-3) 0 0;
