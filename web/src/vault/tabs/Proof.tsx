@@ -2,7 +2,23 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { describeClaim, fieldDate, memoryFields, signingFingerprint, verifyCertificate, yearsBefore, type CertificateResult, type LifeCertificate } from "@sigil/core";
+import {
+  describeDisclosure,
+  disclosureParts,
+  draftZkClaim,
+  describeZkClaim,
+  fieldDate,
+  fieldNumber,
+  memoryFields,
+  ONE_OF_SIZE,
+  signingFingerprint,
+  verifyCertificate,
+  zkClaimParts,
+  type CertificateResult,
+  type LifeCertificate,
+  type ZkRequest,
+} from "@sigil/core";
+import { stageShare, stageText, type ZkProgress } from "@/zk/client";
 import { CertificateIcon, ImportIcon, SealIcon, ShareIcon } from "@/components/icons";
 import { formatDate, formatDateTime, plural } from "@/lib/format";
 import { siteRoots } from "@/lib/roots";
@@ -219,14 +235,28 @@ export function ProofTab() {
 
 // ---------------------------------------------------------------- proving one fact
 
-type Mode = "field" | "age" | "history" | "member";
+type Mode = "date" | "number" | "oneOf" | "space" | "field" | "history";
+type DateRule = "age" | "before" | "after";
+type NumberRule = "atLeast" | "atMost" | "between";
 
-const MODES: { id: Mode; label: string; lead: string }[] = [
-  { id: "field", label: "One field", lead: "One line of one memory, such as Nationality: ..., shown with nothing else from the memory." },
-  { id: "age", label: "An age", lead: "That a date in a memory, such as a birth date, is more than a number of years ago. The date itself stays hidden." },
-  { id: "history", label: "Sealed history", lead: "How many months this vault has a sealed history, checked in full by anyone from two sealed hours." },
-  { id: "member", label: "A team space", lead: "That this vault joined a team space, and since when, from the sealed record of joining." },
+const HIDDEN_MODES: { id: Mode; label: string; lead: string }[] = [
+  { id: "date", label: "A date or an age", lead: "That a date in a memory, such as a birth date, is before or after a day, or more than a number of years ago. The date itself stays hidden." },
+  { id: "number", label: "A number", lead: "That a number in a memory, such as an income or a score, is at least, at most or between numbers you choose. The number stays hidden." },
+  { id: "oneOf", label: "One of a list", lead: "That a line of a memory, such as a country, is one of a list you write, without showing which one." },
+  { id: "space", label: "A team space", lead: "That this vault is a member of a team space now, without showing which member it is or since when." },
 ];
+
+const SHOWN_MODES: { id: Mode; label: string; lead: string }[] = [
+  { id: "field", label: "One field", lead: "One line of one memory, such as Nationality: ..., shown with nothing else from the memory." },
+  { id: "history", label: "Sealed history", lead: "How many months this vault has a sealed history, checked in full by anyone from two sealed hours, which it shows." },
+];
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+function seconds(ms: number): string {
+  const s = ms / 1000;
+  return s < 10 ? `${s.toFixed(1)} seconds` : `${Math.round(s)} seconds`;
+}
 
 /** Proves one fact, signed by this vault and sealed with the hour, without showing anything else. */
 function ProveSection() {
@@ -235,18 +265,42 @@ function ProveSection() {
   const [memoryId, setMemoryId] = useState("");
   const [field, setField] = useState(0);
   const [years, setYears] = useState(18);
+  const [dateRule, setDateRule] = useState<DateRule>("age");
+  const [day, setDay] = useState("2000-01-01");
+  const [numberRule, setNumberRule] = useState<NumberRule>("atLeast");
+  const [low, setLow] = useState("");
+  const [high, setHigh] = useState("");
+  const [list, setList] = useState("");
   const [spaceId, setSpaceId] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [progress, setProgress] = useState<ZkProgress | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [made, setMade] = useState<{ id: string; ms: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [links, setLinks] = useState<Record<string, string>>({});
   const origin = typeof window !== "undefined" ? window.location.origin : "";
 
   const memories = useMemo(() => data.memories.filter((m) => m.source.kind !== "brief" && m.source.kind !== "profile" && m.source.kind !== "style").slice(0, 300), [data.memories]);
   const memory = memories.find((m) => m.id === memoryId) ?? null;
-  const fields = memory ? memoryFields(memory) : [];
-  const dateFields = fields.map((f, i) => ({ f, i })).filter((x) => x.f.name !== "Written" && fieldDate(x.f.value));
-  const spaces = data.spaces.filter((s) => s.me.acceptedAt);
+  const all = memory ? memoryFields(memory).map((f, i) => ({ f, i })) : [];
+  const usable = (m: Mode, fs: typeof all) =>
+    m === "date"
+      ? fs.filter((x) => x.f.name !== "Written" && fieldDate(x.f.value))
+      : m === "number"
+        ? fs.filter((x) => x.f.name !== "Written" && x.f.name !== "Title" && fieldNumber(x.f.value))
+        : m === "oneOf"
+          ? fs.filter((x) => x.f.name !== "Written")
+          : fs;
+  const fields = usable(mode, all);
+  const chosen = all.find((x) => x.i === field)?.f ?? null;
+  const spaces = data.spaces.filter((s) => s.me.acceptedAt && s.folder);
   const waiting = data.disclosures.some((d) => d.proof && !d.proof.anchor);
+  const options = list
+    .split(/\n|,/)
+    .map((o) => o.trim())
+    .filter(Boolean);
+  const hidden = mode === "date" || mode === "number" || mode === "oneOf" || mode === "space";
+  const lead = [...HIDDEN_MODES, ...SHOWN_MODES].find((m) => m.id === mode)!.lead;
 
   // A proof is complete once its hour is sealed: look again now and then while one waits.
   useEffect(() => {
@@ -268,28 +322,64 @@ function ProveSection() {
     };
   }, [api, vault, data.disclosures, waiting, update]);
 
+  // The seconds shown while a proof is being made.
+  useEffect(() => {
+    if (busy !== "make" || !hidden) return;
+    const t = window.setInterval(() => setElapsed((e) => e + 250), 250);
+    return () => window.clearInterval(t);
+  }, [busy, hidden]);
+
+  /** The request for a hidden value, from the form. Throws a plain sentence when something is missing. */
+  const request = (): ZkRequest => {
+    if (!memory || !chosen) throw new Error("Choose a memory and a line of it.");
+    if (mode === "date") return dateRule === "age" ? { kind: "date", field: chosen.name, value: chosen.value, years, on: today() } : { kind: "date", field: chosen.name, value: chosen.value, [dateRule]: day };
+    if (mode === "number") {
+      if (numberRule === "between" && (!low.trim() || !high.trim())) throw new Error("Write both numbers.");
+      return { kind: "number", field: chosen.name, value: chosen.value, min: numberRule === "atMost" ? null : low, max: numberRule === "atLeast" ? null : numberRule === "atMost" ? low : high };
+    }
+    if (options.length === 0) throw new Error("Write the list, one entry per line.");
+    if (options.length > ONE_OF_SIZE) throw new Error(`A list has at most ${ONE_OF_SIZE} entries.`);
+    return { kind: "oneOf", field: chosen.name, value: chosen.value, options };
+  };
+
+  // The claim in words before it is made, and what it keeps back.
+  let preview: { text: string; shown: string[]; hidden: string[] } | null = null;
+  if (mode === "date" || mode === "number" || mode === "oneOf") {
+    try {
+      const c = draftZkClaim(request());
+      preview = { text: describeZkClaim(c), ...zkClaimParts(c) };
+    } catch {
+      preview = null;
+    }
+  } else if (mode === "space") {
+    const sp = spaces.find((x) => x.id === spaceId);
+    if (sp) preview = { text: `Member of the team space ${sp.name}`, ...zkClaimParts({ kind: "spaceMember", space: sp.id, label: sp.name, epoch: sp.epoch, tag: "" }) };
+  }
+
   const make = async () => {
     setBusy("make");
     setError(null);
+    setMade(null);
+    setProgress(null);
+    setElapsed(0);
     try {
       let view: disclose.DisclosureView;
       if (mode === "history") view = await disclose.proveHistory(api, vault);
-      else if (mode === "member") {
+      else if (mode === "space") {
         const s = spaces.find((x) => x.id === spaceId);
-        if (!s) throw new Error("Choose a team space.");
-        view = await disclose.proveMember(api, vault, { id: s.id, name: s.name });
-      } else {
+        if (!s?.folder) throw new Error("Choose a team space.");
+        view = await disclose.proveSpaceMember(api, vault, { id: s.id, name: s.name, epoch: s.epoch, raw: s.folder.raw }, setProgress);
+      } else if (mode === "field") {
         if (!memory) throw new Error("Choose a memory.");
-        view =
-          mode === "field"
-            ? await disclose.proveField(api, vault, memory, field, { kind: "field" })
-            : await disclose.proveField(api, vault, memory, field, { kind: "before", date: yearsBefore(new Date().toISOString().slice(0, 10), years), years });
-      }
+        view = await disclose.proveField(api, vault, memory, field, { kind: "field" });
+      } else view = await disclose.proveHidden(api, vault, request(), setProgress);
       update((d) => ({ ...d, disclosures: [view, ...d.disclosures] }));
+      if (view.ms !== undefined) setMade({ id: view.id, ms: view.ms });
     } catch (err) {
       setError(errorText(err));
     } finally {
       setBusy(null);
+      setProgress(null);
     }
   };
 
@@ -305,20 +395,45 @@ function ProveSection() {
     }
   };
 
+  const pick = (m: Mode) => {
+    setMode(m);
+    setMade(null);
+    setField(usable(m, all)[0]?.i ?? 0);
+  };
+
+  const kinds = (group: typeof HIDDEN_MODES, label: string) => (
+    <div className="segmented" role="group" aria-label={label}>
+      {group.map((m) => (
+        <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => pick(m.id)}>
+          {m.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  const ready =
+    !busy &&
+    (mode === "history" ||
+      (mode === "space" && !!spaceId) ||
+      (mode === "field" && !!memory) ||
+      ((mode === "date" || mode === "number" || mode === "oneOf") && !!memory && fields.length > 0 && !!preview));
+
   return (
     <section className="subpanel plate prove" aria-labelledby="prove-title" id="prove">
       <PlateHead number="02" id="prove-title" title="Prove a fact" lead="One claim, signed by this vault and sealed with the hour, that shows nothing else. Anyone can check it on the verify page." />
       {error ? <Notice kind="error">{error}</Notice> : null}
-      <div className="segmented" role="group" aria-label="What to prove">
-        {MODES.map((m) => (
-          <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => (setMode(m.id), setField(m.id === "age" ? (dateFields[0]?.i ?? 0) : 0))}>
-            {m.label}
-          </button>
-        ))}
-      </div>
-      <p className="small muted">{MODES.find((m) => m.id === mode)!.lead}</p>
-      {mode === "field" || mode === "age" ? (
-        <div className="grid grid-2">
+      <p className="prove-group">
+        <strong>The value stays hidden</strong> <span className="faint">A zero-knowledge proof, made on this device</span>
+      </p>
+      {kinds(HIDDEN_MODES, "Prove with the value hidden")}
+      <p className="prove-group">
+        <strong>Shown as written</strong> <span className="faint">Signed and sealed</span>
+      </p>
+      {kinds(SHOWN_MODES, "Prove by showing it")}
+      <p className="small muted prove-lead">{lead}</p>
+
+      {mode === "field" || mode === "date" || mode === "number" || mode === "oneOf" ? (
+        <div className="grid grid-2 prove-form">
           <div className="field">
             <label className="field-label" htmlFor="prove-memory">
               Memory
@@ -330,8 +445,7 @@ function ProveSection() {
               onChange={(e) => {
                 setMemoryId(e.target.value);
                 const m = memories.find((x) => x.id === e.target.value);
-                const fs = m ? memoryFields(m) : [];
-                setField(mode === "age" ? Math.max(0, fs.findIndex((f) => f.name !== "Written" && fieldDate(f.value))) : 0);
+                setField(usable(mode, m ? memoryFields(m).map((f, i) => ({ f, i })) : [])[0]?.i ?? 0);
               }}
             >
               <option value="">Choose a memory</option>
@@ -344,30 +458,118 @@ function ProveSection() {
           </div>
           <div className="field">
             <label className="field-label" htmlFor="prove-field">
-              {mode === "age" ? "Date" : "Field"}
+              {mode === "date" ? "Date" : "Field"}
             </label>
             <select id="prove-field" className="select" value={field} onChange={(e) => setField(Number(e.target.value))} disabled={!memory}>
-              {(mode === "age" ? dateFields : fields.map((f, i) => ({ f, i }))).map(({ f, i }) => (
+              {fields.map(({ f, i }) => (
                 <option key={i} value={i}>
-                  {mode === "age" ? f.name : `${f.name}: ${f.value.slice(0, 40)}`}
+                  {mode === "date" ? f.name : mode === "field" ? `${f.name}: ${f.value.slice(0, 40)}` : f.name}
                 </option>
               ))}
             </select>
-            {mode === "age" && memory && dateFields.length === 0 ? <span className="field-hint">This memory has no line with a date, like Born: 1990-04-02.</span> : null}
+            {memory && fields.length === 0 ? (
+              <span className="field-hint">
+                {mode === "date"
+                  ? "This memory has no line with a date, like Born: 1990-04-02."
+                  : mode === "number"
+                    ? "This memory has no line with a number, like Income: 85,000."
+                    : "This memory has no line to prove."}
+              </span>
+            ) : null}
           </div>
-          {mode === "age" ? (
-            <div className="field">
-              <label className="field-label" htmlFor="prove-years">
-                At least this many years
+
+          {mode === "date" ? (
+            <>
+              <div className="field">
+                <span className="field-label" id="prove-rule-label">
+                  The claim
+                </span>
+                <div className="segmented prove-rule" role="group" aria-labelledby="prove-rule-label">
+                  {(
+                    [
+                      ["age", "Age in years"],
+                      ["before", "Before a day"],
+                      ["after", "After a day"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button key={id} type="button" aria-pressed={dateRule === id} onClick={() => setDateRule(id)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {dateRule === "age" ? (
+                <div className="field">
+                  <label className="field-label" htmlFor="prove-years">
+                    At least this many years
+                  </label>
+                  <input id="prove-years" className="input" type="number" min={1} max={120} value={years} onChange={(e) => setYears(Math.min(120, Math.max(1, Number(e.target.value) || 1)))} />
+                </div>
+              ) : (
+                <div className="field">
+                  <label className="field-label" htmlFor="prove-day">
+                    Day
+                  </label>
+                  <input id="prove-day" className="input" type="date" value={day} onChange={(e) => setDay(e.target.value)} />
+                </div>
+              )}
+            </>
+          ) : null}
+
+          {mode === "number" ? (
+            <>
+              <div className="field">
+                <span className="field-label" id="prove-nrule-label">
+                  The claim
+                </span>
+                <div className="segmented prove-rule" role="group" aria-labelledby="prove-nrule-label">
+                  {(
+                    [
+                      ["atLeast", "At least"],
+                      ["atMost", "At most"],
+                      ["between", "Between"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button key={id} type="button" aria-pressed={numberRule === id} onClick={() => setNumberRule(id)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className={numberRule === "between" ? "prove-pair" : "field"}>
+                <div className="field">
+                  <label className="field-label" htmlFor="prove-low">
+                    {numberRule === "between" ? "From" : "Number"}
+                  </label>
+                  <input id="prove-low" className="input" inputMode="decimal" value={low} onChange={(e) => setLow(e.target.value)} placeholder={numberRule === "atMost" ? "100000" : "50000"} />
+                </div>
+                {numberRule === "between" ? (
+                  <div className="field">
+                    <label className="field-label" htmlFor="prove-high">
+                      To
+                    </label>
+                    <input id="prove-high" className="input" inputMode="decimal" value={high} onChange={(e) => setHigh(e.target.value)} placeholder="100000" />
+                  </div>
+                ) : null}
+              </div>
+            </>
+          ) : null}
+
+          {mode === "oneOf" ? (
+            <div className="field prove-wide">
+              <label className="field-label" htmlFor="prove-list">
+                The list
               </label>
-              <input id="prove-years" className="input" type="number" min={1} max={120} value={years} onChange={(e) => setYears(Math.min(120, Math.max(1, Number(e.target.value) || 1)))} />
+              <textarea id="prove-list" className="textarea" rows={4} value={list} onChange={(e) => setList(e.target.value)} placeholder={"Sweden\nNorway\nDenmark"} />
+              <span className="field-hint">One per line, up to {ONE_OF_SIZE}. Capitals and spaces do not count. A list of one proves the line is exactly that.</span>
             </div>
           ) : null}
         </div>
       ) : null}
-      {mode === "member" ? (
+
+      {mode === "space" ? (
         spaces.length ? (
-          <div className="field">
+          <div className="field prove-form">
             <label className="field-label" htmlFor="prove-space">
               Team space
             </label>
@@ -384,35 +586,74 @@ function ProveSection() {
           <Quiet>This vault is in no team space yet.</Quiet>
         )
       ) : null}
+
+      {preview ? (
+        <div className="prove-preview" data-testid="prove-preview">
+          <p className="eyebrow">The proof will say</p>
+          <p className="prove-preview-claim">{preview.text}</p>
+          <dl className="prove-parts">
+            <div>
+              <dt>Seen by anyone checking</dt>
+              {preview.shown.map((x) => (
+                <dd key={x}>{x}</dd>
+              ))}
+            </div>
+            <div>
+              <dt>Stays hidden</dt>
+              {preview.hidden.map((x) => (
+                <dd key={x}>{x}</dd>
+              ))}
+            </div>
+          </dl>
+        </div>
+      ) : null}
+
       <div className="form-actions">
-        <button
-          type="button"
-          className="button button-primary"
-          disabled={!!busy || ((mode === "field" || mode === "age") && !memory) || (mode === "age" && dateFields.length === 0) || (mode === "member" && !spaceId)}
-          onClick={() => void make()}
-        >
-          <SealIcon /> {busy === "make" ? "Signing" : "Make the proof"}
+        <button type="button" className="button button-primary" disabled={!ready} onClick={() => void make()}>
+          <SealIcon /> {busy === "make" ? (hidden ? "Proving" : "Signing") : "Make the proof"}
         </button>
       </div>
+
+      {busy === "make" && hidden ? (
+        <div className="prove-progress" role="status" aria-live="polite" data-testid="prove-progress">
+          <div className="prove-progress-track" aria-hidden="true">
+            <span style={{ width: `${Math.round(stageShare(progress) * 100)}%` }} />
+          </div>
+          <p className="small">
+            {stageText(progress)} <span className="faint">{seconds(elapsed)}</span>
+          </p>
+        </div>
+      ) : null}
+      {made ? (
+        <Notice kind="success">
+          Proved on this device in {seconds(made.ms)}. The value never left it. The proof is complete once this hour is sealed.
+        </Notice>
+      ) : null}
+
       <p className="small faint">
-        Who stands behind each claim: sealed history and team spaces rest on the site&apos;s seals and are checked in full. A field or an age is your own vault&apos;s statement,
-        committed and signed: nobody else has checked that it is true. Zero-knowledge proofs, where an age is computed without anyone seeing the date, are on the roadmap.
+        Who stands behind each claim: for a date, a number or a list, the comparison is computed in a zero-knowledge proof on this device and checked by anyone who opens it,
+        but the value is what your memory says, committed and signed by your vault: nobody else has checked that it is true. A team space rests on this site&apos;s
+        record of the space&apos;s key, sealed history on the site&apos;s seals, and one field is shown as you wrote it.
       </p>
 
       {data.disclosures.length ? (
         <ul className="list">
           {data.disclosures.map((d) => {
             const sealed = !!d.proof?.anchor;
+            const zk = d.proof?.version === 2;
+            const parts = d.proof && zk ? disclosureParts(d.proof) : null;
             const link = links[d.id] ?? (d.published ? disclose.proofLink(origin, d.id) : null);
             return (
-              <li key={d.id} className="list-row" data-testid="proof-row" data-sealed={sealed ? "true" : "false"}>
+              <li key={d.id} className="list-row" data-testid="proof-row" data-sealed={sealed ? "true" : "false"} data-zk={zk ? "true" : "false"}>
                 <div className="list-row-main">
                   <p className="list-row-title">
-                    <SealIcon /> {d.proof ? describeClaim(d.proof.statement.claim) : "A proof that could not be opened"}
+                    <SealIcon /> {d.proof ? describeDisclosure(d.proof) : "A proof that could not be opened"}
                   </p>
                   <p className="list-row-meta">
+                    {zk ? "Zero-knowledge proof. " : ""}
                     {sealed ? "Sealed" : "Waiting for the seal of this hour"}. Made {formatDateTime(d.createdAt)}.
                   </p>
+                  {parts ? <p className="list-row-meta prove-hidden-line">Hidden: {parts.hidden.join(". ")}.</p> : null}
                   {link ? (
                     <code className="mono small" data-testid="proof-link">
                       {link}

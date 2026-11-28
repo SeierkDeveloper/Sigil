@@ -380,7 +380,7 @@ async function compareRoots(checks: CertificateCheck[], roots: { hour: number; r
     }
     const missing = roots.filter((r) => !found.has(r.hour)).length;
     const differ = roots.filter((r) => found.has(r.hour) && found.get(r.hour)!.toLowerCase() !== r.root.toLowerCase()).length;
-    add(name, missing === 0 && differ === 0, differ ? `${differ} roots differ from the ${what}.` : missing ? `${missing} of ${roots.length} hours are not in the ${what}.` : `All ${roots.length} roots match the ${what}.`);
+    add(name, missing === 0 && differ === 0, differ ? `${differ} roots differ from the ${what}.` : missing ? `${missing} of ${roots.length} hours are not in the ${what}.` : roots.length === 1 ? `The root matches the ${what}.` : `All ${roots.length} roots match the ${what}.`);
   };
   await compare("published", opts.published, "seals this site publishes");
   await compare("chain", opts.onChain, "seals on chain");
@@ -557,7 +557,8 @@ export type ZkRequest =
   | { kind: "oneOf"; field: string; value: string; options: string[] }
   | { kind: "spaceMember"; space: string; label: string; epoch: number; key: bigint };
 
-function zkClaimFor(r: ZkRequest): ZkClaim {
+/** The claim a request would make, before its commitment is made: for showing it in words first. */
+export function draftZkClaim(r: ZkRequest): ZkClaim {
   const field = r.kind === "spaceMember" ? "" : r.field.trim().slice(0, 40);
   if (r.kind === "date") {
     if ("years" in r) {
@@ -600,7 +601,7 @@ const hexField = (v: bigint) => "0x" + v.toString(16).padStart(64, "0");
  * the log (disclosureHash), as for version 1.
  */
 export async function makeZkDisclosure(engine: ZkEngine, key: SigningKey, base: { origin: string; periodSeconds: number; issuedAt?: string }, request: ZkRequest): Promise<ZkDisclosure> {
-  const claim = zkClaimFor(request);
+  const claim = draftZkClaim(request);
   let secret: ZkSecret;
   if (claim.kind === "spaceMember") {
     if (request.kind !== "spaceMember") throw new Error("A membership needs the space's key.");

@@ -2,13 +2,16 @@
 // and sends only its hash, which goes into the read log as a "disclose" entry;
 // once that hour is sealed, the server hands back the entry's proof. A proof
 // the owner chooses to share is kept whole and served by its link: it holds the
-// one claim and its evidence, and nothing else from the vault.
+// one claim and its evidence, and nothing else from the vault. A zero-knowledge
+// proof (version 2) is stored the same way: its statement's hash in the log,
+// the whole proof only when its owner shares it.
 
 import { DISCLOSE_APP, parseDisclosure, verifyDisclosure, type SealedEntry } from "@sigil/core";
 import { tx, type Db } from "./db";
 import { HttpError, logEntry, logRead } from "./store";
 import { proofFor, sealPending } from "./seal";
 import { getSignKey, rootsFor } from "./life";
+import { spaceProofTag } from "./spaces";
 
 type Row = Record<string, unknown>;
 const now = () => new Date().toISOString();
@@ -72,7 +75,8 @@ export async function publishDisclosure(db: Db, userId: string, id: string, text
   // The roots in the proof are compared with this node's own seals: a proof that made up its own roots is refused.
   sealPending(db);
   const published = async (hours: number[]) => new Map(Object.entries(rootsFor(db, hours)).map(([h, root]) => [Number(h), root]));
-  const r = await verifyDisclosure(d, { published });
+  // A zero-knowledge proof is checked by whoever opens the link, in their browser; here its signature, claim, space tag and seal.
+  const r = await verifyDisclosure(d, { published, zk: "skip", spaceTag: async (space, epoch) => spaceProofTag(db, space, epoch) });
   if (!r.ok) throw new HttpError(400, "This proof does not check out against this node's seals.", "invalid");
   db.prepare("UPDATE disclosures SET published = ? WHERE id = ? AND user_id = ?").run(text, id, userId);
 }
