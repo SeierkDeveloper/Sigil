@@ -54,6 +54,7 @@ jobs:
         with:
           target: contracts/src/${{ matrix.contract }}.sol
           solc-version: 0.8.28
+          slither-args: --compile-force-framework solc --solc-args "--optimize --optimize-runs 10000"
           fail-on: none
           sarif: results.sarif
       - uses: github/codeql-action/upload-sarif@v3
