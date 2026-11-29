@@ -18,7 +18,7 @@ export const releases: Release[] = [
     items: [
       "The list is read from GeckoTerminal and DexScreener every hour, across every exchange on the chain: every token whose pools hold $10,000 or more, searchable by name, symbol or address, sorted by liquidity or volume",
       "Every token shows its logo, fetched by the server from the listings or the project's own site and served from sigilvault.fun",
-      "A claim is proved on the team's own site: a file at /.well-known/sigil-kept.txt and the contract address on its homepage. Sigil approves each claim by hand, and nothing shows before that",
+      "A claim is proved on the team's own site: a file at /.well-known/sigil-kept.txt and the contract address on its homepage. When the site and X account are the ones the token's market listing names, the claim is verified at once; any other claim waits for Sigil, and nothing shows before that",
       "Promises a team can make: burns and payouts every day or week, a holding until a date, a release on GitHub, and notes shown as said by the team",
       "Each period reads Kept, Broken or Running, with a link to every transaction on Blockscout, and a record such as Kept 6 of 7 weeks",
       "Every approval and every result is a public record whose fingerprint joins the hourly seal, checkable on the verify page",

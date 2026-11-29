@@ -41,7 +41,7 @@ function answer(path: string, body: string): { status: number; type: string; bod
   }
   if (path.startsWith("/dex/tokens/v1/robinhood/")) {
     return json([
-      { chainId: "robinhood", pairAddress: "0xpool1", baseToken: { address: TOKEN, name: "Kept Test Coin", symbol: "KTC" }, quoteToken: { address: WETH, name: "WETH", symbol: "WETH" }, liquidity: { usd: 84000 }, volume: { h24: 21000 }, info: { websites: [{ url: "https://ktc.example", label: "Website" }], socials: [{ type: "twitter", url: "https://x.com/ktc_team" }] } },
+      { chainId: "robinhood", pairAddress: "0xpool1", baseToken: { address: TOKEN, name: "Kept Test Coin", symbol: "KTC" }, quoteToken: { address: WETH, name: "WETH", symbol: "WETH" }, liquidity: { usd: 84000 }, volume: { h24: 21000 }, info: { socials: [{ type: "twitter", url: "https://x.com/ktc_team" }] } },
     ]);
   }
   if (path === "/rpc") {
@@ -164,20 +164,10 @@ test("a token is listed, claimed, approved and its burn promise kept on the chai
   await expect(claim.getByTestId("kept-checks").locator("li").first()).toHaveAttribute("data-ok", "false");
   stub.fileToken = fileToken;
   await claim.getByRole("button", { name: "Check" }).click();
-  await expect(claim.locator(".kept-claim-state")).toHaveText("Waiting for Sigil");
-  // Nothing is published before Sigil's OK.
-  await v.goto(`/kept/${TOKEN}`);
-  await expect(v.locator(".kept-status-row")).toContainText("Not claimed yet");
-
-  // The admin approves the claim, then the promise.
+  // The site and X are the ones the market listing names, so the claim is verified at once, with its burn promise.
+  await expect(claim.locator(".kept-claim-state")).toHaveText("Verified");
   await admin.reload();
-  const waiting = admin.getByTestId("kept-admin-claim");
-  await expect(waiting).toContainText("Kept Test Coin");
-  await expect(waiting).toContainText("burns at least 100 KTC every day");
-  await waiting.getByRole("button", { name: "Approve the claim" }).click();
-  const promise = admin.getByTestId("kept-admin-promise");
-  await expect(promise).toContainText("burns at least 100 KTC every day");
-  await promise.getByRole("button", { name: "Approve the promise" }).click();
+  await expect(admin.getByTestId("kept-admin-claim")).toHaveCount(0);
   await expect(admin.getByTestId("kept-admin-promise")).toHaveCount(0);
 
   // The next round reads the stub chain and finds the burn.

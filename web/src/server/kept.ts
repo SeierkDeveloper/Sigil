@@ -791,6 +791,8 @@ export interface CheckResult {
 export interface ClaimChecks {
   file: CheckResult;
   home: CheckResult;
+  /** Whether the website and X handle are the ones the token's market listing names. Shown to the admin; it does not block. */
+  listing?: CheckResult;
   at: string;
 }
 

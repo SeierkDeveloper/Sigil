@@ -627,3 +627,19 @@ describe("coverage across every dex, and logos", () => {
     expect(await siteIcons("http://site.example/", f)).toEqual([]);
   });
 });
+
+describe("a claim against the market listing", () => {
+  it("passes only when the website and X are the ones the listing names", async () => {
+    const { listingMatch } = await import("../src/server/keptflow");
+    const token = { links: [{ kind: "website", url: "https://www.team.example/", label: "Website" }, { kind: "x", url: "https://x.com/TeamX", label: "X" }] } as never;
+    expect(listingMatch(token, "https://team.example", "teamx").ok).toBe(true);
+    const other = listingMatch(token, "https://impostor.example", "teamx");
+    expect(other.ok).toBe(false);
+    expect(other.detail).toContain("team.example");
+    expect(listingMatch(token, "https://team.example", "someoneelse").ok).toBe(false);
+    expect(listingMatch({ links: [] } as never, "https://team.example", "teamx").ok).toBe(false);
+    const xOnly = { links: [{ kind: "x", url: "https://x.com/TeamX", label: "X" }] } as never;
+    expect(listingMatch(xOnly, "https://team.example", "TeamX").ok).toBe(true);
+    expect(listingMatch(xOnly, "https://team.example", "other").ok).toBe(false);
+  });
+});
