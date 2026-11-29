@@ -93,6 +93,26 @@ export function Verifier({ modes = ["fingerprint", "entry", "manual"] }: { modes
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
 
+  // A link from another page may name a seal and a fingerprint (/verify?hour=...&leaf=...): they are filled in and checked at once.
+  useEffect(() => {
+    if (!modes.includes("fingerprint")) return;
+    const sp = new URLSearchParams(window.location.search);
+    const h = sp.get("hour") ?? "";
+    const l = clean(sp.get("leaf") ?? "");
+    if (!/^\d{1,12}$/.test(h) || !HEX32.test(l)) return;
+    const timer = window.setTimeout(() => {
+      setMode("fingerprint");
+      setHour(h);
+      setLeaf(l);
+      setBusy(true);
+      checkFingerprint(Number(h), l)
+        .then(setResult)
+        .finally(() => setBusy(false));
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     let alive = true;
     fetch("/api/seals?limit=200")
@@ -173,7 +193,7 @@ export function Verifier({ modes = ["fingerprint", "entry", "manual"] }: { modes
               <label className="field-label" htmlFor={`${uid}-hour`}>
                 Seal
               </label>
-              {seals && seals.seals.length > 0 ? (
+              {seals && seals.seals.length > 0 && (hour === "" || seals.seals.some((s) => String(s.hour) === hour)) ? (
                 <select id={`${uid}-hour`} className="select" value={hour} onChange={(e) => setHour(e.target.value)}>
                   {seals.seals.map((s) => (
                     <option key={s.hour} value={s.hour}>

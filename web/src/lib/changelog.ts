@@ -4,11 +4,29 @@ export interface Release {
   date: string; // ISO day
   title: string;
   summary: string;
-  area: "Site" | "Vault" | "Connector" | "Seals" | "Core" | "Inbox" | "Search" | "Extension" | "SDK" | "Sharing" | "AI self" | "Import" | "Legacy" | "Devices" | "Agents" | "Proof" | "Sync" | "Trust" | "Nodes";
+  area: "Site" | "Vault" | "Connector" | "Seals" | "Core" | "Inbox" | "Search" | "Extension" | "SDK" | "Sharing" | "AI self" | "Import" | "Legacy" | "Devices" | "Agents" | "Proof" | "Sync" | "Trust" | "Nodes" | "Kept";
   items: string[];
 }
 
 export const releases: Release[] = [
+  {
+    date: "2026-11-29",
+    title: "Sigil Kept, a public record for every active token on Robinhood Chain",
+    area: "Kept",
+    summary:
+      "Every active token on Robinhood Chain is now listed in Sigil Kept automatically. A team can claim its token for free, and once Sigil approves the claim, the page shows Verified and the team's promises, and every promise tied to a wallet is checked against the chain each hour.",
+    items: [
+      "The list is read from GeckoTerminal and DexScreener every hour, across every exchange on the chain: every token whose pools hold $10,000 or more, searchable by name, symbol or address, sorted by liquidity or volume",
+      "Every token shows its logo, fetched by the server from the listings or the project's own site and served from sigilvault.fun",
+      "A claim is proved on the team's own site: a file at /.well-known/sigil-kept.txt and the contract address on its homepage. Sigil approves each claim by hand, and nothing shows before that",
+      "Promises a team can make: burns and payouts every day or week, a holding until a date, a release on GitHub, and notes shown as said by the team",
+      "Each period reads Kept, Broken or Running, with a link to every transaction on Blockscout, and a record such as Kept 6 of 7 weeks",
+      "Every approval and every result is a public record whose fingerprint joins the hourly seal, checkable on the verify page",
+      "A badge for a verified team's own site, in HTML and Markdown",
+      "Tokens that share a name are shown side by side, without calling any of them fake",
+      "Free for every team, with no email asked",
+    ],
+  },
   {
     date: "2026-11-28",
     title: "Prove a fact, hide the value",

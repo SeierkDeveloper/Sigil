@@ -618,6 +618,10 @@ It proves that whoever could open the vault signed in each listed hour and that 
 
 ---
 
+## Sigil Kept
+
+[Sigil Kept](https://sigilvault.fun/kept) is an independent public record for tokens on Robinhood Chain. Every active token is listed automatically: once an hour the node reads GeckoTerminal (every exchange on the chain, a few per round when its free tier is busy) and DexScreener, lists every token whose pools hold $10,000 or more and fetches each one's logo (ETH, WETH, USDG and Robinhood's tokenized stocks are left out). A team claims its token for free at `/kept/claim`: a file at `/.well-known/sigil-kept.txt` on its website, and the contract address on its homepage. Sigil approves each claim and each promise by hand, at `/kept/admin` (an admin code and a passkey). Burns, payouts, holdings and GitHub releases are checked every hour, each period linked to its transactions on Blockscout; notes are shown as said by the team. Every approval and result is a public record whose leaf joins the hourly seal. Code: `web/src/server/kept*.ts`; settings in `web/.env.example`; `npm run kept:seed-sigil -w @sigil/web` records Sigil's own token.
+
 ## Hourly seals
 
 Every request a connected app makes is written to your read log with a random salt. When an hour ends, all of that hour's entries become leaves of one Merkle tree, and its root is the seal for that hour.
