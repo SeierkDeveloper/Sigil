@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { logoNow } from "@/server/keptlogo";
 import { CopyButton } from "@/components/CopyButton";
 import { CodeBlock } from "@/components/CodeBlock";
 import { ArrowIcon, GitHubIcon, GlobeIcon, XIcon } from "@/components/icons";
@@ -17,6 +18,8 @@ type Params = { params: Promise<{ address: string }> };
 
 async function load(address: string) {
   const token = /^0x[0-9a-fA-F]{40}$/.test(address) ? (getToken(getDb(), address) ?? (await lookupToken(getDb(), address))) : null;
+  // A logo never tried yet (a token found on demand) is fetched now, briefly; the daily round covers the rest.
+  if (token && !token.hidden) await logoNow(getDb(), token.address);
   return token && !token.hidden ? token : null;
 }
 
