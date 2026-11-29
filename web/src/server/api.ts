@@ -162,7 +162,7 @@ import { captureByToken, captureInto, captureText, captureVaultKey, createCaptur
 import { askInSession, book, closeSession, ownerSessions, publicOffer, saveOffer, sessionQuestionStatus, sessionStatus } from "./sessions";
 import { addHeir, leaveSpace, removeHeir, setSpaceProofTag, spaceProofTag } from "./spaces";
 import { immuneRounds } from "./immune";
-import { getClaim, getRecord, getToken, isAddress } from "./kept";
+import { getClaim, getRecord, getToken, isAddress, lookupToken } from "./kept";
 import { addPromises, adminState, approveClaim, approvePromise, createClaim, hideToken, keptTick, rejectClaim, rejectPromise, revokeToken, runClaimCheck } from "./keptflow";
 import { promiseView, promisesFor, tokenScore } from "./keptchain";
 import { KEPT_FILE } from "./keptproof";
@@ -2233,6 +2233,7 @@ route("POST", "kept/claims", async (ctx) => {
   assertSameOrigin(ctx.req);
   rateLimit(`kept-claim:${clientIp(ctx.req)}`, 10, 3_600_000);
   const body = parse(claimShape, await readJson(ctx.req, 32 * KB));
+  await lookupToken(ctx.db, keptAddress(body.address));
   const { claim, key, promises } = createClaim(ctx.db, { ...body, address: keptAddress(body.address) });
   return json({ ...claimView(ctx, claim.id), key, promises: promises.length }, 201);
 });

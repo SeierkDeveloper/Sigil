@@ -643,3 +643,24 @@ describe("a claim against the market listing", () => {
     expect(listingMatch(xOnly, "https://team.example", "other").ok).toBe(false);
   });
 });
+
+describe("a token the hourly round has not reached", () => {
+  it("is read from DexScreener on demand and written like the round would", async () => {
+    const { lookupToken, getToken } = await import("../src/server/kept");
+    const addr = "0x" + "7".repeat(40);
+    const pair = { chainId: "robinhood", pairAddress: "0x" + "ab".repeat(32), baseToken: { address: addr, name: "Late Coin", symbol: "LATE" }, quoteToken: { address: "0x" + "1".repeat(40) }, liquidity: { usd: 54000 }, volume: { h24: 13000 }, info: { websites: [{ url: "https://late.example" }], socials: [{ type: "twitter", url: "https://x.com/late" }] } };
+    let calls = 0;
+    const f = (async () => {
+      calls++;
+      return new Response(JSON.stringify([pair]), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const t = await lookupToken(h.db, addr, f);
+    expect(t?.name).toBe("Late Coin");
+    expect(t?.listed).toBe(true);
+    expect(getToken(h.db, addr)?.liquidityUsd).toBe(54000);
+    await lookupToken(h.db, addr, f);
+    expect(calls).toBe(1);
+    const none = (async () => new Response("[]", { status: 200 })) as unknown as typeof fetch;
+    expect(await lookupToken(h.db, "0x" + "6".repeat(40), none)).toBeNull();
+  });
+});
