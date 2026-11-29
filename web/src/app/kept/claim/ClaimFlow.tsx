@@ -124,7 +124,7 @@ function Claimed({ state, onState }: { state: ClaimState; onState: (s: ClaimStat
           ) : null}
           {c.state === "waiting" ? (
             <p className="notice notice-success" role="status">
-              <span>Both checks passed. Your claim is waiting for Sigil. Nothing is published until Sigil approves it; keep the file in place.</span>
+              <span>Both checks passed, but your site or X account is not the one your token&apos;s market listing names, so Sigil looks at the claim first. Nothing is published until then; keep the file in place.</span>
             </p>
           ) : null}
         </div>

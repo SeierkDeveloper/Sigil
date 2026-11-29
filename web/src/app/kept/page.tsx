@@ -5,6 +5,7 @@ import { PageLinks } from "@/components/PageLinks";
 import { CopyButton } from "@/components/CopyButton";
 import { ArrowIcon, SearchIcon } from "@/components/icons";
 import { getDb } from "@/server/db";
+import { SIGIL_TOKEN } from "@/server/keptseed";
 import { approvedClaim, listTokens, LIST_MIN_USD, type KeptToken, type ListQuery } from "@/server/kept";
 import { promisesFor, tokenScore } from "@/server/keptchain";
 import { day, shortAddr, StatusBadge, usd } from "./shared";
@@ -30,7 +31,7 @@ const how = [
   {
     label: "Free",
     title: "A team claims its token",
-    text: "It puts a file on its own website and names the contract on its homepage. Sigil checks both, then approves the claim by hand.",
+    text: "It puts a file on its own website and names the contract on its homepage. Sigil checks both, and the claim is verified once they match the token's market listing.",
   },
   {
     label: "Every hour",
@@ -91,6 +92,8 @@ export default async function KeptPage({ searchParams }: { searchParams: Search 
   const { tokens } = query.q ? listTokens(db, query) : { tokens: [] };
   const RESULTS = 20;
   const verified = listTokens(db, { show: "verified" }).tokens;
+  // The section shows once a team other than Sigil itself has claimed its token, never as an empty or one-card shelf.
+  const showVerified = verified.some((t) => t.address !== SIGIL_TOKEN);
 
 
   return (
@@ -110,7 +113,8 @@ export default async function KeptPage({ searchParams }: { searchParams: Search 
           </a>
         </div>
 
-        <section className="page-section kept-verified-section" id="verified" aria-labelledby="verified-title">
+        {showVerified ? (
+          <section className="page-section kept-verified-section" id="verified" aria-labelledby="verified-title">
           <div className="kept-section-head">
             <div>
               <h2 id="verified-title" className="section-title">
@@ -123,6 +127,7 @@ export default async function KeptPage({ searchParams }: { searchParams: Search 
             {verified.map((t) => (
               <VerifiedCard key={t.address} token={t} />
             ))}
+            {verified.length % 2 === 1 ? (
             <Link href="/kept/claim" className="kept-vcard kept-vcard-claim">
               <span className="kept-vcard-kicker">Free for every team</span>
               <span className="kept-vcard-title">Claim your token</span>
@@ -132,8 +137,10 @@ export default async function KeptPage({ searchParams }: { searchParams: Search 
                 <ArrowIcon />
               </span>
             </Link>
+            ) : null}
           </div>
-        </section>
+          </section>
+        ) : null}
 
         <section className="page-section kept-list" id="tokens" aria-labelledby="list-title">
           <div className="kept-section-head">

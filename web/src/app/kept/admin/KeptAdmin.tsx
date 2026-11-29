@@ -15,7 +15,7 @@ interface Claim {
   xHandle: string;
   github: string | null;
   state: string;
-  checks: { file: Check; home: Check; at: string } | null;
+  checks: { file: Check; home: Check; listing?: Check; at: string } | null;
   createdAt: string;
 }
 interface Token {
@@ -151,6 +151,12 @@ function Checks({ checks }: { checks: Claim["checks"] }) {
         <span className="kept-check-name">The homepage</span>
         <span>{checks.home.detail}</span>
       </li>
+      {checks.listing ? (
+        <li data-ok={checks.listing.ok ? "true" : "false"}>
+          <span className="kept-check-name">The market listing</span>
+          <span>{checks.listing.detail}</span>
+        </li>
+      ) : null}
     </ul>
   );
 }

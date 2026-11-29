@@ -113,14 +113,48 @@ export function createClaim(db: Db, input: ClaimInput, nowMs = Date.now()): { cl
   });
 }
 
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * Whether the claim's website and X handle are the ones the token's market listing names. Anyone can put up
+ * a site that names a contract, so the admin sees this before approving: a claim from a site the listing
+ * does not name needs another sign that it is the team's own.
+ */
+export function listingMatch(token: KeptToken | null, website: string, xHandle: string): { ok: boolean; detail: string } {
+  const links = token?.links ?? [];
+  const sites = links.filter((l) => l.kind === "website").map((l) => hostOf(l.url)).filter(Boolean);
+  const xs = links.filter((l) => l.kind === "x").map((l) => (xHandleOf(l.url) ?? "").toLowerCase()).filter(Boolean);
+  const site = hostOf(website);
+  const siteOk = sites.includes(site);
+  const xOk = xs.includes(xHandle.toLowerCase());
+  if (!sites.length && !xs.length) return { ok: false, detail: "The market listing names no website or X account for this token, so nothing to compare. Check the team another way before approving." };
+  // The site must be the listing's when it names one; a listing that names only an X account needs that account.
+  if ((siteOk || (!sites.length && xOk)) && (xOk || !xs.length)) return { ok: true, detail: `The market listing names ${[siteOk ? site : "", xOk ? `@${xHandle}` : ""].filter(Boolean).join(" and ")}.` };
+  const named = [sites.length ? `website ${sites.join(", ")}` : "", xs.length ? `X @${xs.join(", @")}` : ""].filter(Boolean).join(" and ");
+  return { ok: false, detail: `Not the listing's own. The market listing names ${named}. Approve only if you are sure this is the team.` };
+}
+
 /** Fetches the site's file and homepage for a claim. Both passing moves it to "Waiting for Sigil". */
 export async function runClaimCheck(db: Db, id: string, fetcher?: Fetcher): Promise<KeptClaim> {
   const claim = getClaim(db, id);
   if (!claim) throw new HttpError(404, "That claim was not found.", "kept_no_claim");
   const checks = await checkClaimSite(claim.website, claim.address, claim.proofToken, fetcher);
+  checks.listing = listingMatch(getToken(db, claim.address), claim.website, claim.xHandle);
   const passed = checks.file.ok && checks.home.ok;
   const state = claim.state === "proving" || claim.state === "waiting" ? (passed ? "waiting" : "proving") : claim.state;
   db.prepare("UPDATE kept_claims SET checks = ?, checked_at = ?, state = ? WHERE id = ?").run(JSON.stringify(checks), checks.at, state, id);
+  // Automatic when every check passes: the file on the site, the contract on its homepage, and that site and
+  // X account being the ones the token's own market listing names. Anything less waits for the admin.
+  if (state === "waiting" && checks.listing?.ok && !approvedClaim(db, claim.address)) {
+    approveClaim(db, id);
+    autoApprovePromises(db, id);
+  }
   return getClaim(db, id)!;
 }
 
@@ -137,7 +171,9 @@ export async function addPromises(db: Db, input: { address: string; key: string;
   const checks = await checkClaimSite(claim.website, claim.address, claim.proofToken, fetcher);
   db.prepare("UPDATE kept_claims SET checks = ?, checked_at = ? WHERE id = ?").run(JSON.stringify(checks), checks.at, claim.id);
   if (!checks.file.ok || !checks.home.ok) throw new HttpError(409, `The site check did not pass. ${!checks.file.ok ? checks.file.detail : checks.home.detail}`, "kept_check");
-  return tx(db, () => insertPromises(db, claim, promises, nowMs));
+  const added = tx(db, () => insertPromises(db, claim, promises, nowMs));
+  autoApprovePromises(db, claim.id, nowMs);
+  return added.map((p) => getPromise(db, p.id) ?? p);
 }
 
 // ---------------------------------------------------------------- the admin's decisions
@@ -189,6 +225,17 @@ export function approvePromise(db: Db, id: string, nowMs = Date.now()): KeptProm
     addRecord(db, p.address, "promise", id, { promise: id, kind: p.kind, terms: p.params, text: describePromise(p, symbol), checked: p.kind !== "note", from: new Date(startsAt).toISOString() }, nowMs);
     return getPromise(db, id)!;
   });
+}
+
+/**
+ * Promises the chain or GitHub checks go live on a verified token without waiting: their record is the
+ * check itself. A note (free text, never checked) still waits for the admin.
+ */
+function autoApprovePromises(db: Db, claimId: string, nowMs = Date.now()): void {
+  const claim = getClaim(db, claimId);
+  if (claim?.state !== "approved") return;
+  const waiting = db.prepare("SELECT id FROM kept_promises WHERE claim_id = ? AND state = 'waiting' AND kind <> 'note'").all(claimId) as Row[];
+  for (const r of waiting) approvePromise(db, String(r.id), nowMs);
 }
 
 export function rejectPromise(db: Db, id: string, reason: unknown): KeptPromise {

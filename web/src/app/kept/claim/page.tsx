@@ -13,7 +13,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 const checks = [
   "A file at /.well-known/sigil-kept.txt on your website, holding the token you get in the next step.",
   "Your homepage names the contract address in its HTML.",
-  "Sigil reads the claim and approves it by hand. Nothing shows before that.",
+  "When your site and X account are the ones your market listing names, you are verified at once. Otherwise Sigil looks at the claim first.",
   "Each promise is approved on its own, and then checked every hour.",
 ];
 
