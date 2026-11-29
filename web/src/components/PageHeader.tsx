@@ -12,6 +12,7 @@ const HEAD_ART: Record<string, ArtName> = {
   Legacy: "oak",
   Seals: "seal",
   Verify: "seal",
+  Kept: "seal",
   "Open source": "leaf",
 };
 

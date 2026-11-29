@@ -53,6 +53,7 @@ export const navGroups: NavGroup[] = [
       { href: "/docs#devices", label: "Phone and devices", text: "Install it, add a device by QR code, capture into the inbox" },
       { href: "/docs#sync", label: "Live sync", text: "Gmail, Calendar, Drive and Slack, kept in sync on your device" },
       { href: "/seals", label: "Seals", text: "The hourly seals, with a proof checker" },
+      { href: "/kept", label: "Kept", text: "Every token on Robinhood Chain, and the promises teams keep" },
     ],
   },
   {

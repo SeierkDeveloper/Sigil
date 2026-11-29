@@ -5,6 +5,8 @@
 // shared memories members once a plan released, and deletes vaults that moved
 // to another node once their period of sending links on is over. Once an
 // hour it tidies the database: expired sessions out, the write-ahead log folded back.
+// Once an hour Sigil Kept lists the chain's active tokens and checks the
+// promises of verified ones (server/keptflow.ts).
 // Once a night it makes a checked copy of the database (seven are kept), and
 // when the server is stopped (an update, a restart) it folds the write-ahead
 // log back and closes the database cleanly after the last request is answered.
@@ -21,6 +23,7 @@ export async function register() {
   const { moveTick } = await import("./server/nodes");
   const { heirsTick } = await import("./server/spaces");
   const { immuneTick } = await import("./server/immune");
+  const { keptTick } = await import("./server/keptflow");
 
   // Clear words at start for the two mistakes that break a hosted node quietly.
   if (process.env.NODE_ENV === "production" && !serverConfig.origin) {
@@ -34,6 +37,38 @@ export async function register() {
     accessSync(dir, constants.W_OK);
   } catch (err) {
     console.error(`[sigil] The data folder cannot be written (${(err as Error).message}). On Railway, set RAILWAY_RUN_UID=0 so the volume at /data is writable.`);
+  }
+
+  // Sigil Kept on a fresh node: the list from the last full round, then the logos and the promises at once,
+  // so /kept is full from the start; the hourly round replaces every number.
+  if (process.env.SIGIL_KEPT !== "off" && process.env.SIGIL_KEPT_SNAPSHOT !== "off") {
+    try {
+      const { importSnapshot } = await import("./server/kept");
+      const snapshot = (await import("./server/kept-snapshot.json")).default as Parameters<typeof importSnapshot>[1];
+      const n = importSnapshot(getDb(), snapshot);
+      if (n) {
+        console.log(`[sigil] kept: ${n} tokens from the last full listing`);
+        const { refreshLogos } = await import("./server/keptlogo");
+        const { checkPromises } = await import("./server/keptchain");
+        void refreshLogos(getDb(), { limit: 2000, concurrency: 6 })
+          .then((r) => console.log(`[sigil] kept: logos ${r.found} of ${r.tried}`))
+          .then(() => checkPromises(getDb()))
+          .catch((err) => console.error("[sigil] kept: first fill failed", err));
+      }
+    } catch (err) {
+      console.error("[sigil] kept: the first listing could not be loaded", err);
+    }
+  }
+
+  // Sigil's own token in Sigil Kept, recorded once when SIGIL_KEPT_SEED_SIGIL=on (safe to leave on: nothing is written twice).
+  if (process.env.SIGIL_KEPT_SEED_SIGIL === "on") {
+    try {
+      const { burnPotFromEnv, seedSigil, siteFileToken, tickerFromEnv } = await import("./server/keptseed");
+      const r = seedSigil(getDb(), siteFileToken(), tickerFromEnv(), burnPotFromEnv());
+      if (r.created) console.log("[sigil] kept: Sigil's own token recorded as verified, with its daily burn promise");
+    } catch (err) {
+      console.error("[sigil] kept: Sigil's own token could not be recorded", err);
+    }
   }
 
   const { housekeeping, dataFile: dbFile } = await import("./server/db");
@@ -95,6 +130,11 @@ export async function register() {
       }
       // The immune system's public test, once an hour, when it is switched on.
       await immuneTick(db).catch((err) => console.error("[sigil] immune round failed", err));
+      // Sigil Kept, once an hour: the token list from the market listings, then every promise checked on the chain.
+      // It runs behind the tick, so a slow listing never holds up the seals.
+      void keptTick(db)
+        .then((summary) => summary && console.log(`[sigil] kept: ${summary}`))
+        .catch((err) => console.error("[sigil] kept round failed", err));
       if (anchorStatus().mode === "anchored") await anchorPending(db);
     } catch (err) {
       console.error("[sigil] seal job failed", err);

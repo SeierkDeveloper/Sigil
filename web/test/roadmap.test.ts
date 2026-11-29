@@ -59,8 +59,18 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with the first part of stage 04, in the site's words, claiming only what it does", () => {
+  it("leads with Sigil Kept, in the site's words, claiming only what it does", () => {
     const r = releases[0];
+    expect(r).toMatchObject({ date: "2026-11-29", area: "Kept", title: "Sigil Kept, a public record for every active token on Robinhood Chain" });
+    const text = [r.title, r.summary, ...r.items].join("\n");
+    expect(text).toContain("Sigil approves each claim by hand");
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bscam\b|%/i);
+    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+    expect(r.title).not.toContain(":");
+  });
+
+  it("keeps the first part of stage 04, in the site's words, claiming only what it does", () => {
+    const r = releases.find((x) => x.title === "Prove a fact, hide the value")!;
     expect(r).toMatchObject({ date: "2026-11-28", area: "Proof", title: "Prove a fact, hide the value" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("first part of stage 04");

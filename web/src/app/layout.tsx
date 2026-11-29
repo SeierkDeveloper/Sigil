@@ -14,6 +14,7 @@ import "./round7.css";
 import "./round8.css";
 import "./acting.css";
 import "./ask.css";
+import "./kept.css";
 
 import "./craft.css";
 import "./engraved.css";

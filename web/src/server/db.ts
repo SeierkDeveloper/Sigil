@@ -7,10 +7,11 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { trackVersions } from "./versions";
 import { trackHolders } from "./holders";
+import { trackKept } from "./kept";
 
 export type Db = DatabaseSync;
 
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -1044,6 +1045,8 @@ export function openDb(file: string): Db {
   trackVersions(db);
   // Holder tiers: the linked wallet, included answers counted per day, Warden anchors.
   trackHolders(db);
+  // Sigil Kept: listed tokens, claims, promises and their periods, public records, the admin passkey.
+  trackKept(db);
   // The last sign-in or vault action of the owner: the legacy plan's heartbeat.
   addColumn(db, "users", "last_active_at", "TEXT");
   // Which key slot a session was opened with, so revoking a device ends its sessions.
