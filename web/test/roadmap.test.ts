@@ -59,8 +59,19 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with Sigil Kept, in the site's words, claiming only what it does", () => {
+  it("leads with the first minute on the vault page, in the site's words, claiming only what it does", () => {
     const r = releases[0];
+    expect(r).toMatchObject({ date: "2026-11-29", area: "Vault", title: "Ask before you sign up, and see your tier in one signature" });
+    const text = [r.title, r.summary, ...r.items].join("\n");
+    expect(text).toContain("found without a model");
+    expect(text).toContain("without another signature");
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bsample\b|\bdemo\b|\bexample\b|%/i);
+    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+    expect(r.title).not.toContain(":");
+  });
+
+  it("keeps Sigil Kept, in the site's words, claiming only what it does", () => {
+    const r = releases.find((x) => x.title === "Sigil Kept, a public record for every active token on Robinhood Chain")!;
     expect(r).toMatchObject({ date: "2026-11-29", area: "Kept", title: "Sigil Kept, a public record for every active token on Robinhood Chain" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("the claim is verified at once");

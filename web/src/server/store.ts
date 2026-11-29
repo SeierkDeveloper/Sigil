@@ -217,10 +217,10 @@ export function deleteSession(db: Db, token: string): void {
   db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash(token));
 }
 
-export function saveChallenge(db: Db, challenge: string, purpose: string, userId: string | null): string {
+export function saveChallenge(db: Db, challenge: string, purpose: string, userId: string | null, ttlMs = 5 * 60_000): string {
   const id = randomId();
   db.prepare("DELETE FROM challenges WHERE expires_at < ?").run(Date.now());
-  db.prepare("INSERT INTO challenges (id, challenge, purpose, user_id, expires_at) VALUES (?, ?, ?, ?, ?)").run(id, challenge, purpose, userId, Date.now() + 5 * 60_000);
+  db.prepare("INSERT INTO challenges (id, challenge, purpose, user_id, expires_at) VALUES (?, ?, ?, ?, ?)").run(id, challenge, purpose, userId, Date.now() + ttlMs);
   return id;
 }
 

@@ -50,6 +50,12 @@ export function SettingsTab({ onDeleted }: { onDeleted(): void }) {
         onDone={() => {
           setNewPhrase(null);
           setMessage("Your new recovery phrase is active. The old one no longer works.");
+          // A new vault's reminder to save the phrase ends here too.
+          if (data.guide && !data.guide.phraseChecked) {
+            void saveGuide(api, vault, { ...data.guide, phraseChecked: true })
+              .then((next) => update((d) => ({ ...d, guide: next })))
+              .catch(() => undefined);
+          }
         }}
       />
     );
@@ -231,7 +237,7 @@ export function SettingsTab({ onDeleted }: { onDeleted(): void }) {
         <h2 id="s-guide" className="panel-title">
           Getting started
         </h2>
-        <p className="small muted">The short guide from the first day: your recovery phrase, your history, one AI app and its first answer. It keeps your place.</p>
+        <p className="small muted">The short guide from the first day: your history brought in, one AI app connected and its first answer. It keeps your place.</p>
         <div className="row">
           <button
             type="button"

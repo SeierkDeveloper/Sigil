@@ -107,7 +107,7 @@ export function MemoriesTab() {
     return (
       <Empty
         icon={<ImportIcon />}
-        title="Your vault is empty"
+        title="Your memories land here"
         action={
           <div className="row">
             <button type="button" className="button button-primary" onClick={() => setSelected("new")}>
@@ -116,10 +116,13 @@ export function MemoriesTab() {
             <button type="button" className="button" onClick={() => goTo("import")}>
               Import ChatGPT or Claude
             </button>
+            <button type="button" className="button button-ghost" onClick={() => goTo("apps")}>
+              Connect an AI app
+            </button>
           </div>
         }
       >
-        Write your first memory, or bring in your ChatGPT or Claude history. Everything is encrypted on this device before it is saved.
+        Import your ChatGPT or Claude history and every past conversation shows up here as a memory, or write the first one yourself. Everything is encrypted on this device before it is saved.
       </Empty>
     );
   }

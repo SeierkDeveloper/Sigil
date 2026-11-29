@@ -18,6 +18,7 @@ import "./kept.css";
 
 import "./craft.css";
 import "./engraved.css";
+import "./onboard.css";
 import "./dotted.css"; // the dotted layer loads last
 // Self-hosted faces (the content security policy allows no third-party font hosts).
 const display = localFont({

@@ -176,7 +176,76 @@ export function holderChallenge(db: Db, userId: string, address: string): { chal
 }
 
 export async function linkHolder(db: Db, userId: string, input: { challengeId: string; address: string; signature: string }, at = new Date()): Promise<HolderStatus> {
-  const c = takeChallenge(db, input.challengeId, "holder");
+  const addr = await signedBy(db, "holder", userId, input);
+  assertFree(db, userId, addr);
+  const balance = await readBalance(addr as Address);
+  storeLink(db, userId, addr, balance, at, at);
+  return holderStatus(db, userId, at);
+}
+
+// ---------------------------------------------------------------- the tier before the vault
+
+// On /vault a holder sees their tier before any vault exists: the wallet signs
+// the same link message once, the server checks the signature and reads the
+// balance, and hands back a proof that links that wallet to the vault the
+// visitor makes next (holderClaim). The proof is good for one link, for 30 min.
+
+export const PROOF_MS = 30 * 60_000;
+
+export interface HolderPreview {
+  address: string;
+  /** null when the balance could not be read right now; the tier is read again after linking. */
+  balance: number | null;
+  tier: Tier | null;
+  answersPerDay: number;
+  /** A vault already opens with this wallet: sign in instead of making one. */
+  hasVault: boolean;
+  /** The wallet is linked as a holder to another vault already. */
+  linkedElsewhere: boolean;
+  /** Links this wallet to the vault made next. */
+  proof: string;
+}
+
+export function previewChallenge(db: Db, address: string): { challengeId: string; message: string } {
+  if (!isAddress(address)) throw new HttpError(400, "That is not a wallet address.", "bad_address");
+  const message = linkMessage(address, randomId());
+  return { challengeId: saveChallenge(db, `${address.toLowerCase()}|${message}`, "holder-preview", null), message };
+}
+
+/** Checks the one signature, reads the balance and gives the tier, with a proof to link the wallet once the vault is made. */
+export async function previewHolder(db: Db, input: { challengeId: string; address: string; signature: string }): Promise<HolderPreview> {
+  const addr = await signedBy(db, "holder-preview", null, input);
+  let balance: number | null = null;
+  try {
+    balance = await readBalance(addr as Address);
+  } catch {
+    // The chain did not answer, or the token is not set up here: the tier is read again after linking.
+  }
+  const tier = balance == null ? null : tierFor(balance);
+  const hasVault = !!db.prepare("SELECT 1 FROM keyslots WHERE kind = 'wallet' AND lower(ref) = ?").get(addr);
+  const linkedElsewhere = !!db.prepare("SELECT 1 FROM holder_links WHERE address = ?").get(addr);
+  const proof = saveChallenge(db, `${addr}|${balance ?? ""}`, "holder-proof", null, PROOF_MS);
+  return { address: addr, balance, tier, answersPerDay: tier ? ANSWERS_PER_DAY[tier] : 0, hasVault, linkedElsewhere, proof };
+}
+
+/** Links the previewed wallet to the vault just made, with no second signature. */
+export async function claimHolder(db: Db, userId: string, proof: string, at = new Date()): Promise<HolderStatus> {
+  const c = takeChallenge(db, proof, "holder-proof");
+  const [addr, seen] = c.challenge.split("|");
+  assertFree(db, userId, addr);
+  let balance: number | null = null;
+  try {
+    balance = await readBalance(addr as Address);
+  } catch {
+    balance = seen ? Number(seen) : null;
+  }
+  // A balance that could not be read is read again on the next daily round.
+  storeLink(db, userId, addr, balance ?? 0, balance == null ? new Date(0) : at, at);
+  return holderStatus(db, userId, at);
+}
+
+async function signedBy(db: Db, purpose: string, userId: string | null, input: { challengeId: string; address: string; signature: string }): Promise<string> {
+  const c = takeChallenge(db, input.challengeId, purpose);
   const [addr, ...rest] = c.challenge.split("|");
   const message = rest.join("|");
   if (c.userId !== userId || addr !== input.address.toLowerCase()) throw new HttpError(400, "That signature was for another request. Please try again.", "challenge");
@@ -187,15 +256,21 @@ export async function linkHolder(db: Db, userId: string, input: { challengeId: s
     throw new HttpError(400, "That signature could not be read. Please sign again.", "bad_signature");
   }
   if (signer.toLowerCase() !== addr) throw new HttpError(400, "The signature is not from that wallet.", "bad_signature");
+  return addr;
+}
+
+function assertFree(db: Db, userId: string, addr: string): void {
   const other = db.prepare("SELECT user_id FROM holder_links WHERE address = ?").get(addr) as Row | undefined;
   if (other && String(other.user_id) !== userId) throw new HttpError(409, "That wallet is already linked to another vault. Unlink it there first.", "wallet_taken");
-  const balance = await readBalance(addr as Address);
+}
+
+function storeLink(db: Db, userId: string, addr: string, balance: number, checkedAt: Date, at: Date): void {
+  assertFree(db, userId, addr);
   const iso = at.toISOString();
   db.prepare(
     `INSERT INTO holder_links (user_id, address, balance, tier, linked_at, checked_at) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (user_id) DO UPDATE SET address = excluded.address, balance = excluded.balance, tier = excluded.tier, linked_at = excluded.linked_at, checked_at = excluded.checked_at`,
-  ).run(userId, addr, balance, tierFor(balance), iso, iso);
-  return holderStatus(db, userId, at);
+  ).run(userId, addr, balance, tierFor(balance), iso, checkedAt.toISOString());
 }
 
 export function unlinkHolder(db: Db, userId: string): void {

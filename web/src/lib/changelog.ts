@@ -11,6 +11,21 @@ export interface Release {
 export const releases: Release[] = [
   {
     date: "2026-11-29",
+    title: "Ask before you sign up, and see your tier in one signature",
+    area: "Vault",
+    summary:
+      "The vault page now shows what Sigil does before it asks for anything. Ask Alex's vault a question and see the answer, the memory it came from and the entry the read left in the log. Holders see their tier after one signature, and a new vault opens on bringing your AI history in.",
+    items: [
+      "Alex is made up, with a few everyday memories. Each answer is the memory that fits the question best, found without a model, so it costs nothing and nothing of the question is kept",
+      "Every answer is a real read of Alex's vault: it goes into the read log and its fingerprint joins the seal of the hour, which the page checks for you",
+      "The first way in is the wallet. One signature shows your tier and what it unlocks, before any vault exists, and the vault made next is linked to that wallet without another signature",
+      "Any wallet works, and a passkey is still there as the second way in",
+      "The recovery phrase is made with the vault as before, but offered inside it, with a reminder that stays until it is saved and two of its words are typed back",
+      "A new vault opens on one button to import your ChatGPT or Claude history and one to connect Claude, ChatGPT or Cursor, and shows what the first import brought in",
+    ],
+  },
+  {
+    date: "2026-11-29",
     title: "Sigil Kept, a public record for every active token on Robinhood Chain",
     area: "Kept",
     summary:
