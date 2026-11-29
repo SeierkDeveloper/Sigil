@@ -12,9 +12,9 @@ import { chatApps, currentStep, saveGuide, stepStates, type StepState } from "./
 import { errorText, useVault } from "./context";
 import { CopyButton, Notice } from "./ui";
 
+// The recovery phrase is not a step here: it has its own reminder until it is saved (PhraseReminder).
 const STEPS: { id: GuideStep; title: string }[] = [
-  { id: "phrase", title: "Save your recovery phrase" },
-  { id: "import", title: "Bring in your ChatGPT or Claude history" },
+  { id: "import", title: "Bring in what you already have" },
   { id: "connect", title: "Connect one AI app" },
   { id: "answer", title: "Get the first answer from your memory" },
 ];
@@ -28,17 +28,19 @@ const CLIENTS: { kind: AppKind; label: string; note: string }[] = [
 
 /**
  * The first five minutes: a short guide above the vault's sections, from the
- * recovery phrase to the first answer an AI app draws from this vault. Each
+ * first things brought in (a ChatGPT or Claude history, or an AI app
+ * connected) to the first answer an AI app draws from this vault. Each
  * step can be skipped; where the owner is comes from the vault itself and an
  * encrypted note, so the guide resumes on any device until it is finished or
  * closed.
  */
 export function Guide() {
-  const { api, vault, data, update, goTo } = useVault();
+  const { api, vault, data, update } = useVault();
   const states = stepStates(data);
   const current = currentStep(states);
   const [error, setError] = useState<string | null>(null);
   const [made, setMade] = useState<{ appKey: string; kind: AppKind } | null>(null);
+  const [imported, setImported] = useState<Imported | null>(null);
   const done = STEPS.filter((s) => states[s.id] !== "todo").length;
   const shown: GuideStep | null = made ? "connect" : current;
 
@@ -76,6 +78,7 @@ export function Guide() {
         <span style={{ width: `${(done / STEPS.length) * 100}%` }} />
       </div>
       {error ? <Notice kind="error">{error}</Notice> : null}
+      {imported ? <FirstWin imported={imported} /> : null}
       <ol className="guide-steps-list">
         {STEPS.map((s, i) => (
           <li key={s.id} className="guide-step" data-state={states[s.id]} data-current={shown === s.id ? "true" : "false"} data-testid={`guide-step-${s.id}`}>
@@ -88,8 +91,7 @@ export function Guide() {
             </p>
             {shown === s.id ? (
               <div className="guide-step-body">
-                {s.id === "phrase" ? <PhraseStep onSkip={() => skip("phrase")} onSettings={() => goTo("settings")} /> : null}
-                {s.id === "import" ? <ImportStep onSkip={() => skip("import")} /> : null}
+                {s.id === "import" ? <ImportStep onImported={setImported} onConnect={() => skip("import")} /> : null}
                 {s.id === "connect" ? <ConnectStep made={made} onMade={setMade} onNext={() => setMade(null)} onSkip={() => skip("connect")} /> : null}
                 {s.id === "answer" ? <AnswerStep onSkip={() => skip("answer")} onAnswered={(appId, at) => void change((g) => ({ ...g, appId, answeredAt: at }))} /> : null}
               </div>
@@ -105,26 +107,39 @@ function label(s: StepState): string {
   return s === "done" ? "done" : s === "skipped" ? "skipped" : "to do";
 }
 
-function PhraseStep({ onSkip, onSettings }: { onSkip(): void; onSettings(): void }) {
+interface Imported {
+  count: number;
+  source: string;
+  titles: string[];
+}
+
+/** What the first import brought in, shown above the steps for the rest of the visit. */
+function FirstWin({ imported }: { imported: Imported }) {
+  const { goTo } = useVault();
   return (
-    <>
-      <p className="small">
-        Your 24-word recovery phrase is the only way back in if you lose this device and its passkey. If you did not write it down, make a new one now: the old one stops
-        working.
+    <div className="guide-win" data-testid="guide-win" role="status">
+      <p className="guide-win-count">
+        {plural(imported.count, "memory", "memories")} from {imported.source}
       </p>
+      <ul className="guide-win-titles">
+        {imported.titles.map((t, i) => (
+          <li key={i}>{t}</li>
+        ))}
+      </ul>
       <div className="row">
-        <button type="button" className="button button-small button-primary" onClick={onSettings}>
-          Make a new phrase in Settings
+        <button type="button" className="button button-small" onClick={() => goTo("ask")}>
+          Ask your vault
         </button>
-        <button type="button" className="button button-small button-ghost" onClick={onSkip}>
-          I have it
+        <button type="button" className="button button-small button-ghost" onClick={() => goTo("memories")}>
+          See them all
         </button>
       </div>
-    </>
+    </div>
   );
 }
 
-function ImportStep({ onSkip }: { onSkip(): void }) {
+/** The first step: one button to import a ChatGPT or Claude history, one to connect an AI app. */
+function ImportStep({ onImported, onConnect }: { onImported(i: Imported): void; onConnect(): void }) {
   const { api, vault, data, update } = useVault();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -138,10 +153,11 @@ function ImportStep({ onSkip }: { onSkip(): void }) {
       const r = parseExport(file.name, new Uint8Array(await file.arrayBuffer()));
       const name = r.source === "chatgpt" ? "ChatGPT" : "Claude";
       const { fresh } = dedupeDrafts(r.drafts, data.memories);
-      if (fresh.length === 0) throw new Error("There was nothing new in this file. Try the export file itself (the .zip), or skip this step.");
+      if (fresh.length === 0) throw new Error("There was nothing new in this file. Try the export file itself (the .zip), or connect an AI app instead.");
       const { folder, created } = await ops.findOrCreateFolder(api, vault, data.folders, name);
       if (created) update((d) => ({ ...d, folders: [...d.folders, folder] }));
       const saved = await ops.importDrafts(api, folder, fresh, (n, total) => setBusy(`Encrypting and saving ${n} of ${total}`));
+      onImported({ count: saved.length, source: name, titles: saved.slice(0, 3).map((m) => m.title) });
       update((d) => ({ ...d, memories: [...saved, ...d.memories] }));
     } catch (err) {
       setError(errorText(err));
@@ -153,32 +169,43 @@ function ImportStep({ onSkip }: { onSkip(): void }) {
 
   return (
     <>
-      <p className="small">Your past conversations become memories your AI apps can draw on. The file is opened and encrypted here, in this browser.</p>
-      <ol className="small guide-howto">
-        <li>
-          <strong>ChatGPT:</strong> Settings, Data controls, Export data. A link to a .zip file arrives by email.
-        </li>
-        <li>
-          <strong>Claude:</strong> Settings, Privacy, Export data. A link to a .zip file arrives by email.
-        </li>
-        <li>Choose that .zip file below. You do not need to unpack it.</li>
-      </ol>
+      <div className="guide-first">
+        <div className="guide-first-card">
+          <h3 className="guide-first-title">Your ChatGPT or Claude history</h3>
+          <p className="small muted">Every past conversation becomes a memory. Ask and your AI apps can draw on all of it from the first minute. The file is opened and encrypted here, in this browser.</p>
+          <label className="button button-primary guide-first-button">
+            Import ChatGPT or Claude history
+            <input ref={input} type="file" accept=".zip,.json,application/zip,application/json" className="visually-hidden" onChange={(e) => void read(e.target.files?.[0])} disabled={!!busy} data-testid="guide-import-file" />
+          </label>
+          <details className="guide-first-help small">
+            <summary>Where to get the file</summary>
+            <ol className="guide-howto">
+              <li>
+                <strong>ChatGPT.</strong> Settings, Data controls, Export data. A link to a .zip file arrives by email.
+              </li>
+              <li>
+                <strong>Claude.</strong> Settings, Privacy, Export data. A link to a .zip file arrives by email.
+              </li>
+              <li>Choose that .zip file here. You do not need to unpack it.</li>
+            </ol>
+          </details>
+        </div>
+        <div className="guide-first-card">
+          <h3 className="guide-first-title">Claude, ChatGPT or Cursor</h3>
+          <p className="small muted">Your AI app searches your memories when you ask it, and suggests new ones to your inbox. Every read shows in your read log.</p>
+          <button type="button" className="button guide-first-button" onClick={onConnect} disabled={!!busy} data-testid="guide-connect-first">
+            Connect Claude, ChatGPT or Cursor
+          </button>
+          <p className="small faint">One key and the exact file or command to paste.</p>
+        </div>
+      </div>
       {error ? <Notice kind="error">{error}</Notice> : null}
       {busy ? (
         <p className="small" role="status">
           {busy}
         </p>
       ) : null}
-      <div className="row">
-        <label className="button button-small button-primary">
-          Choose the export file
-          <input ref={input} type="file" accept=".zip,.json,application/zip,application/json" className="visually-hidden" onChange={(e) => void read(e.target.files?.[0])} disabled={!!busy} data-testid="guide-import-file" />
-        </label>
-        <button type="button" className="button button-small button-ghost" onClick={onSkip} disabled={!!busy}>
-          Skip for now
-        </button>
-      </div>
-      <p className="small muted">Waiting for the email? Skip this step and come back: the guide keeps your place. Notes, mail and more are under More, Import.</p>
+      <p className="small muted">Waiting for the export email? Connect an app now and import later, under More, Import. Notes, mail and more come in there too.</p>
     </>
   );
 }

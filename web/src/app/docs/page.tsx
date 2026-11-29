@@ -8,7 +8,7 @@ import { site } from "@/lib/site";
 export const metadata: Metadata = {
   title: "Docs",
   description:
-    "Set up the Sigil connector for Claude Desktop, Claude Code, Cursor and ChatGPT, your AI self and ask links, the memory inbox, search by meaning, asking your whole vault one question, memory that thinks, local imports, live sync, meeting transcripts, protected folders, the public AI self, selves meet, the privacy score, the browser extension, Sign in with Sigil, sharing, legacy, your phone and other devices, agent vaults and team spaces, proof of a real life, the AI self at work, its identity and wallet, proving a fact, the emergency card, agreements and knowledge packs, voice, capture keys, sessions, shared memory, backups and restoring, running your own node and moving between nodes, the open standard, the API and the encryption model.",
+    "Set up the Sigil connector for Claude Desktop, Claude Code, Cursor and ChatGPT, your AI self and ask links, the memory inbox, search by meaning, asking your whole vault one question, memory that thinks, local imports, live sync, meeting transcripts, protected folders, the public AI self, selves meet, the privacy score, the browser extension, Sign in with Sigil, sharing, legacy, your phone and other devices, agent vaults and team spaces, proof of a real life, the AI self at work, its identity and wallet, proving a fact, the emergency card, agreements and knowledge packs, voice, capture keys, sessions, shared memory, backups and restoring, running your own node and moving between nodes, Sigil Kept, the open standard, the API and the encryption model.",
 };
 
 const KEY = "sigil_app.<app id>.<secret>";
@@ -63,6 +63,7 @@ const toc = [
   ["storage", "Backups and restoring"],
   ["nodes", "Your own node and moving"],
   ["privacy-score", "Privacy score"],
+  ["kept", "Sigil Kept"],
   ["spec", "Open standard"],
   ["import", "Importing"],
   ["api", "API"],
@@ -95,7 +96,7 @@ export default function Docs() {
             <h2>Quick start</h2>
             <ol>
               <li>
-                <Link href="/vault">Open your vault</Link> and create it with a passkey or a wallet. Save the recovery phrase.
+                <Link href="/vault">Open your vault</Link> and create it with a wallet or a passkey. Save the recovery phrase it offers you inside the vault.
               </li>
               <li>Add a few memories, or import your ChatGPT or Claude export under Import.</li>
               <li>
@@ -1456,6 +1457,37 @@ if (r.rank >= 2) {
             <p>
               80 and above reads as light, 50 to 79 as regular, below 50 as heavy. The score says what an app read and how often, nothing more: it cannot see what
               an app did with what it read. It looks at an app&apos;s latest 1,000 log entries.
+            </p>
+          </section>
+
+          <section id="kept" className="doc-section">
+            <h2>Sigil Kept</h2>
+            <p>
+              <Link href="/kept">Sigil Kept</Link> is an independent public record for tokens on Robinhood Chain. Every active token is listed automatically: once an hour
+              the node reads the market listings (GeckoTerminal for the active pools on every exchange of the chain, DexScreener for names, liquidity, links and logos) and lists every token whose pools
+              hold $10,000 or more. The chain&apos;s own money (ETH, WETH, USDG) and Robinhood&apos;s tokenized stocks are left out. Logos are fetched by the node (PNG, JPEG, WebP, GIF or ICO, never SVG) and served from this site. A token whose liquidity falls
+              under the bar leaves the list; a verified token always stays. When several tokens share a name, each page says how many others use it, and nothing more.
+            </p>
+            <p>
+              A team claims its token for free on <Link href="/kept/claim">/kept/claim</Link>: the contract, its website, its X handle and, if it has one, its GitHub
+              repository. It then puts a file at <code>/.well-known/sigil-kept.txt</code> on its site holding the token it was given, and its homepage has to name the
+              contract address in its HTML. Check fetches both (public addresses only, redirects only within the same site, with time and size limits). When both pass and the
+              site and X account are the ones the token&apos;s market listing names, the claim is verified at once; otherwise it waits for Sigil to look at it, and nothing is published before that. The team keeps a claim key to add promises later, which runs the
+              site check again.
+            </p>
+            <p>
+              Promises show only on a verified token. Those the chain or GitHub checks go live at once; a note waits for Sigil. A burn (a wallet burns at least an amount every day or week, sent to the
+              zero or dead address), a payout (a wallet sends at least an amount of a token to an address every day or week), a holding (a wallet keeps at least an
+              amount until a date, its balance read every hour) and a release (a GitHub repository publishes a release by a date) are checked; a note is shown as said
+              by the team, not checked. A period is kept once the chain shows enough matching transfers in it, each linked to Blockscout, and broken once the chain
+              was read past its end without them. Logs are read in bounded block ranges from the last block read, through <code>SIGIL_KEPT_RPC</code> (by default the
+              chain&apos;s public RPC).
+            </p>
+            <p>
+              Every approved claim, approved promise and decided period is a public record. Its leaf is SHA-256 of <code>0x00</code>, <code>sigil-kept-v1</code>, a
+              newline and the record&apos;s canonical JSON, and it joins that hour&apos;s seal with the read log&apos;s leaves. <code>GET /api/kept/records/:id</code>{" "}
+              returns the record, its leaf and the proof; the <Link href="/verify">verify page</Link> checks it. A verified token gets a badge at{" "}
+              <code>/kept/badge/&lt;address&gt;.svg</code>.
             </p>
           </section>
 

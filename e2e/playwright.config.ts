@@ -1,8 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { getContractAddress } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 
 export const PORT = 3210;
 export const BASE_URL = `http://localhost:${PORT}`;
@@ -43,6 +45,22 @@ export const TEST_MODEL = {
   SIGIL_MODEL_FETCH: "off",
 };
 
+/**
+ * Sigil Kept's outside world, played by a stub the Kept test starts on this port: the market
+ * listings, a team's website, a chain node and GitHub. Nothing reaches the real ones.
+ */
+export const KEPT_STUB_PORT = 3215;
+export const KEPT_STUB = `http://localhost:${KEPT_STUB_PORT}`;
+export const KEPT_ADMIN_CODE = "e2e-kept-admin-code-long-and-random";
+
+/**
+ * A wallet that holds 6,200,000 tokens, for the holder path on /vault. Balances
+ * come from a table on this machine (SIGIL_DEV_TOOLS, never on a hosted node);
+ * every other wallet holds none. Nothing reads a chain.
+ */
+export const HOLDER_KEY = `0x${"4d".repeat(32)}` as const;
+export const HOLDER_TOKENS = 6_200_000;
+
 const serverEnv = (port: number, dir: string) => ({
   PORT: String(port),
   SIGIL_DATA_DIR: dir,
@@ -59,6 +77,15 @@ const serverEnv = (port: number, dir: string) => ({
   SIGIL_NODE_ALLOW_PRIVATE: "on",
   // The immune system's public test, against the deterministic test model: no call leaves the node.
   SIGIL_IMMUNE_MODEL: "stub",
+  SIGIL_KEPT_GECKO_URL: `${KEPT_STUB}/gecko`,
+  SIGIL_KEPT_DEXSCREENER_URL: `${KEPT_STUB}/dex`,
+  SIGIL_KEPT_GITHUB_URL: `${KEPT_STUB}/github`,
+  SIGIL_KEPT_RPC: `${KEPT_STUB}/rpc`,
+  SIGIL_KEPT_PACE_MS: "0",
+  SIGIL_KEPT_SNAPSHOT: "off",
+  SIGIL_DEV_TOOLS: "on",
+  SIGIL_HOLDER_TEST_BALANCES: JSON.stringify({ [privateKeyToAccount(HOLDER_KEY).address]: HOLDER_TOKENS }),
+  SIGIL_KEPT_ADMIN_CODE_HASH: `sha256:${createHash("sha256").update(KEPT_ADMIN_CODE).digest("hex")}`,
   ...TEST_MODEL,
 });
 

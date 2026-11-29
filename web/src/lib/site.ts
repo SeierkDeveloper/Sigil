@@ -6,6 +6,12 @@ export function tokenNavLabel(env: { NEXT_PUBLIC_SIGIL_TOKEN?: string; NEXT_PUBL
   return env.NEXT_PUBLIC_SIGIL_TOKEN === "on" && symbol ? symbol : "Token";
 }
 
+/** The ticker once the token is switched on at build time, otherwise null: nothing names it before launch. */
+export function tokenSymbol(env: { NEXT_PUBLIC_SIGIL_TOKEN?: string; NEXT_PUBLIC_SIGIL_TOKEN_SYMBOL?: string } = { NEXT_PUBLIC_SIGIL_TOKEN: process.env.NEXT_PUBLIC_SIGIL_TOKEN, NEXT_PUBLIC_SIGIL_TOKEN_SYMBOL: process.env.NEXT_PUBLIC_SIGIL_TOKEN_SYMBOL }): string | null {
+  const symbol = (env.NEXT_PUBLIC_SIGIL_TOKEN_SYMBOL || "").trim();
+  return env.NEXT_PUBLIC_SIGIL_TOKEN === "on" && symbol ? symbol : null;
+}
+
 export const site = {
   name: "Sigil",
   /** The public address of this site. Set NEXT_PUBLIC_SITE_URL when building for production. */
@@ -53,6 +59,7 @@ export const navGroups: NavGroup[] = [
       { href: "/docs#devices", label: "Phone and devices", text: "Install it, add a device by QR code, capture into the inbox" },
       { href: "/docs#sync", label: "Live sync", text: "Gmail, Calendar, Drive and Slack, kept in sync on your device" },
       { href: "/seals", label: "Seals", text: "The hourly seals, with a proof checker" },
+      { href: "/kept", label: "Kept", text: "Every token on Robinhood Chain, and the promises teams keep" },
     ],
   },
   {

@@ -13,10 +13,14 @@ export const MODEL_ENV = {
   SIGIL_MODEL_FETCH: "off",
 };
 
-/** Installs a window.ethereum backed by a real key held in the test process. */
-export async function installWallet(context: BrowserContext) {
-  const account = privateKeyToAccount(generatePrivateKey());
-  await context.exposeBinding("__sigilWalletSign", async (_src, hexMessage: string) => account.signMessage({ message: { raw: hexMessage as `0x${string}` } }));
+/** Installs a window.ethereum backed by a real key held in the test process. Every message it signs is kept in `signed`. */
+export async function installWallet(context: BrowserContext, key: `0x${string}` = generatePrivateKey()) {
+  const account = privateKeyToAccount(key);
+  const signed: string[] = [];
+  await context.exposeBinding("__sigilWalletSign", async (_src, hexMessage: string) => {
+    signed.push(Buffer.from(hexMessage.slice(2), "hex").toString("utf8"));
+    return account.signMessage({ message: { raw: hexMessage as `0x${string}` } });
+  });
   await context.addInitScript((address: string) => {
     const w = window as unknown as { ethereum: unknown; __sigilWalletSign(m: string): Promise<string> };
     w.ethereum = {
@@ -28,7 +32,7 @@ export async function installWallet(context: BrowserContext) {
       },
     };
   }, account.address);
-  return account;
+  return Object.assign(account, { signed });
 }
 
 /** Records every request body the page sends, to check that no plaintext leaves the browser. */
@@ -58,18 +62,31 @@ export function textOf(result: unknown): string {
   return ((result as { content?: { type: string; text?: string }[] }).content ?? []).map((c) => c.text ?? "").join("\n");
 }
 
-/** Creates a vault with the injected wallet and lands on the dashboard. Returns the recovery phrase. */
+/**
+ * Creates a vault with the injected wallet, on the holder path (one signature
+ * shows the tier, then the vault is made), lands on the dashboard and saves the
+ * recovery phrase from the reminder there. Returns the phrase.
+ */
 export async function createWithWallet(page: Page, opts: { guide?: boolean } = {}): Promise<string> {
   await page.goto("/vault");
   await page.getByRole("button", { name: "Create a vault" }).waitFor();
-  await page.getByTestId("method-wallet").click();
+  await page.getByTestId("method-holder").click();
+  await page.getByTestId("make-with-wallet").click();
+  await page.getByRole("heading", { name: "Your vault", exact: true }).waitFor();
+  const phrase = await savePhrase(page);
+  if (!opts.guide) await page.getByRole("button", { name: "Skip the guide" }).click();
+  return phrase;
+}
+
+/** Saves the recovery phrase from the reminder in a new vault: shows it, types two words back, done. Returns it. */
+export async function savePhrase(page: Page): Promise<string> {
+  await page.getByTestId("phrase-reminder-open").click();
   const phraseList = page.getByTestId("recovery-phrase");
   await phraseList.waitFor();
   const phrase = (await phraseList.locator("li").allInnerTexts()).map((w) => w.trim()).join(" ");
   await confirmPhrase(page, phrase);
-  await page.getByRole("button", { name: "Open my vault" }).click();
-  await page.getByRole("heading", { name: "Your vault", exact: true }).waitFor();
-  if (!opts.guide) await page.getByRole("button", { name: "Skip the guide" }).click();
+  await page.getByRole("button", { name: "I saved it" }).click();
+  await page.getByTestId("phrase-reminder").waitFor({ state: "detached" });
   return phrase;
 }
 
