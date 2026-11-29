@@ -96,7 +96,7 @@ export default function Docs() {
             <h2>Quick start</h2>
             <ol>
               <li>
-                <Link href="/vault">Open your vault</Link> and create it with a passkey or a wallet. Save the recovery phrase.
+                <Link href="/vault">Open your vault</Link> and create it with a wallet or a passkey. Save the recovery phrase it offers you inside the vault.
               </li>
               <li>Add a few memories, or import your ChatGPT or Claude export under Import.</li>
               <li>

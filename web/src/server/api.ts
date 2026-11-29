@@ -28,7 +28,25 @@ import {
 import { dataFile, getDb, tx, vaultStamp, type Db } from "./db";
 import { snapshotStatus } from "./snapshots";
 import { currentVersion, pinVersion, pinsOf, versionFor } from "./versions";
-import { APP_REQUESTS, checkPass, endPass, holderChallenge, holderStatus, newPass, setPassByWallet, includedAnswer, linkHolder, refreshHolder, tierOf, unlinkHolder, VISITOR_QUESTIONS } from "./holders";
+import {
+  APP_REQUESTS,
+  checkPass,
+  claimHolder,
+  endPass,
+  holderChallenge,
+  holderStatus,
+  newPass,
+  previewChallenge,
+  previewHolder,
+  setPassByWallet,
+  includedAnswer,
+  linkHolder,
+  refreshHolder,
+  tierOf,
+  unlinkHolder,
+  VISITOR_QUESTIONS,
+} from "./holders";
+import { askReadySelf, QUESTION_CHARS, readySelf } from "./readyself";
 import { linkOwner } from "./self";
 import { serverConfig } from "./config";
 import {
@@ -385,6 +403,20 @@ route("GET", "status", (ctx) => {
 
 // A node's health, for a load balancer, a container's health check, or another node.
 route("GET", "health", (ctx) => json({ ...health(siteOrigin(ctx.req)), backup: snapshotStatus(dataFile()) }, 200, { "access-control-allow-origin": "*" }));
+
+// Alex's vault on /vault: ask before signing up. Answered from Alex's memories, no model; each answer is a logged, sealed read.
+route("GET", "ready-self", (ctx) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  return json(readySelf(ctx.db), 200, { "cache-control": "no-store" });
+});
+
+route("POST", "ready-self/ask", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`ready-self:${clientIp(ctx.req)}`, 8, 60_000);
+  rateLimit(`ready-self-hour:${clientIp(ctx.req)}`, 60, 3600_000);
+  const body = parse(z.object({ question: z.string().trim().min(1).max(QUESTION_CHARS) }), await readJson(ctx.req, 4 * KB));
+  return json(askReadySelf(ctx.db, body.question));
+});
 
 route("GET", "stats", (ctx) => {
   rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
@@ -904,6 +936,28 @@ route("POST", "holder/link", async (ctx) => {
   rateLimit(`holder:${userId}`, 20, 60_000);
   const body = parse(z.object({ challengeId: id, address: z.string().regex(/^0x[0-9a-fA-F]{40}$/), signature: z.string().regex(/^0x[0-9a-fA-F]{130,}$/) }), await readJson(ctx.req, 8 * KB));
   return json(await linkHolder(ctx.db, userId, body));
+});
+
+// Before any vault: one signature shows the tier, and the proof links the wallet to the vault made next.
+route("POST", "holder/preview/challenge", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`holder-preview:${clientIp(ctx.req)}`, 30, 60_000);
+  const body = parse(z.object({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/) }), await readJson(ctx.req, 4 * KB));
+  return json(previewChallenge(ctx.db, body.address));
+});
+
+route("POST", "holder/preview", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`holder-preview:${clientIp(ctx.req)}`, 30, 60_000);
+  const body = parse(z.object({ challengeId: id, address: z.string().regex(/^0x[0-9a-fA-F]{40}$/), signature: z.string().regex(/^0x[0-9a-fA-F]{130,}$/) }), await readJson(ctx.req, 8 * KB));
+  return json(await previewHolder(ctx.db, body));
+});
+
+route("POST", "holder/claim", async (ctx) => {
+  const userId = userOf(ctx);
+  rateLimit(`holder:${userId}`, 20, 60_000);
+  const body = parse(z.object({ proof: id }), await readJson(ctx.req, 4 * KB));
+  return json(await claimHolder(ctx.db, userId, body.proof));
 });
 
 route("POST", "holder/refresh", async (ctx) => {

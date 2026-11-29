@@ -7,6 +7,7 @@ import { fromHex32, hex32, merkleProof, merkleRoot } from "@sigil/core";
 import { tx, type Db } from "./db";
 import { hourOf, type LogEntry } from "./store";
 import { serverConfig } from "./config";
+import { READY_SELF_USER } from "./readyself";
 
 export interface SealRow {
   hour: number;
@@ -143,14 +144,33 @@ export function sealQueue(db: Db, nowMs = Date.now()) {
  * Reads are counted from the seals plus the entries not sealed yet, so the number
  * does not drop when someone deletes their vault.
  */
+const keptSealed = (db: Db) => {
+  try {
+    return Number((db.prepare("SELECT COUNT(*) AS n FROM kept_records WHERE sealed = 1").get() as Row).n);
+  } catch {
+    return 0; // no Kept tables yet on this node
+  }
+};
+
 export function publicStats(db: Db) {
   const one = (sql: string) => Number((db.prepare(sql).get() as Row).n);
   const sealed = db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(leaves), 0) AS leaves FROM seals").get() as Row;
   return {
-    vaults: one("SELECT COUNT(*) AS n FROM users"),
-    memories: one("SELECT COUNT(*) AS n FROM memories"),
+    // Alex's vault on /vault is nobody's: it is not counted.
+    vaults: one(`SELECT COUNT(*) AS n FROM users WHERE id != '${READY_SELF_USER}'`),
+    memories: one(`SELECT COUNT(*) AS n FROM memories WHERE user_id != '${READY_SELF_USER}'`),
     apps: one("SELECT COUNT(*) AS n FROM apps WHERE revoked_at IS NULL"),
-    reads: Number(sealed.leaves) + one("SELECT COUNT(*) AS n FROM read_log WHERE sealed = 0"),
+    // Reads only: the seals also hold the self's receipts, the immune record and Sigil Kept's records, and
+    // Alex's reads on /vault are visitors trying it, so none of those count as reads.
+    reads: Math.max(
+      0,
+      Number(sealed.leaves) +
+        one(`SELECT COUNT(*) AS n FROM read_log WHERE sealed = 0 AND user_id != '${READY_SELF_USER}'`) -
+        one(`SELECT COUNT(*) AS n FROM read_log WHERE sealed = 1 AND user_id = '${READY_SELF_USER}'`) -
+        one("SELECT COUNT(*) AS n FROM self_receipts WHERE sealed = 1") -
+        one("SELECT COUNT(*) AS n FROM immune_records WHERE sealed = 1") -
+        keptSealed(db),
+    ),
     seals: Number(sealed.n),
   };
 }

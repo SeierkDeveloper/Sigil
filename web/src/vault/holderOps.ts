@@ -69,15 +69,43 @@ export async function loadHolder(api: Api): Promise<HolderView> {
 export async function linkWallet(api: Api): Promise<HolderView> {
   const { provider, address } = await connectWallet();
   const { challengeId, message } = await api.post<{ challengeId: string; message: string }>("holder/challenge", { address });
-  let signature: string;
+  const signature = await signLink(provider, address, message);
+  return api.post<HolderView>("holder/link", { challengeId, address, signature });
+}
+
+/** The tier before any vault: what /vault shows after the one signature. */
+export interface HolderPreview {
+  address: string;
+  balance: number | null;
+  tier: Tier | null;
+  answersPerDay: number;
+  hasVault: boolean;
+  linkedElsewhere: boolean;
+  proof: string;
+}
+
+type Provider = Awaited<ReturnType<typeof connectWallet>>["provider"];
+
+async function signLink(provider: Provider, address: string, message: string): Promise<string> {
   try {
     const hex = "0x" + Array.from(new TextEncoder().encode(message), (b) => b.toString(16).padStart(2, "0")).join("");
-    signature = (await provider.request({ method: "personal_sign", params: [hex, address] })) as string;
+    return (await provider.request({ method: "personal_sign", params: [hex, address] })) as string;
   } catch (err) {
     const e = err as { code?: number; message?: string };
     throw new Error(e?.code === 4001 ? "You declined the request in your wallet." : (e?.message ?? "The wallet request failed."));
   }
-  return api.post<HolderView>("holder/link", { challengeId, address, signature });
+}
+
+/** One signature of the link message, before any vault: the server checks it and reads the tier. Nothing is sent on chain. */
+export async function previewHolder(api: Api, provider: Provider, address: string): Promise<HolderPreview> {
+  const { challengeId, message } = await api.post<{ challengeId: string; message: string }>("holder/preview/challenge", { address });
+  const signature = await signLink(provider, address, message);
+  return api.post<HolderPreview>("holder/preview", { challengeId, address, signature });
+}
+
+/** Links the previewed wallet to the vault just made. No second signature: the proof stands for the first. */
+export async function claimHolder(api: Api, proof: string): Promise<HolderView> {
+  return api.post<HolderView>("holder/claim", { proof });
 }
 
 export async function refreshHolder(api: Api): Promise<HolderView> {

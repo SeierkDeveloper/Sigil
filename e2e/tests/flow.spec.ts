@@ -15,7 +15,7 @@ test("sign up, import, connect over MCP, read, revoke, read fails", async ({ pag
   // ---- sign up with a wallet
   const phrase = await createWithWallet(page);
   expect(phrase.split(" ")).toHaveLength(24);
-  await expect(page.getByText("Your vault is empty")).toBeVisible();
+  await expect(page.getByText("Your memories land here")).toBeVisible();
 
   // ---- write a memory
   await page.getByRole("button", { name: "Write a memory" }).click();

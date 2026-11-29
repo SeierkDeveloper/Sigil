@@ -2,7 +2,7 @@
 // vault, lock it, unlock it with the passkey, then open it with the recovery phrase.
 
 import { expect, test } from "@playwright/test";
-import { confirmPhrase, openTab } from "./helpers";
+import { openTab, savePhrase } from "./helpers";
 
 test("passkey sign-up, unlock and recovery phrase", async ({ page, context }) => {
   const cdp = await context.newCDPSession(page);
@@ -21,11 +21,9 @@ test("passkey sign-up, unlock and recovery phrase", async ({ page, context }) =>
 
   await page.goto("/vault");
   await page.getByTestId("method-passkey").click();
-  const words = page.getByTestId("recovery-phrase").locator("li");
-  await expect(words).toHaveCount(24);
-  const phrase = (await words.allInnerTexts()).map((w) => w.trim()).join(" ");
-  await confirmPhrase(page, phrase);
-  await page.getByRole("button", { name: "Open my vault" }).click();
+  await expect(page.getByTestId("phrase-reminder")).toContainText("if you lose your passkey");
+  const phrase = await savePhrase(page);
+  expect(phrase.split(" ")).toHaveLength(24);
 
   await page.getByRole("button", { name: "Write a memory" }).click();
   await page.getByLabel("Title").fill("Passkey memory");
