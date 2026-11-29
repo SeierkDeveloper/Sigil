@@ -51,6 +51,9 @@ import type { TelegramLaunch } from "@/tg/bridge";
 import { lastBackupAt, runBackup } from "./storageOps";
 import { Guide } from "./Guide";
 import { guideOpen } from "./guideOps";
+import { PhraseReminder } from "./PhraseReminder";
+import { TIER_NAME } from "./holderOps";
+import type { Fresh } from "./VaultApp";
 import { backupDue } from "@sigil/core";
 
 // The sections of the vault, in the four groups the index shows them in. Tab ids never change.
@@ -152,9 +155,11 @@ interface Props {
   onLock(): void;
   onSignOut(): Promise<void>;
   onDeleted(): void;
+  /** Set on a vault made a moment ago. */
+  fresh?: Fresh;
 }
 
-export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignOut, onDeleted }: Props) {
+export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignOut, onDeleted, fresh }: Props) {
   const [data, setData] = useState<ops.VaultData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>(tabFromHash);
@@ -404,6 +409,10 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
 
         {launch ? <TelegramPanel launch={launch} /> : null}
 
+        {fresh?.holderTried ? <HolderWelcome holder={data.holder} onOpen={() => goTo("holder")} /> : null}
+
+        <PhraseReminder phrase={fresh?.phrase ?? null} />
+
         {guideOpen(data) && !launch ? <Guide /> : null}
 
         <div className="tabs tabs-main" role="tablist" aria-label="Vault sections">
@@ -505,5 +514,34 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
         </div>
       </div>
     </Ctx.Provider>
+  );
+}
+
+/** On a vault just made on the holder path: what the wallet unlocked, or why it is not linked yet. */
+function HolderWelcome({ holder, onOpen }: { holder: ops.HolderView | null; onOpen(): void }) {
+  if (holder?.linked && holder.tier) {
+    return (
+      <div className="holder-welcome" data-testid="holder-welcome">
+        <Notice kind="success">
+          Your wallet is linked as a {TIER_NAME[holder.tier]}.{" "}
+          {holder.includedOn ? `${holder.answersPerDay} included AI answers a day are on, in Ask and your AI self.` : "The holder mark is on, and you can make a Sigil Pass."}{" "}
+          <button type="button" className="text-button" onClick={onOpen}>
+            See Holder
+          </button>
+        </Notice>
+      </div>
+    );
+  }
+  return (
+    <div className="holder-welcome" data-testid="holder-welcome">
+      <Notice>
+        {holder?.linked
+          ? "Your wallet is linked. Your tier follows its balance, read every day."
+          : "Your wallet could not be linked as a holder just now. Your vault is ready, and you can link it under Holder."}{" "}
+        <button type="button" className="text-button" onClick={onOpen}>
+          See Holder
+        </button>
+      </Notice>
+    </div>
   );
 }

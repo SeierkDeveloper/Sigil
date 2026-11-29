@@ -28,7 +28,25 @@ import {
 import { dataFile, getDb, tx, vaultStamp, type Db } from "./db";
 import { snapshotStatus } from "./snapshots";
 import { currentVersion, pinVersion, pinsOf, versionFor } from "./versions";
-import { APP_REQUESTS, checkPass, endPass, holderChallenge, holderStatus, newPass, setPassByWallet, includedAnswer, linkHolder, refreshHolder, tierOf, unlinkHolder, VISITOR_QUESTIONS } from "./holders";
+import {
+  APP_REQUESTS,
+  checkPass,
+  claimHolder,
+  endPass,
+  holderChallenge,
+  holderStatus,
+  newPass,
+  previewChallenge,
+  previewHolder,
+  setPassByWallet,
+  includedAnswer,
+  linkHolder,
+  refreshHolder,
+  tierOf,
+  unlinkHolder,
+  VISITOR_QUESTIONS,
+} from "./holders";
+import { askReadySelf, QUESTION_CHARS, readySelf } from "./readyself";
 import { linkOwner } from "./self";
 import { serverConfig } from "./config";
 import {
@@ -164,6 +182,23 @@ import { addHeir, leaveSpace, removeHeir, setSpaceProofTag, spaceProofTag } from
 import { immuneRounds } from "./immune";
 import { telegramRoutes } from "./telegram/routes";
 import { frozenAt, notifyAgent } from "./telegram/features";
+import { getClaim, getRecord, getToken, isAddress, lookupToken } from "./kept";
+import { addPromises, adminState, approveClaim, approvePromise, createClaim, hideToken, keptTick, rejectClaim, rejectPromise, revokeToken, runClaimCheck } from "./keptflow";
+import { promiseView, promisesFor, tokenScore } from "./keptchain";
+import { KEPT_FILE } from "./keptproof";
+import {
+  ADMIN_COOKIE,
+  adminConfigured,
+  adminCodeMatches,
+  adminCookie,
+  adminPasskey,
+  assertAdmin,
+  closeAdminSession,
+  openAdminSession,
+  saveAdminPasskey,
+  updateAdminCounter,
+} from "./keptadmin";
+import { adminAuthenticationOptions, adminRegistrationOptions, verifyAdminAuthentication, verifyAdminRegistration } from "./webauthn";
 
 // ---------------------------------------------------------------- input shapes
 
@@ -375,6 +410,20 @@ route("GET", "status", (ctx) => {
 
 // A node's health, for a load balancer, a container's health check, or another node.
 route("GET", "health", (ctx) => json({ ...health(siteOrigin(ctx.req)), backup: snapshotStatus(dataFile()) }, 200, { "access-control-allow-origin": "*" }));
+
+// Alex's vault on /vault: ask before signing up. Answered from Alex's memories, no model; each answer is a logged, sealed read.
+route("GET", "ready-self", (ctx) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  return json(readySelf(ctx.db), 200, { "cache-control": "no-store" });
+});
+
+route("POST", "ready-self/ask", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`ready-self:${clientIp(ctx.req)}`, 8, 60_000);
+  rateLimit(`ready-self-hour:${clientIp(ctx.req)}`, 60, 3600_000);
+  const body = parse(z.object({ question: z.string().trim().min(1).max(QUESTION_CHARS) }), await readJson(ctx.req, 4 * KB));
+  return json(askReadySelf(ctx.db, body.question));
+});
 
 route("GET", "stats", (ctx) => {
   rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
@@ -898,6 +947,28 @@ route("POST", "holder/link", async (ctx) => {
   rateLimit(`holder:${userId}`, 20, 60_000);
   const body = parse(z.object({ challengeId: id, address: z.string().regex(/^0x[0-9a-fA-F]{40}$/), signature: z.string().regex(/^0x[0-9a-fA-F]{130,}$/) }), await readJson(ctx.req, 8 * KB));
   return json(await linkHolder(ctx.db, userId, body));
+});
+
+// Before any vault: one signature shows the tier, and the proof links the wallet to the vault made next.
+route("POST", "holder/preview/challenge", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`holder-preview:${clientIp(ctx.req)}`, 30, 60_000);
+  const body = parse(z.object({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/) }), await readJson(ctx.req, 4 * KB));
+  return json(previewChallenge(ctx.db, body.address));
+});
+
+route("POST", "holder/preview", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`holder-preview:${clientIp(ctx.req)}`, 30, 60_000);
+  const body = parse(z.object({ challengeId: id, address: z.string().regex(/^0x[0-9a-fA-F]{40}$/), signature: z.string().regex(/^0x[0-9a-fA-F]{130,}$/) }), await readJson(ctx.req, 8 * KB));
+  return json(await previewHolder(ctx.db, body));
+});
+
+route("POST", "holder/claim", async (ctx) => {
+  const userId = userOf(ctx);
+  rateLimit(`holder:${userId}`, 20, 60_000);
+  const body = parse(z.object({ proof: id }), await readJson(ctx.req, 4 * KB));
+  return json(await claimHolder(ctx.db, userId, body.proof));
 });
 
 route("POST", "holder/refresh", async (ctx) => {
@@ -2213,6 +2284,169 @@ route("GET", "immune", (ctx) => {
   sealPending(ctx.db);
   const limit = Math.min(Math.max(Number(ctx.url.searchParams.get("limit")) || 24, 1), 168);
   return json(immuneRounds(ctx.db, limit), 200, { "access-control-allow-origin": "*" });
+});
+
+// ---- Sigil Kept: claims (public, proved on the team's own site), records, and the admin
+
+const keptAddress = (v: string) => {
+  if (!isAddress(v)) throw new HttpError(400, "A token address is 0x followed by 40 hex characters.", "invalid");
+  return v.toLowerCase();
+};
+const claimShape = z.object({
+  address: z.string().max(64),
+  website: z.string().max(300),
+  x: z.string().max(100),
+  github: z.string().max(300).nullable().optional(),
+  promises: z.array(z.unknown()).max(20).optional(),
+});
+
+/** What a claim's page may show: never the key, which only the team holds. */
+function claimView(ctx: Ctx, id: string) {
+  const claim = getClaim(ctx.db, id);
+  if (!claim) throw new HttpError(404, "That claim was not found.", "kept_no_claim");
+  const token = getToken(ctx.db, claim.address);
+  return { claim, token: token ? { address: token.address, name: token.name, symbol: token.symbol } : null, fileUrl: `${claim.website}${KEPT_FILE}` };
+}
+
+route("POST", "kept/claims", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`kept-claim:${clientIp(ctx.req)}`, 10, 3_600_000);
+  const body = parse(claimShape, await readJson(ctx.req, 32 * KB));
+  await lookupToken(ctx.db, keptAddress(body.address));
+  const { claim, key, promises } = createClaim(ctx.db, { ...body, address: keptAddress(body.address) });
+  return json({ ...claimView(ctx, claim.id), key, promises: promises.length }, 201);
+});
+
+route("GET", "kept/claims/:id", (ctx, [claimId]) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  return json(claimView(ctx, claimId));
+});
+
+route("POST", "kept/claims/:id/check", async (ctx, [claimId]) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`kept-check:${clientIp(ctx.req)}`, 20, 60_000);
+  rateLimit(`kept-check-claim:${claimId}`, 6, 60_000);
+  await runClaimCheck(ctx.db, claimId);
+  return json(claimView(ctx, claimId));
+});
+
+route("POST", "kept/promises", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`kept-promise:${clientIp(ctx.req)}`, 10, 3_600_000);
+  const body = parse(z.object({ address: z.string().max(64), key: z.string().max(100), promises: z.array(z.unknown()).max(20) }), await readJson(ctx.req, 32 * KB));
+  const added = await addPromises(ctx.db, { ...body, address: keptAddress(body.address) });
+  return json({ added: added.length }, 201);
+});
+
+// A public record with its leaf and, once its hour is sealed, the proof to the seal's root.
+route("GET", "kept/records/:id", (ctx, [recordId]) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  sealPending(ctx.db);
+  const r = getRecord(ctx.db, recordId);
+  if (!r) throw new HttpError(404, "That record was not found.", "kept_no_record");
+  const proof = r.sealed ? proofForLeaf(ctx.db, r.hour, r.leaf) : null;
+  return json(
+    { record: r.record, leaf: r.leaf, hour: r.hour, periodSeconds: serverConfig.sealSeconds, leafData: "sigil-kept-v1\\n + canonical JSON of record", sealed: r.sealed, proof },
+    200,
+    { "access-control-allow-origin": "*" },
+  );
+});
+
+// A verified token's promises and their records, for anyone who wants the numbers behind the page.
+route("GET", "kept/tokens/:address", (ctx, [address]) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  const token = getToken(ctx.db, keptAddress(address));
+  if (!token || token.hidden) throw new HttpError(404, "That token is not in Sigil Kept.", "kept_unknown");
+  const promises = token.verified ? promisesFor(ctx.db, token.address).map((p) => promiseView(ctx.db, p)) : [];
+  return json({ token, score: tokenScore(ctx.db, token.address), promises }, 200, { "access-control-allow-origin": "*" });
+});
+
+// The admin: the code first, then the one passkey (registered at the first sign-in with the right code).
+route("POST", "kept/admin/start", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  assertNotCrossSite(ctx.req);
+  rateLimit(`kept-admin:${clientIp(ctx.req)}`, 10, 15 * 60_000);
+  if (!adminConfigured()) throw new HttpError(403, "The admin is switched off: SIGIL_KEPT_ADMIN_CODE_HASH is not set.", "kept_admin_off");
+  const body = parse(z.object({ code: z.string().max(256) }), await readJson(ctx.req, 2 * KB));
+  if (!adminCodeMatches(body.code)) throw new HttpError(403, "That code is not right.", "kept_code");
+  const stored = adminPasskey(ctx.db);
+  if (!stored) return json({ mode: "register", ...(await adminRegistrationOptions(ctx.db, ctx.req)) });
+  return json({ mode: "login", ...(await adminAuthenticationOptions(ctx.db, ctx.req, stored.credentialId)) });
+});
+
+route("POST", "kept/admin/finish", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  assertNotCrossSite(ctx.req);
+  rateLimit(`kept-admin:${clientIp(ctx.req)}`, 10, 15 * 60_000);
+  if (!adminConfigured()) throw new HttpError(403, "The admin is switched off: SIGIL_KEPT_ADMIN_CODE_HASH is not set.", "kept_admin_off");
+  const body = parse(z.object({ code: z.string().max(256), challengeId: id, response: z.unknown() }), await readJson(ctx.req, 64 * KB));
+  if (!adminCodeMatches(body.code)) throw new HttpError(403, "That code is not right.", "kept_code");
+  const stored = adminPasskey(ctx.db);
+  if (!stored) {
+    const passkey = await verifyAdminRegistration(ctx.db, ctx.req, body.challengeId, body.response);
+    // Two first sign-ins at once: the second finds a passkey already there and is refused.
+    try {
+      saveAdminPasskey(ctx.db, passkey);
+    } catch {
+      throw new HttpError(409, "The admin passkey was registered already. Sign in again.", "kept_passkey");
+    }
+  } else {
+    updateAdminCounter(ctx.db, await verifyAdminAuthentication(ctx.db, ctx.req, body.challengeId, body.response, stored));
+  }
+  return json({ ok: true }, 200, { "set-cookie": adminCookie(ctx.req, openAdminSession(ctx.db)) });
+});
+
+route("POST", "kept/admin/logout", (ctx) => {
+  assertSameOrigin(ctx.req);
+  closeAdminSession(ctx.db, getCookie(ctx.req, ADMIN_COOKIE));
+  return json({ ok: true }, 200, { "set-cookie": adminCookie(ctx.req, "", 0) });
+});
+
+route("GET", "kept/admin/state", (ctx) => {
+  assertAdmin(ctx.db, ctx.req);
+  return json(adminState(ctx.db));
+});
+
+const reasonBody = async (ctx: Ctx) => parse(z.object({ reason: z.string().max(500).optional() }), await readJson(ctx.req, 4 * KB)).reason;
+
+route("POST", "kept/admin/claims/:id/check", async (ctx, [claimId]) => {
+  assertAdmin(ctx.db, ctx.req);
+  return json({ claim: await runClaimCheck(ctx.db, claimId) });
+});
+route("POST", "kept/admin/claims/:id/approve", (ctx, [claimId]) => {
+  assertAdmin(ctx.db, ctx.req);
+  return json({ claim: approveClaim(ctx.db, claimId) });
+});
+route("POST", "kept/admin/claims/:id/reject", async (ctx, [claimId]) => {
+  assertAdmin(ctx.db, ctx.req);
+  return json({ claim: rejectClaim(ctx.db, claimId, await reasonBody(ctx)) });
+});
+route("POST", "kept/admin/promises/:id/approve", (ctx, [promiseId]) => {
+  assertAdmin(ctx.db, ctx.req);
+  return json({ promise: approvePromise(ctx.db, promiseId) });
+});
+route("POST", "kept/admin/promises/:id/reject", async (ctx, [promiseId]) => {
+  assertAdmin(ctx.db, ctx.req);
+  return json({ promise: rejectPromise(ctx.db, promiseId, await reasonBody(ctx)) });
+});
+route("POST", "kept/admin/tokens/:address/revoke", async (ctx, [address]) => {
+  assertAdmin(ctx.db, ctx.req);
+  return json({ token: revokeToken(ctx.db, keptAddress(address), await reasonBody(ctx)) });
+});
+route("POST", "kept/admin/tokens/:address/hide", async (ctx, [address]) => {
+  assertAdmin(ctx.db, ctx.req);
+  return json({ token: hideToken(ctx.db, keptAddress(address), true, await reasonBody(ctx)) });
+});
+route("POST", "kept/admin/tokens/:address/show", (ctx, [address]) => {
+  assertAdmin(ctx.db, ctx.req);
+  return json({ token: hideToken(ctx.db, keptAddress(address), false, null) });
+});
+// The hourly round, now: the listing and every promise.
+route("POST", "kept/admin/run", async (ctx) => {
+  assertAdmin(ctx.db, ctx.req);
+  rateLimit("kept-admin-run", 6, 60_000);
+  const summary = await keptTick(ctx.db, { force: true });
+  return json({ summary: summary ?? "A round is running already." });
 });
 
 // ---- voice: the speech model the page loads when someone turns voice on

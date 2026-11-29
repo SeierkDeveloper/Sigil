@@ -8,10 +8,11 @@ import path from "node:path";
 import { trackVersions } from "./versions";
 import { trackHolders } from "./holders";
 import { trackTelegram } from "./telegram/store";
+import { trackKept } from "./kept";
 
 export type Db = DatabaseSync;
 
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -1047,6 +1048,8 @@ export function openDb(file: string): Db {
   trackHolders(db);
   // The Telegram bot: links, sealed items for the owner's vault or node, drafts shown in the bot chat, agents' questions.
   trackTelegram(db);
+  // Sigil Kept: listed tokens, claims, promises and their periods, public records, the admin passkey.
+  trackKept(db);
   // The last sign-in or vault action of the owner: the legacy plan's heartbeat.
   addColumn(db, "users", "last_active_at", "TEXT");
   // Which key slot a session was opened with, so revoking a device ends its sessions.

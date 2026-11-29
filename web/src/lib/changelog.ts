@@ -4,7 +4,7 @@ export interface Release {
   date: string; // ISO day
   title: string;
   summary: string;
-  area: "Site" | "Vault" | "Connector" | "Seals" | "Core" | "Inbox" | "Search" | "Extension" | "SDK" | "Sharing" | "AI self" | "Import" | "Legacy" | "Devices" | "Agents" | "Proof" | "Sync" | "Trust" | "Nodes" | "Telegram";
+  area: "Site" | "Vault" | "Connector" | "Seals" | "Core" | "Inbox" | "Search" | "Extension" | "SDK" | "Sharing" | "AI self" | "Import" | "Legacy" | "Devices" | "Agents" | "Proof" | "Sync" | "Trust" | "Nodes" | "Telegram" | "Kept";
   items: string[];
 }
 
@@ -34,6 +34,39 @@ export const releases: Release[] = [
       "Group memory, with every member's yes, written into a shared memory; holders also keep more routines and let more agents ask them. Nothing is cut off for anyone after a number of uses in a day",
       "Your own node in one click on Render or DigitalOcean, or with Docker: it runs the connector with a key only it and your vault hold; Sigil does not run it",
       "Meetings of selves still run while a vault is open; a node does not hold the key they need. Passkeys may not work inside Telegram on an iPhone, so the Mini App offers your recovery phrase or a wallet",
+    ],
+  },
+  {
+    date: "2026-11-29",
+    title: "Ask before you sign up, and see your tier in one signature",
+    area: "Vault",
+    summary:
+      "The vault page now shows what Sigil does before it asks for anything. Ask Alex's vault a question and see the answer, the memory it came from and the entry the read left in the log. Holders see their tier after one signature, and a new vault opens on bringing your AI history in.",
+    items: [
+      "Alex is made up, with a few everyday memories. Each answer is the memory that fits the question best, found without a model, so it costs nothing and nothing of the question is kept",
+      "Every answer is a real read of Alex's vault: it goes into the read log and its fingerprint joins the seal of the hour, which the page checks for you",
+      "The first way in is the wallet. One signature shows your tier and what it unlocks, before any vault exists, and the vault made next is linked to that wallet without another signature",
+      "Any wallet works, and a passkey is still there as the second way in",
+      "The recovery phrase is made with the vault as before, but offered inside it, with a reminder that stays until it is saved and two of its words are typed back",
+      "A new vault opens on one button to import your ChatGPT or Claude history and one to connect Claude, ChatGPT or Cursor, and shows what the first import brought in",
+    ],
+  },
+  {
+    date: "2026-11-29",
+    title: "Sigil Kept, a public record for every active token on Robinhood Chain",
+    area: "Kept",
+    summary:
+      "Every active token on Robinhood Chain is now listed in Sigil Kept automatically. A team can claim its token for free, and once Sigil approves the claim, the page shows Verified and the team's promises, and every promise tied to a wallet is checked against the chain each hour.",
+    items: [
+      "The list is read from GeckoTerminal and DexScreener every hour, across every exchange on the chain: every token whose pools hold $10,000 or more, searchable by name, symbol or address, sorted by liquidity or volume",
+      "Every token shows its logo, fetched by the server from the listings or the project's own site and served from sigilvault.fun",
+      "A claim is proved on the team's own site: a file at /.well-known/sigil-kept.txt and the contract address on its homepage. When the site and X account are the ones the token's market listing names, the claim is verified at once; any other claim waits for Sigil, and nothing shows before that",
+      "Promises a team can make: burns and payouts every day or week, a holding until a date, a release on GitHub, and notes shown as said by the team",
+      "Each period reads Kept, Broken or Running, with a link to every transaction on Blockscout, and a record such as Kept 6 of 7 weeks",
+      "Every approval and every result is a public record whose fingerprint joins the hourly seal, checkable on the verify page",
+      "A badge for a verified team's own site, in HTML and Markdown",
+      "Tokens that share a name are shown side by side, without calling any of them fake",
+      "Free for every team, with no email asked",
     ],
   },
   {

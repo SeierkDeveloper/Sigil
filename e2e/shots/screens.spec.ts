@@ -191,12 +191,18 @@ test("vault states", async ({ browser, baseURL }) => {
     await shot("signin");
     await page.getByRole("button", { name: "Create a vault" }).click();
 
-    await page.getByTestId("method-wallet").click();
+    await page.getByTestId("method-holder").click();
+    await page.getByTestId("holder-preview").waitFor();
+    await shot("holder");
+    await page.getByTestId("make-with-wallet").click();
+    await page.getByText("Your memories land here").waitFor();
+    await shot("first-step");
+    await page.getByTestId("phrase-reminder-open").click();
     await page.getByTestId("recovery-phrase").waitFor();
     await shot("phrase");
     await confirmPhrase(page, (await page.getByTestId("recovery-phrase").locator("li").allInnerTexts()).map((w) => w.trim()).join(" "));
-    await page.getByRole("button", { name: "Open my vault" }).click();
-    await page.getByText("Your vault is empty").waitFor();
+    await page.getByRole("button", { name: "I saved it" }).click();
+    await page.getByTestId("phrase-reminder").waitFor({ state: "detached" });
     await shot("memories-empty");
 
     await openTab(page, "Apps");

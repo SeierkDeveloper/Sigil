@@ -70,6 +70,6 @@ describe("the node's container", () => {
     expect(railway).toContain("RAILWAY_RUN_UID=0");
     // Every setting named in the example is one the site reads.
     const example = read("web/.env.example");
-    for (const [, name] of example.matchAll(/^(SIGIL_[A-Z_]+)=/gm)) expect(config + read("web/src/server/anchor.ts") + read("web/src/server/models.ts"), name).toContain(name);
+    for (const [, name] of example.matchAll(/^(SIGIL_[A-Z_]+)=/gm)) expect(config + read("web/src/server/anchor.ts") + read("web/src/server/models.ts") + read("web/src/server/kept.ts") + read("web/src/server/keptadmin.ts") + read("web/src/instrumentation.ts"), name).toContain(name);
   });
 });

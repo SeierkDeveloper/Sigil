@@ -15,7 +15,7 @@ import { createPublicClient, createWalletClient, encodeFunctionData, getAddress,
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import { ANVIL_DEPLOYER, ANVIL_REGISTRY, ANVIL_RPC, CHAIN_URL } from "../playwright.config";
-import { confirmPhrase, openTab, ROOT } from "./helpers";
+import { openTab, ROOT, savePhrase } from "./helpers";
 
 const chain = { ...foundry, rpcUrls: { default: { http: [ANVIL_RPC] } } };
 const pub = createPublicClient({ chain, transport: http(ANVIL_RPC) });
@@ -97,11 +97,9 @@ test("the self wallet goes live on a local chain: register, create, fund, rules,
   const page = await ctx.newPage();
   await page.goto("/vault");
   await page.getByRole("button", { name: "Create a vault" }).waitFor();
-  await page.getByTestId("method-wallet").click();
-  await page.getByTestId("recovery-phrase").waitFor();
-  const phrase = (await page.getByTestId("recovery-phrase").locator("li").allInnerTexts()).map((w) => w.trim()).join(" ");
-  await confirmPhrase(page, phrase);
-  await page.getByRole("button", { name: "Open my vault" }).click();
+  await page.getByTestId("method-holder").click();
+  await page.getByTestId("make-with-wallet").click();
+  await savePhrase(page);
   await page.getByRole("button", { name: "Skip the guide" }).click();
 
   // The self's key and its statement, as off chain.

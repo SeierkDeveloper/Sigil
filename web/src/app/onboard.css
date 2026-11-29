@@ -1,0 +1,426 @@
+/* ------------------------------------------------------------------ the first minute on /vault */
+
+/* Before sign-up: Alex's vault to ask on the left, the ways to make your own on the right. On a phone, Alex first. */
+.onboard[data-ready="true"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.onboard[data-ready="true"] > .vault-gate {
+  max-width: none;
+  margin: 0;
+  scroll-margin-top: calc(var(--header-height) + var(--space-4));
+}
+
+/* On a phone the ways in come after Alex: a short way down to them, for holders who know what they want. */
+.ready-skip {
+  display: none;
+  margin: 0 0 var(--space-5);
+}
+
+.onboard[data-ready="true"] > .vault-gate:focus {
+  outline: none;
+}
+
+.onboard[data-ready="true"] > .vault-gate {
+  transition: border-color 600ms ease;
+}
+
+.onboard[data-ready="true"] > .vault-gate:focus-visible,
+.onboard[data-ready="true"] > .vault-gate[data-flash="true"] {
+  border-color: var(--color-text);
+}
+
+@media (max-width: 960px) {
+  .onboard[data-ready="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+  .ready-skip {
+    display: block;
+  }
+}
+
+/* ---- Alex's vault */
+
+.ready-self {
+  position: relative;
+  min-width: 0;
+  padding: var(--space-7);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.07) 0.6px, transparent 0.8px) 0 0 / 5px 5px,
+    var(--color-surface);
+}
+
+.ready-self > .eyebrow {
+  margin-bottom: var(--space-3);
+}
+
+.ready-title {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2rem, 4vw, 2.625rem);
+  line-height: 1.06;
+  letter-spacing: -0.015em;
+}
+
+.ready-lead {
+  margin: 0 0 var(--space-5);
+}
+
+.ready-memories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  list-style: none;
+}
+
+.ready-memories li {
+  padding: 2px 8px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.02em;
+}
+
+.ready-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+
+.ready-form .input {
+  min-width: 0;
+}
+
+.ready-try {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.ready-chip {
+  padding: 6px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--transition), border-color var(--transition);
+}
+
+.ready-chip:hover:not(:disabled) {
+  border-color: var(--color-line-bright);
+  color: var(--color-text);
+}
+
+.ready-chip:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.ready-self > .notice {
+  margin-top: var(--space-4);
+}
+
+.ready-result {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-line);
+}
+
+.ready-result p {
+  margin: 0;
+}
+
+.ready-label {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-faint);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.ready-answer-text {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  line-height: 1.35;
+  color: var(--color-text);
+}
+
+.ready-grid {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.ready-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-line-strong);
+  background: #070707;
+}
+
+.ready-result .ready-label {
+  margin-bottom: var(--space-3);
+}
+
+.ready-result .ready-source {
+  margin-top: var(--space-3);
+}
+
+.ready-source strong {
+  font-weight: 600;
+}
+
+.ready-log {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+}
+
+.ready-log > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.ready-log dt {
+  color: var(--color-text-faint);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+}
+
+.ready-log dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ready-mono {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.ready-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: auto;
+  padding-top: var(--space-3);
+}
+
+.ready-make > .button {
+  flex: none;
+}
+
+.ready-make {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-line-bright);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+/* ---- the holder path */
+
+.method-feature {
+  border-color: var(--color-line-bright);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.holder-preview {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.holder-preview > p {
+  margin: 0;
+}
+
+.holder-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+}
+
+.holder-preview-wallet {
+  color: var(--color-text-faint);
+}
+
+.holder-preview-balance {
+  color: var(--color-text);
+}
+
+.holder-preview-tier {
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 5vw, 3.25rem);
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.holder-preview[data-tier="none"] .holder-preview-tier {
+  color: var(--color-text-muted);
+}
+
+.holder-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.holder-preview-back {
+  justify-self: start;
+}
+
+.holder-welcome {
+  margin-bottom: var(--space-4);
+}
+
+/* ---- inside a new vault */
+
+.guide-first {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.guide-first-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-line-strong);
+  background: #070707;
+}
+
+.guide-first-title {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.guide-first-button {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.guide-first-help summary {
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.guide-first-help .guide-howto {
+  margin-top: var(--space-2);
+}
+
+.guide-win {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-line-bright);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.guide-win-count {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+}
+
+.guide-win-titles {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.phrase-reminder {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-color: var(--color-line-bright);
+}
+
+.phrase-reminder p {
+  margin: 0;
+}
+
+.phrase-reminder-icon {
+  width: 42px;
+  height: 42px;
+  padding: 10px;
+  border: 1px solid var(--color-line-bright);
+  color: var(--color-accent-strong);
+}
+
+.phrase-reminder-title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.phrase-reminder-open {
+  display: block;
+}
+
+@media (max-width: 640px) {
+  .ready-self {
+    padding: var(--space-6) var(--space-4);
+  }
+  .ready-grid,
+  .guide-first {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ready-log {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .ready-make {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .phrase-reminder {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+  .phrase-reminder > .button {
+    grid-column: 1 / -1;
+  }
+}

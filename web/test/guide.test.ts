@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { cleanGuide, DecryptError, newGuide, phraseCheckPositions } from "@sigil/core";
 import { dumpDb, harness, signedUp, type Harness } from "./helpers";
 import * as ops from "../src/vault/ops";
-import { currentStep, saveGuide, startGuide, stepStates } from "../src/vault/guideOps";
+import { currentStep, phraseDue, saveGuide, startGuide, stepStates } from "../src/vault/guideOps";
 import { errorText } from "../src/vault/context";
 import { ApiError } from "../src/vault/api";
 
@@ -18,11 +18,18 @@ describe("the getting-started guide", () => {
   it("is kept encrypted, resumes from the vault itself, and can be skipped step by step", async () => {
     const s = await signedUp(h);
     expect(s.data.guide).toBeNull();
-    await startGuide(s.b.api, s.vault);
+    await startGuide(s.b.api, s.vault, false);
     let data = await ops.loadVault(s.b.api, s.vault);
-    expect(data.guide).toMatchObject({ phraseChecked: true, dismissed: false, skipped: [] });
+    expect(data.guide).toMatchObject({ phraseChecked: false, dismissed: false, skipped: [] });
+    // The first step brings something in; the phrase waits with its own reminder, not as a step.
     expect(currentStep(stepStates(data))).toBe("import");
+    expect(phraseDue(data)).toBe(true);
     expect(dumpDb(h.db)).not.toContain("phraseChecked");
+
+    // Saved and checked inside the vault, the reminder ends.
+    await saveGuide(s.b.api, s.vault, { ...data.guide!, phraseChecked: true });
+    data = await ops.loadVault(s.b.api, s.vault);
+    expect(phraseDue(data)).toBe(false);
 
     // An import of a ChatGPT export finishes the step, wherever it was done.
     const folder = await ops.addFolder(s.b.api, s.vault, "ChatGPT");
@@ -37,6 +44,13 @@ describe("the getting-started guide", () => {
     await saveGuide(s.b.api, s.vault, { ...data.guide!, answeredAt: new Date().toISOString(), appId: "app-0000001" });
     data = await ops.loadVault(s.b.api, s.vault);
     expect(currentStep(stepStates(data))).toBeNull();
+  });
+
+  it("asks nothing of a vault made before the guide, and starts checked in the Sign in with Sigil window", async () => {
+    const s = await signedUp(h);
+    expect(phraseDue(s.data)).toBe(false);
+    await startGuide(s.b.api, s.vault, true);
+    expect(phraseDue(await ops.loadVault(s.b.api, s.vault))).toBe(false);
   });
 
   it("reads any stored value safely and asks for two different words of the phrase", () => {

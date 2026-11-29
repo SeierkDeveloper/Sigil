@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createApi } from "./api";
 import * as ops from "./ops";
-import { Gate, type GateMode } from "./Gate";
+import { Gate, type Created, type GateMode } from "./Gate";
+import { ReadySelf } from "./ReadySelf";
+import { tokenSymbol } from "@/lib/site";
 import { PhraseScreen } from "./PhraseScreen";
 import { Dashboard } from "./Dashboard";
 import { Consent, type ConsentRequest } from "./Consent";
@@ -21,7 +23,12 @@ type Phase =
   | { kind: "gate"; mode: GateMode }
   | { kind: "restore" }
   | { kind: "phrase"; vault: ops.Unlocked; phrase: string }
-  | { kind: "open"; vault: ops.Unlocked };
+  | { kind: "open"; vault: ops.Unlocked; fresh?: Fresh };
+
+/** A vault made a moment ago: its recovery phrase, offered inside the vault, and the holder link of the wallet path. */
+export type Fresh = Pick<Created, "phrase" | "holder" | "holderTried">;
+
+const GATE_ANCHOR = "make-your-own";
 
 /**
  * The vault page. The vault key lives only in this component's memory: closing
@@ -100,21 +107,45 @@ export function VaultApp({ consent, restore = false, telegram = null }: { consen
           />
         ) : null}
         {phase.kind === "gate" ? (
-          <Gate
-            api={api}
-            mode={phase.mode}
-            onMode={(mode) => setPhase({ kind: "gate", mode })}
-            onCreated={({ vault, phrase }) => setPhase({ kind: "phrase", vault, phrase })}
-            onUnlocked={(vault) => setPhase({ kind: "open", vault })}
-            onSignOut={() => void signOut()}
-            notice={
-              telegram
-                ? passkeysMayFail(telegram)
-                  ? "You are inside Telegram. Your vault opens here, on this phone, and the server never holds its key. Passkeys may not work inside Telegram on an iPhone or iPad: if yours does not open, use your recovery phrase, or a wallet (it opens this page in your wallet app, outside Telegram)."
-                  : "You are inside Telegram. Your vault opens here, on this phone, and the server never holds its key. If a passkey does not work in Telegram, use your recovery phrase or a wallet."
-                : undefined
-            }
-          />
+          <div className="onboard" data-ready={phase.mode === "create" && consent === undefined ? "true" : undefined}>
+            {phase.mode === "create" && consent === undefined && !telegram ? (
+              <ReadySelf
+                api={api}
+                holderLabel={`Hold ${tokenSymbol() ?? "the token"}? Connect your wallet below`}
+                onMake={() => {
+                  const gate = document.getElementById(GATE_ANCHOR);
+                  gate?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  gate?.focus({ preventScroll: true });
+                  gate?.setAttribute("data-flash", "true");
+                  window.setTimeout(() => gate?.removeAttribute("data-flash"), 1200);
+                }}
+              />
+            ) : null}
+            <Gate
+              api={api}
+              mode={phase.mode}
+              anchorId={phase.mode === "create" && consent === undefined ? GATE_ANCHOR : undefined}
+              onMode={(mode) => setPhase({ kind: "gate", mode })}
+              onCreated={(made) => {
+                // Signing in to an app: the phrase comes first, since that window closes after the consent.
+                if (consent !== undefined) return setPhase({ kind: "phrase", vault: made.vault, phrase: made.phrase });
+                // Otherwise the vault opens at once, on the first step that brings something in; the phrase is offered inside, with a reminder until it is saved.
+                const fresh: Fresh = { phrase: made.phrase, holder: made.holder, holderTried: made.holderTried };
+                void startGuide(api, made.vault, false)
+                  .catch(() => undefined)
+                  .finally(() => setPhase({ kind: "open", vault: made.vault, fresh }));
+              }}
+              onUnlocked={(vault) => setPhase({ kind: "open", vault })}
+              onSignOut={() => void signOut()}
+              notice={
+                telegram
+                  ? passkeysMayFail(telegram)
+                    ? "You are inside Telegram. Your vault opens here, on this phone, and the server never holds its key. Passkeys may not work inside Telegram on an iPhone or iPad: if yours does not open, use your recovery phrase, or a wallet (it opens this page in your wallet app, outside Telegram)."
+                    : "You are inside Telegram. Your vault opens here, on this phone, and the server never holds its key. If a passkey does not work in Telegram, use your recovery phrase or a wallet."
+                  : undefined
+              }
+            />
+          </div>
         ) : null}
         {phase.kind === "phrase" ? (
           <div className="vault-gate">
@@ -125,7 +156,7 @@ export function VaultApp({ consent, restore = false, telegram = null }: { consen
               onDone={() => {
                 const vault = phase.vault;
                 // The getting-started guide begins here; if its note cannot be saved, the vault opens all the same.
-                void startGuide(api, vault)
+                void startGuide(api, vault, true)
                   .catch(() => undefined)
                   .finally(() => setPhase({ kind: "open", vault }));
               }}
@@ -134,7 +165,7 @@ export function VaultApp({ consent, restore = false, telegram = null }: { consen
         ) : null}
         {phase.kind === "open" && consent !== undefined ? <Consent api={api} vault={phase.vault} request={consent} /> : null}
         {phase.kind === "open" && consent === undefined ? (
-          <Dashboard api={api} vault={phase.vault} telegram={telegram} onLock={() => setPhase({ kind: "gate", mode: "unlock" })} onSignOut={signOut} onDeleted={() => setPhase({ kind: "gate", mode: "create" })} />
+          <Dashboard api={api} vault={phase.vault} telegram={telegram} fresh={phase.fresh} onLock={() => setPhase({ kind: "gate", mode: "unlock" })} onSignOut={signOut} onDeleted={() => setPhase({ kind: "gate", mode: "create" })} />
         ) : null}
       </div>
     </div>

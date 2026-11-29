@@ -3,7 +3,7 @@
 // small record kept encrypted as the "guide" setting, so it resumes on any
 // device and can be skipped step by step or as a whole.
 
-import { cleanGuide, newGuide, sealSetting, GUIDE_STEPS, type GuideState, type GuideStep } from "@sigil/core";
+import { cleanGuide, newGuide, sealSetting, type GuideState, type GuideStep } from "@sigil/core";
 import type { Api } from "./api";
 import type { Unlocked, VaultData } from "./ops";
 
@@ -15,9 +15,21 @@ export async function saveGuide(api: Api, vault: Unlocked, guide: GuideState): P
   return clean;
 }
 
-/** The guide of a vault just made: the phrase was saved and checked on the way in. */
-export function startGuide(api: Api, vault: Unlocked): Promise<GuideState> {
-  return saveGuide(api, vault, newGuide(true));
+/**
+ * The guide of a vault just made. From /vault the phrase is offered inside the
+ * vault (phraseChecked false until it is saved and two words typed back); in
+ * the Sign in with Sigil window it was checked on the way in.
+ */
+export function startGuide(api: Api, vault: Unlocked, phraseChecked: boolean): Promise<GuideState> {
+  return saveGuide(api, vault, newGuide(phraseChecked));
+}
+
+/** The steps the guide shows, in order: bring something in first. The phrase has its own reminder until it is saved. */
+export const SHOWN_STEPS: GuideStep[] = ["import", "connect", "answer"];
+
+/** Whether the recovery phrase still waits to be saved: only in a vault whose guide started without it. */
+export function phraseDue(data: Pick<VaultData, "guide">): boolean {
+  return !!data.guide && !data.guide.phraseChecked;
 }
 
 /** Apps a person talks to (not agents, the extension or a web app signed in with Sigil). */
@@ -39,9 +51,9 @@ export function stepStates(data: Pick<VaultData, "guide" | "memories" | "apps" |
   };
 }
 
-/** The first step still to do, or null when every step is done or skipped. */
+/** The first shown step still to do, or null when every one is done or skipped. */
 export function currentStep(states: Record<GuideStep, StepState>): GuideStep | null {
-  return GUIDE_STEPS.find((s) => states[s] === "todo") ?? null;
+  return SHOWN_STEPS.find((s) => states[s] === "todo") ?? null;
 }
 
 /** Whether the guide shows: started in this vault, and not closed. */
