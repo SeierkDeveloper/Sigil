@@ -162,6 +162,8 @@ import { captureByToken, captureInto, captureText, captureVaultKey, createCaptur
 import { askInSession, book, closeSession, ownerSessions, publicOffer, saveOffer, sessionQuestionStatus, sessionStatus } from "./sessions";
 import { addHeir, leaveSpace, removeHeir, setSpaceProofTag, spaceProofTag } from "./spaces";
 import { immuneRounds } from "./immune";
+import { telegramRoutes } from "./telegram/routes";
+import { frozenAt, notifyAgent } from "./telegram/features";
 
 // ---------------------------------------------------------------- input shapes
 
@@ -333,6 +335,11 @@ function signedIn(ctx: Ctx, userId: string, body: Record<string, unknown>, keysl
 
 function authLimit(ctx: Ctx) {
   rateLimit(`auth:${clientIp(ctx.req)}`, 40, 60_000);
+}
+
+/** After a lockdown the AI self answers and acts on nothing until the owner unfreezes it in the vault. */
+function assertNotFrozen(ctx: Ctx, userId: string): void {
+  if (frozenAt(ctx.db, userId)) throw new HttpError(423, "This vault's AI self is frozen after a lockdown. Its owner can unfreeze it in the vault, under Telegram.", "frozen");
 }
 
 // ---------------------------------------------------------------- routes
@@ -820,7 +827,11 @@ route("DELETE", "self/links/:id", (ctx, [linkId]) => {
 
 route("GET", "self/links", (ctx) => json({ links: listLinks(ctx.db, userOf(ctx)) }));
 
-route("GET", "self/pending", (ctx) => json({ questions: pendingFor(ctx.db, { kind: "vault", userId: userOf(ctx) }) }));
+route("GET", "self/pending", (ctx) => {
+  const userId = userOf(ctx);
+  if (frozenAt(ctx.db, userId)) return json({ questions: [] });
+  return json({ questions: pendingFor(ctx.db, { kind: "vault", userId }) });
+});
 
 route("POST", "self/questions/:id/answer", async (ctx, [questionId]) => {
   const userId = userOf(ctx);
@@ -1024,11 +1035,13 @@ route("POST", "connector/v1/proposals", async (ctx) => {
 // The AI self on the owner's machine: its encrypted config, and the questions for the links it answers.
 route("GET", "connector/v1/self", (ctx) => {
   const auth = appOf(ctx);
+  assertNotFrozen(ctx, auth.userId);
   return json({ appId: auth.appId, ...selfForApp(ctx.db, auth) });
 });
 
 route("GET", "connector/v1/self/pending", (ctx) => {
   const auth = appOf(ctx);
+  assertNotFrozen(ctx, auth.userId);
   selfForApp(ctx.db, auth);
   return json({ appId: auth.appId, questions: pendingFor(ctx.db, { kind: "app", auth }) });
 });
@@ -1306,13 +1319,18 @@ route("GET", "connector/v1/version", (ctx) => json(currentVersion(ctx.db, appOf(
 
 route("POST", "connector/v1/pins", (ctx) => {
   const auth = appOf(ctx);
-  return json(pinVersion(ctx.db, auth, serverConfig.origin || siteOrigin(ctx.req)), 201);
+  const pin = pinVersion(ctx.db, auth, serverConfig.origin || siteOrigin(ctx.req));
+  // The owner hears about it in Telegram, with a button to restore that version.
+  void notifyAgent(ctx.db, auth, { kind: "pin", version: pin.version }).catch(() => undefined);
+  return json(pin, 201);
 });
 
 route("GET", "connector/v1/version/:v", (ctx, [v]) => {
   const auth = appOf(ctx);
   if (!/^\d{1,12}$/.test(v)) throw new HttpError(400, "A version is a whole number.", "bad_version");
-  return json(versionFor(ctx.db, auth, Number(v)));
+  const out = versionFor(ctx.db, auth, Number(v));
+  if (Number(v) < currentVersion(ctx.db, auth).version) void notifyAgent(ctx.db, auth, { kind: "rollback", version: Number(v) }).catch(() => undefined);
+  return json(out);
 });
 
 route("POST", "connector/v1/remember", async (ctx) => {
@@ -1521,7 +1539,11 @@ route("POST", "public/wall/:id/hide", async (ctx, [answerId]) => {
   return json({ ok: true });
 });
 
-route("GET", "public/pending", (ctx) => json({ questions: publicPending(ctx.db, { kind: "vault", userId: userOf(ctx) }) }));
+route("GET", "public/pending", (ctx) => {
+  const userId = userOf(ctx);
+  if (frozenAt(ctx.db, userId)) return json({ questions: [] });
+  return json({ questions: publicPending(ctx.db, { kind: "vault", userId }) });
+});
 
 const publicAnswerShape = z.object({ sealed: relay(64 * KB), note: sealed(128 * KB), cited: z.number().int().min(0).max(50), wall: wallShape.nullable() });
 
@@ -1538,6 +1560,7 @@ route("GET", "connector/v1/public", (ctx) => {
 
 route("GET", "connector/v1/public/pending", (ctx) => {
   const auth = appOf(ctx);
+  assertNotFrozen(ctx, auth.userId);
   return json({ appId: auth.appId, questions: publicPending(ctx.db, { kind: "app", auth }) });
 });
 
@@ -1708,6 +1731,7 @@ route("GET", "connector/v1/acting", (ctx) => {
 
 route("POST", "connector/v1/acting", async (ctx) => {
   const auth = appOf(ctx);
+  assertNotFrozen(ctx, auth.userId);
   rateLimit(`acts-app:${auth.appId}`, 60, 60_000);
   const a = createActForApp(ctx.db, auth, parse(actShape, await readJson(ctx.req, 300 * KB)));
   return json({ appId: auth.appId, act: { id: a.id, state: a.state, createdAt: a.createdAt } }, 201);
@@ -2179,6 +2203,7 @@ route("POST", "connector/v1/immune", async (ctx) => {
   rateLimit(`immune:${auth.appId}`, 60, 60_000);
   const body = parse(caughtShape, await readJson(ctx.req, 2 * KB));
   logRead(ctx.db, auth, "injection", body.ref ? `${body.where}-${body.ref}` : body.where, body.count);
+  void notifyAgent(ctx.db, auth, { kind: "problem", text: `text it handled carried hidden instructions; the immune system caught ${body.count} ${body.count === 1 ? "place" : "places"} on its machine before any model saw them.` }).catch(() => undefined);
   return json({ ok: true }, 201);
 });
 
@@ -2193,6 +2218,10 @@ route("GET", "immune", (ctx) => {
 // ---- voice: the speech model the page loads when someone turns voice on
 
 route("GET", "voice", () => json({ enabled: serverConfig.voiceEnabled, model: serverConfig.speechModel }));
+
+// ---- the Telegram bot (web/src/server/telegram)
+
+telegramRoutes({ route, userOf, appOf, parse });
 
 // ---------------------------------------------------------------- dispatch
 

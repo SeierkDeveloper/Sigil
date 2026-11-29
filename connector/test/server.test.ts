@@ -36,6 +36,26 @@ async function connect(reader: Reader, self?: SelfAsker) {
 
 const textOf = (r: unknown) => ((r as { content: { text: string }[] }).content[0]?.text ?? "");
 
+describe("ask_owner", () => {
+  it("asks the owner in Telegram and says plainly what came back", async () => {
+    const asked: { question: string; options: string[]; wait: number }[] = [];
+    const owner = {
+      ask: async (question: string, options: string[] = [], wait = 120) => (asked.push({ question, options, wait }), { state: "answered" as const, id: "ask-0000001", text: "Not yet" }),
+      wait: async (id: string) => ({ state: "waiting" as const, id, text: null }),
+    };
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createServer(stub(), undefined, undefined, undefined, owner).connect(a);
+    const client = new Client({ name: "test", version: "1.0.0" });
+    await client.connect(b);
+    expect((await client.listTools()).tools.map((t) => t.name)).toContain("ask_owner");
+    expect(textOf(await client.callTool({ name: "ask_owner", arguments: { question: "Ship it?", options: ["Yes", "Not yet"], wait_seconds: 30 } }))).toBe("The user answered in Telegram:\n\nNot yet");
+    expect(asked).toEqual([{ question: "Ship it?", options: ["Yes", "Not yet"], wait: 30 }]);
+    expect(textOf(await client.callTool({ name: "ask_owner", arguments: { id: "ask-0000001", wait_seconds: 0 } }))).toMatch(/^No answer yet: the question waits in the user's Telegram\. Call ask_owner with id ask-0000001 later/);
+    const none = await client.callTool({ name: "ask_owner", arguments: {} });
+    expect(none.isError).toBe(true);
+  });
+});
+
 describe("MCP server", () => {
   it("offers four read-only tools, one that only suggests, and the AI self", async () => {
     const client = await connect(stub());

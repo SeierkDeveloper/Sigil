@@ -15,7 +15,7 @@
 
 **One memory for every AI you use. Encrypted on your device. Read only where you allow it. Every read on the record.**
 
-[How it works](#how-it-works) · [First five minutes](#the-first-five-minutes) · [Immune system](#the-memory-immune-system) · [Security review](#security-review-and-performance) · [Encryption](#the-encryption-model) · [Connector](#the-connector) · [AI self](#your-ai-self) · [Ask your whole life](#ask-your-whole-life) · [Ask links](#ask-links) · [Inbox](#the-memory-inbox) · [Meaning](#search-by-meaning) · [Thinking](#memory-that-thinks) · [Imports](#your-whole-digital-life) · [Live sync](#live-sync) · [Protected folders](#protected-folders) · [Public AI self](#a-public-ai-self) · [Selves meet](#selves-meet-selves) · [Work](#your-ai-self-at-work) · [Identity](#an-identity-and-a-wallet-for-the-ai-self) · [Limits](#limits-for-acting-and-receipts) · [Inbox and calendar](#a-self-that-runs-your-inbox-and-calendar) · [Negotiation](#negotiating-within-your-ranges) · [Prove a fact](#prove-a-fact-without-showing-it) · [Emergency](#emergency-access) · [Agreements](#sealed-agreements) · [Packs](#knowledge-packs) · [Bundles](#your-vault-in-one-bundle-kept-where-you-choose) · [Nodes](#run-your-own-node) · [Moving](#moving-between-nodes) · [Voice](#talk-to-your-ai-self) · [Capture keys](#capture-from-anywhere) · [Sessions](#sessions-with-an-experts-ai-self) · [Shared memory](#shared-family-and-team-memory) · [Open standard](#an-open-standard-and-a-privacy-score) · [Extension](#the-browser-extension) · [Sign in with Sigil](#sign-in-with-sigil) · [Sharing](#sharing-a-folder) · [Legacy](#legacy) · [Devices](#your-phone-and-every-device) · [Agents](#agents-get-their-own-memory) · [Proof](#proof-of-a-real-life) · [Threat model](#threat-model) · [Run it](#run-it) · [Roadmap](#roadmap)
+[How it works](#how-it-works) · [First five minutes](#the-first-five-minutes) · [Immune system](#the-memory-immune-system) · [Security review](#security-review-and-performance) · [Encryption](#the-encryption-model) · [Connector](#the-connector) · [AI self](#your-ai-self) · [Ask your whole life](#ask-your-whole-life) · [Ask links](#ask-links) · [Inbox](#the-memory-inbox) · [Meaning](#search-by-meaning) · [Thinking](#memory-that-thinks) · [Imports](#your-whole-digital-life) · [Live sync](#live-sync) · [Protected folders](#protected-folders) · [Public AI self](#a-public-ai-self) · [Selves meet](#selves-meet-selves) · [Work](#your-ai-self-at-work) · [Identity](#an-identity-and-a-wallet-for-the-ai-self) · [Limits](#limits-for-acting-and-receipts) · [Inbox and calendar](#a-self-that-runs-your-inbox-and-calendar) · [Negotiation](#negotiating-within-your-ranges) · [Prove a fact](#prove-a-fact-without-showing-it) · [Telegram](#your-ai-self-in-telegram) · [Emergency](#emergency-access) · [Agreements](#sealed-agreements) · [Packs](#knowledge-packs) · [Bundles](#your-vault-in-one-bundle-kept-where-you-choose) · [Nodes](#run-your-own-node) · [Moving](#moving-between-nodes) · [Voice](#talk-to-your-ai-self) · [Capture keys](#capture-from-anywhere) · [Sessions](#sessions-with-an-experts-ai-self) · [Shared memory](#shared-family-and-team-memory) · [Open standard](#an-open-standard-and-a-privacy-score) · [Extension](#the-browser-extension) · [Sign in with Sigil](#sign-in-with-sigil) · [Sharing](#sharing-a-folder) · [Legacy](#legacy) · [Devices](#your-phone-and-every-device) · [Agents](#agents-get-their-own-memory) · [Proof](#proof-of-a-real-life) · [Threat model](#threat-model) · [Run it](#run-it) · [Roadmap](#roadmap)
 
 </div>
 
@@ -47,6 +47,7 @@ Every AI app keeps its own memory of you, locked inside that app, readable by th
 - **An identity and a wallet for your AI self.** A key of its own made from your vault key, a statement signed by both, and a wallet contract that lets it spend only within your caps and rules, which you can freeze at any time (the registry is on chain; each owner creates their own wallet from the vault).
 - **A self that acts.** It runs your inbox and calendar within thresholds you set, negotiates times, prices and terms within your ranges and stops to ask at the edge, and AI apps with their own mail access ask it first; everything it does alone carries a signed receipt.
 - **Prove a fact without showing it.** A date or an age, a number, one of a list or a team space, proved with the value hidden by a zero-knowledge proof made in your browser; or one field of a memory and months of sealed history, shown. Signed and sealed, checked by anyone in a browser.
+- **Your AI self in Telegram.** A bot that never holds your vault key: it seals what it receives to your vault as it arrives, drafts replies in your own words from your memory, answers you from your whole vault with sources, and locks everything with one command. Your vault opens inside Telegram, decrypted on your phone, or your own node answers around the clock.
 - **Emergency access.** A medical card behind a code on your lock screen, encrypted with a key that lives only in its link, every opening shown to you.
 - **Sealed agreements and knowledge packs.** Agreements two vaults both sign and seal, and folders published as signed packs others follow, free.
 - **Your vault, kept where you choose.** The whole vault as one encrypted bundle, signed on your device: download it, or store it in your own bucket, on IPFS or on Arweave with your own tokens, every day or week, and restore it on any Sigil node with your recovery phrase or wallet.
@@ -181,6 +182,8 @@ Data for a vault that is not open is a **sealed box**: a fresh X25519 key pair p
 | That a capture key exists, its token's hash, how many captures it sent | What it sends (sealed on the sending device), unless you allowed that key plain text |
 | A session offer, bookings, times and counts, the consent text, a hash of the visitor's address | The intake, the questions and answers, the transcript |
 | A shared memory's kind, its members and heirs, who wrote each entry | The stories, the people, the photos |
+| The Telegram account a vault is linked to, its privacy mode, its business connections, when each routine runs and each promise is due | What reaches the bot, after the moment it arrives: messages, questions, drafts and answers are kept only sealed to your Telegram key, or posted and not kept |
+| That an agent asked you in Telegram | The question after it is posted, and your answer, which is kept only sealed to that agent's key until it picks it up |
 
 ---
 
@@ -196,6 +199,7 @@ Data for a vault that is not open is a **sealed box**: a fresh X25519 key pair p
 | `read_memory` | Returns one memory in full | The app read that memory |
 | `propose_memory` | Suggests a memory to your inbox, sealed on your machine for your vault. Only for apps you allowed | The app suggested a memory |
 | `ask_self` | Asks your AI self: it answers as you, from the folders your rules allow that this app may read, with your model key, on your machine. Only for apps you allowed | The memories it read, and the question and answer, sealed for your vault |
+| `ask_owner` | Asks you in Telegram, with up to four answers to tap, and waits for your answer (connector 0.7.0). Works once you linked Telegram; you can turn it off per app | That the app asked; your answer reaches it sealed to a key made for that question |
 
 Protected folders are left out of searches, and a memory in one comes back held until you say yes in your inbox; the tools tell the app so in plain words. Each folder's redaction rules are applied in the connector before any text reaches the app.
 
@@ -424,6 +428,29 @@ The prover loads from this site only when you make a proof (about 8 MB the first
 
 A proof says nothing about who holds the vault, and Sigil does not check a passport: a hidden value is what you wrote in your own vault. Sealed history is still proved by showing two sealed hours; proving it with the hours hidden would mean checking Ed25519 signatures and SHA-256 seals inside the circuit, which is not part of this release.
 
+## Your AI self in Telegram
+
+Under **Telegram**, link your vault to the site's bot with a one-time link (or from inside Telegram), and the bot works for you without ever holding your vault key. Telegram bot chats are not end-to-end encrypted: Telegram and the node see what reaches the bot as it arrives, and `/privacy` in the bot says exactly what each mode keeps.
+
+| Mode | What the bot can do | Where your vault opens |
+| --- | --- | --- |
+| **Sealed** | Seal what it receives to your vault at once and keep only the sealed box; lock your vault. It never opens anything, and posts no answer or draft into the chat | Only on your own devices |
+| **On your phone** | The same, and what your open vault makes (drafts, answers, catch-ups) is posted in your chat with the bot | Inside Telegram, as the Mini App, decrypted on your phone; or any open vault |
+| **Your own node** | The same, around the clock, from a node you run in your own cloud account with a key only it and your vault hold | Your node, for the folders you gave it |
+
+- **Your chats, with Telegram Premium.** Add the bot under Settings, Business, Chatbots. Each message to you is sealed to your Telegram key as it arrives. Your self drafts a reply in your words: from your own earlier replies, or with your model, whose reply is then put back into how you write (case, full stops, length, greetings, sign-offs, contractions, emoji) by plain rules on the device. Send it with one tap, or change it first; the change becomes a note in **How I write**. A **Who is this?** card comes with a first message, from what your vault holds about them.
+- **Rules for answering on its own.** Only the people you list, only about the kinds you tick, up to a number a day; anything on your never-touch list, and any message that reads like an instruction to an AI, waits for you. A reply sent on its own says under which rule, and can be deleted with one tap.
+- **Memory everywhere in Telegram.** End a message with a question mark, or type the bot's name in any chat, and your self answers from your whole vault, each sentence with the number of its memory. Anything else you send is sealed into your inbox and deleted from the chat: text, links, photos and voice notes (turned into text on your device, by the same speech model as voice). Import your whole Telegram export under **Import**: one memory per chat and month, and your voice measured from your own messages. `/prove` shares a proof of a fact into any chat, zero-knowledge proofs included. What you keep is checked against your vault for memories it disagrees with.
+- **Promises and follow-ups.** "I'll send it tomorrow" in your own messages becomes a promise you are reminded of when it is due; the bot knows only the time.
+- **Groups.** `/catchup` keeps a group's messages sealed for you alone, for up to seven days, and sends you what you missed (what was said to you, open questions, decisions, links) in private. `/groupmemory` keeps a group's history in a shared memory, only after every member said yes, and any member can stop it.
+- **Your self acts.** Steps past your limits are announced with **Approve** and **Deny**, which open your vault on your phone: the self key signs there, and the server cannot say yes for you. Routines in plain words ("every weekday at 8:30 send me my day"), with only their schedule known to the bot. `/seal`, as a reply to someone's message, starts a sealed agreement both of you sign in your own vaults; `/meet` lets two selves find a time once the other says yes; `/ask @handle` asks someone's public self.
+- **Security.** `/lockdown` revokes every app and agent key, turns off ask links, takes your public self offline, ends every signed-in session and freezes your self until you unfreeze it in your vault; freezing its wallet on chain is signed from your own wallet. Unusual reads come with a **Revoke** button that works at once, your read log can follow live, each hour's seal can be posted and checked with `/verify`, your legacy plan asks **Still here?**, and `/emergency` brings back your medical card's code, sent from your vault and pinned in the chat.
+- **Agents.** `ask_owner` lets an agent ask you and wait for your answer, sealed to a key made for that question. A pin or a read-back of an agent's memory comes with a one-tap restore to that version, done on the envelopes alone.
+- **Holders** keep more routines, let more agents ask them, and can start group memory. Nothing stops for anyone after a number of uses in a day.
+- **Your own node.** The vault makes the node's app key, wraps the Telegram key and your settings for it alone, and gives you buttons to deploy it on Render or DigitalOcean, or a Docker command (`deploy/node`). It runs `sigil-connector --telegram --self`. See `/node` on the site.
+
+What is not part of this release: a node hosted by Sigil in sealed hardware; meetings of selves run while each vault is open, since a node does not hold the key they need. Passkeys may not work inside Telegram on an iPhone or iPad; the Mini App says so and offers the recovery phrase or a wallet. The formats are part 14 of the open standard.
+
 ## Emergency access
 
 Under **Emergency**, pick health memories and a card is filled from them (blood type, allergies, medication, conditions, languages, who to call); change it, then publish. It is encrypted on your device with a fresh key that lives only in its link after `#`, which browsers never send, so the server stores ciphertext it cannot read. Save the lock screen image with the code, made on your device. Whoever scans it sees the card in large type on any phone, and again without a signal once it was opened there. You see each opening with its time, a device class and a language, and nothing that identifies who it was. Take it down or issue a new code at any time: the old code then opens nothing.
@@ -510,7 +537,7 @@ Under **Shared memory**, start a family's or a team's history on a shared space:
 
 ## An open standard and a privacy score
 
-[`docs/spec`](docs/spec/README.md) is the open standard, version 1.7.0: the memory format, folder keys and sealed boxes, the connector's tools and permissions, the access log entry, seals and presence, certificates, since 1.1 the AI self's identity and wallet rules, proofs of a fact, the emergency card, agreements and knowledge packs, since 1.2 the vault bundle, storage, nodes and moving, capture keys, sessions and shared memory, since 1.3 the memory immune system, the v2 ask link key, the connector bundle's HMAC and the legacy release proof, in 1.4 the self wallet's formats as fixed after the HeyResearch security review, in 1.5 the AI self's limits for acting and its signed receipts, in 1.6 its thresholds for mail and invites, its negotiation ranges and receipts an app signs under the self key's word, and in 1.7 zero-knowledge proofs of a fact: the circuits, encodings, commitments and how to check one. Its test vectors are generated from the code and checked on every test run; the site renders it at `/spec`.
+[`docs/spec`](docs/spec/README.md) is the open standard, version 1.8.0: the memory format, folder keys and sealed boxes, the connector's tools and permissions, the access log entry, seals and presence, certificates, since 1.1 the AI self's identity and wallet rules, proofs of a fact, the emergency card, agreements and knowledge packs, since 1.2 the vault bundle, storage, nodes and moving, capture keys, sessions and shared memory, since 1.3 the memory immune system, the v2 ask link key, the connector bundle's HMAC and the legacy release proof, in 1.4 the self wallet's formats as fixed after the HeyResearch security review, in 1.5 the AI self's limits for acting and its signed receipts, in 1.6 its thresholds for mail and invites, its negotiation ranges and receipts an app signs under the self key's word, in 1.7 zero-knowledge proofs of a fact: the circuits, encodings, commitments and how to check one, and in 1.8 the Telegram bot: the Telegram key, sealed items, the owner's own node and agents asking the owner. Its test vectors are generated from the code and checked on every test run; the site renders it at `/spec`.
 
 Under **Apps** and **Agents**, each app has a privacy score computed in your browser from your own read log of the last 30 days: how much of what it may read it read, how many folders, protected reads, how often, and its writes, each with its points shown. It says what was read, not what an app did with it.
 
@@ -700,7 +727,10 @@ Sigil
 ├── e2e             Playwright: the whole product, end to end, in Chrome, on two nodes
 ├── docs            the open standard (docs/spec), the security review, the go-live
 │                   checks, performance, design brief, README assets
-├── scripts         live-checks: the go-live checks against real services, run by hand
+├── scripts         live-checks: the go-live checks against real services, run by hand;
+│                   telegram-setup.mjs: registers the bot's webhook, commands and menu once the token is set
+├── deploy/node     the owner's own Telegram node (the connector) as a container; render.yaml and
+│                   .do/deploy.template.yaml deploy it in one click
 ├── web/perf        the seed of a big vault and the timed check (npm run seed, npm run perf)
 └── Dockerfile, compose.yaml, railway.toml   run your own node with one command, or on Railway
 ```
@@ -751,6 +781,10 @@ Sigil
 | `GET`, `POST /api/public/at/<handle>/sessions` | A public AI self's sessions and free times, and booking one |
 | `GET /api/sessions/<id>`, `POST .../questions`, `GET .../questions/<id>` | A booked session for the bearer of its link |
 | `GET /api/connector/v1/backup`, `/backup/bundle`, `POST /backup/done` | Backups in the background, for the app the owner allowed (app token) |
+| `POST /api/telegram/webhook` | Telegram's updates, refused without the webhook secret header; answered at once and handled right after |
+| `GET /api/telegram/config` | Whether the bot runs on this node, its username and the Mini App's address |
+| `GET /api/connector/v1/telegram`, `/telegram/pending`, `POST /telegram/items/<id>/result`, `PUT /telegram/state` | The owner's own node: its sealed config, what waits (a long poll), its results, and what it keeps (app token) |
+| `POST /api/connector/v1/ask-owner`, `GET /ask-owner/<id>` | An agent asks its owner in Telegram, and picks up the sealed answer (app token) |
 
 The connector routes answer any origin, since they take a bearer token and never a cookie. The vault's own routes (sign-up, sign-in, memories, folders and their key rotation, apps, the inbox, shares, encrypted settings, ask links and the open vault answering them, legacy plans and the release room, devices, agents, team spaces, presence and certificates, protected folders and access requests, live sync sources, the public AI self, selves meet, the self's identity, drafts, proofs, the emergency card, agreements, packs, the bundle and backups, nodes and moves, capture keys, sessions, shared memory heirs, export, delete) are under `web/src/server/api.ts`.
 
@@ -794,6 +828,10 @@ For development: `npm run dev`. Settings are in `web/.env.example`:
 | `SIGIL_PROXY_HOPS` | `1` | Proxies in front of the node that add to `X-Forwarded-For`; rate limits count the address the nearest one saw. `0` ignores forwarded headers |
 | `SIGIL_IMMUNE_MODEL` | | The hourly public test of the immune system: `stub` for the test model (no calls), or an Anthropic or OpenAI key for that model (twelve calls an hour, at the key owner's cost). Unset: off |
 | `SIGIL_IMMUNE_MODEL_NAME` | | The model name for that key, when not the provider's default |
+| `TELEGRAM_BOT_TOKEN` | | The bot's token from @BotFather. Unset, the bot is off, the webhook answers 404 and the vault says so |
+| `TELEGRAM_WEBHOOK_SECRET` | | 16 to 256 letters, digits, `-` or `_`: Telegram sends it back with every update, and anything without it is refused |
+| `TELEGRAM_BOT_USERNAME` | | The bot's username, without the @ |
+| `TELEGRAM_MINIAPP_NAME` | | The Mini App's short name in @BotFather, for `t.me/<bot>/<name>` links (optional) |
 
 The logo, favicon and app icons are made from `web/brand/sigil-logo.png` with `node web/scripts/icons.mjs`.
 
@@ -837,7 +875,13 @@ npm run test:unit       # 818: cryptography, sealed boxes, the ask link relay, s
                         #      a changed bound, a tampered proof, a proof moved to another commitment or
                         #      vault and an older space key all refused, the circuits compiled again and
                         #      compared with the committed bytecode, keys and Solidity verifiers, and the
-                        #      setup's points checked as powers of one secret
+                        #      setup's points checked as powers of one secret; since the Telegram bot: the
+                        #      export parser, the owner's voice measured and drafts put into it, drafts
+                        #      with and without a model against realistic chats, promises, routines,
+                        #      catch-ups, the Telegram key and its envelopes, and every flow of the bot
+                        #      through the real router against a stand-in Bot API (linking, capture,
+                        #      answers, business chats, edits, rules, lockdown, alerts, seals, legacy,
+                        #      the emergency card, ask_owner, restores, groups, routines, the node)
 npm run test:contracts  # 108: SigilSeal, SigilSelfRegistry and SigilSelfWallet, with fuzzing of the
                         #     wallet's caps, freeze, expiry and signatures (used once, not in their
                         #     malleable form, not on another chain), an invariant run of random payments
@@ -867,12 +911,17 @@ npm run test:e2e        # 63: sign up, import (ChatGPT, Claude, Takeout, Obsidia
                         #     browsers, a family timeline whose heir becomes a member, the getting-started
                         #     guide finished alone and resumed after a reload, the phrase check, More with
                         #     pins and deep links, a poisoned import held for review and let through, a
-                        #     suggestion with hidden instructions kept on purpose, and /immune checked
-                        #     against its seal
+                        #     suggestion with hidden instructions kept on purpose, /immune checked
+                        #     against its seal, and the Telegram bot against a stand-in Bot API: the Mini
+                        #     App unlocked on a phone with the recovery phrase, the Telegram export
+                        #     imported and a message drafted in the owner's words and sent, talking to
+                        #     the self, sealed capture, a step past the limits approved from the bot,
+                        #     lockdown, an agent asking its owner over MCP, and a zero-knowledge proof
+                        #     shared from the bot
 npm run perf            # not part of npm test: a vault of 100,000 memories, timed (docs/PERFORMANCE.md)
 ```
 
-The server tests check that no plaintext ever reaches the database or leaves the browser, and that the server never holds a model key, a rule, a question, an answer, a legacy share, a device secret, a space key, a sync token, a mail or a turn between two selves in readable form. Live sync is tested against recorded API fixtures with the HTTP mocked; no test calls Google or Slack. No test reaches a chain: the contracts run in Foundry, and the vault's chain reads are tested with the RPC answered by the test. No test calls a storage service: S3, IPFS and Arweave are answered by the tests, and the end-to-end suite runs two nodes on this machine. Voice is tested with a tiny stand-in speech model kept in `packages/core/test/fixtures/tiny-model` (made by `make-tiny-whisper.mjs`) and a fake microphone, so no test downloads or runs the real model. Search by meaning is tested with a tiny generated model kept in `packages/core/test/fixtures/tiny-model`, and every model call is answered by the tests themselves, so no test needs the network or a real model. The immune system's hourly test runs against the deterministic test model in the tests; the go-live checks against real services are separate scripts (`scripts/live-checks/`) that never run in `npm test`.
+The server tests check that no plaintext ever reaches the database or leaves the browser, and that the server never holds a model key, a rule, a question, an answer, a legacy share, a device secret, a space key, a sync token, a mail or a turn between two selves in readable form. Live sync is tested against recorded API fixtures with the HTTP mocked; no test calls Google or Slack. No test reaches a chain: the contracts run in Foundry, and the vault's chain reads are tested with the RPC answered by the test. No test calls a storage service: S3, IPFS and Arweave are answered by the tests, and the end-to-end suite runs two nodes on this machine. Voice is tested with a tiny stand-in speech model kept in `packages/core/test/fixtures/tiny-model` (made by `make-tiny-whisper.mjs`) and a fake microphone, so no test downloads or runs the real model. Search by meaning is tested with a tiny generated model kept in `packages/core/test/fixtures/tiny-model`, and every model call is answered by the tests themselves, so no test needs the network or a real model. No test reaches Telegram: the bot talks to a stand-in for the Bot API (`e2e/telegram/fakeBotApi.ts`) that records every call, and its test token is accepted only for an address on the same machine. The immune system's hourly test runs against the deterministic test model in the tests; the go-live checks against real services are separate scripts (`scripts/live-checks/`) that never run in `npm test`.
 
 ---
 

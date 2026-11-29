@@ -26,6 +26,7 @@ import {
   StyleIcon,
   StoryIcon,
   PersonIcon,
+  TelegramIcon,
 } from "@/components/icons";
 
 const APP_ICONS: Record<AppKind, typeof ClaudeIcon> = {
@@ -58,6 +59,7 @@ const SOURCE_ICONS: Record<SourceKind, typeof ClaudeIcon> = {
   drive: DriveIcon,
   meeting: MeetingIcon,
   style: StyleIcon,
+  telegram: TelegramIcon,
   plan: CalendarIcon,
   pack: PackIcon,
   story: StoryIcon,

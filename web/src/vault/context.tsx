@@ -6,6 +6,7 @@ import type { Unlocked, VaultData } from "./ops";
 import type { SemanticIndex } from "./semantic";
 import type { AgentState } from "./useSelfAgent";
 import type { SyncAgentState } from "./useLiveSync";
+import type { TelegramAgent } from "./useTelegramAgent";
 
 export interface VaultCtx {
   api: Api;
@@ -28,6 +29,8 @@ export interface VaultCtx {
   liveSync: SyncAgentState;
   /** Grows each time the read log has new lines (checked every half minute while the vault is open). */
   logTick: number;
+  /** Telegram: the bot's state for this vault, and the work this open vault does on what the bot sealed. */
+  telegram: TelegramAgent;
   lock(): void;
   signOut(): Promise<void>;
 }
@@ -60,6 +63,7 @@ export type TabId =
   | "holder"
   | "you"
   | "shared"
+  | "telegram"
   | "settings";
 
 export const Ctx = createContext<VaultCtx | null>(null);

@@ -15,6 +15,8 @@ import {
   openCard,
   openMeetMessage,
   openSealedJson,
+  openItem,
+  openNodeConfig,
   toHex,
   AAD,
   SPEC_VERSION,
@@ -69,6 +71,8 @@ if (process.env.SIGIL_WRITE_VECTORS === "1") {
       const key = meetKey(peer, s.meetMessage.ids.from, s.meetMessage.ids.meetId);
       expect(openMeetMessage(key, s.meetMessage.ids, s.meetMessage.box)).toEqual(s.meetMessage.message);
       expect(await openCard(fromHex(s.emergencyCard.key), s.emergencyCard.cardId, s.emergencyCard.envelope)).toEqual(s.emergencyCard.opened);
+      expect(openItem(boxKeyPairFromSecret(fromHex(s.telegramItem.recipientSecret)), s.telegramItem.itemId, s.telegramItem.sealed)).toEqual(s.telegramItem.plaintext);
+      expect(await openNodeConfig(fromHex(s.telegramNodeConfig.appSecret), s.telegramNodeConfig.appId, s.telegramNodeConfig.envelope)).toEqual(s.telegramNodeConfig.opened);
     });
 
     it("hold zero-knowledge proofs that check, signed by the vault of the inputs", async () => {

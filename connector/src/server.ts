@@ -11,8 +11,9 @@ import type { FolderInfo, FullMemory, SearchResult } from "./reader";
 import { ReaderError } from "./reader";
 import type { AgentTools, PickedNote, RecallHit } from "./agent";
 import type { ActingTools, CheckResult, NegotiateResult, StatusResult } from "./acting";
+import type { OwnerAnswer } from "./telegram";
 
-export const CONNECTOR_VERSION = "0.6.0";
+export const CONNECTOR_VERSION = "0.7.0";
 
 /** What the server needs from a reader. VaultReader implements it; tests pass a stub. */
 export interface Reader {
@@ -25,6 +26,12 @@ export interface Reader {
   /** Protected folders the last search left out, and reads it held back. */
   lastSkipped?: string[];
   lastHeld?: HeldRead[];
+}
+
+/** Asking the owner in Telegram. OwnerAsker implements it; tests pass a stub. */
+export interface OwnerTools {
+  ask(question: string, options?: string[], waitSeconds?: number): Promise<OwnerAnswer>;
+  wait(id: string, waitSeconds?: number): Promise<OwnerAnswer>;
 }
 
 /** The AI self on this machine. SelfAgent implements it; tests pass a stub. */
@@ -41,6 +48,7 @@ const INSTRUCTIONS = [
   "Every read and every suggestion is shown to the user in their Sigil read log.",
   "Folders the user protected (health, money, legal) are never searched or read without the user's yes for that read: naming one asks the user in their Sigil inbox, and the same call works once they say yes.",
   "Before you send mail, answer a calendar invite or make an offer for the user with tools of your own, call check_action (or negotiate for a price, a time or terms) and follow its answer: act only on allowed, wait on needs-approval, never act on refused. After acting, call report_action with the step id so a signed receipt is kept.",
+  "When you need the user's decision and they are not in this conversation, ask_owner asks them in their Telegram and waits for the answer.",
 ].join(" ");
 
 const AGENT_INSTRUCTIONS = [
@@ -92,6 +100,12 @@ const SERVER_REASONS: Record<string, string> = {
   done: "This step already has its receipt.",
   queue_full: "Too many steps wait for the user already. Wait until they go through Work in their Sigil vault.",
   server: "Something went wrong on the Sigil server. Try again later.",
+  no_telegram: "The user has not linked Telegram to their Sigil vault, so they cannot be asked there.",
+  telegram_off: "This Sigil node does not run a Telegram bot.",
+  asks_off: "The user turned off questions in Telegram for this app.",
+  asks_limit: "The user's plan does not let more apps ask them in Telegram.",
+  frozen: "The user's AI self is frozen after a lockdown. Do not act for them.",
+  telegram: "Telegram did not take the question. Try again later.",
 };
 
 export function serverReason(err: ReaderError): string {
@@ -226,7 +240,13 @@ export function formatNegotiation(r: NegotiateResult): string {
   return `${s.move}: ${s.reason}${offer ? `\nOffer: ${offer}` : ""}\nSay: ${s.say}\nStep id: ${r.id}\nAfter you sent it, call report_action with this id.`;
 }
 
-export function createServer(reader: Reader, self?: SelfAsker, agent?: AgentTools, acting?: ActingTools): McpServer {
+export function formatOwnerAnswer(r: OwnerAnswer): string {
+  if (r.state === "answered") return `The user answered in Telegram:\n\n${r.text}`;
+  if (r.state === "expired") return "The question expired before the user answered it. Decide without them only if it is safe to wait or to skip; otherwise ask again later.";
+  return `No answer yet: the question waits in the user's Telegram. Call ask_owner with id ${r.id} later to see whether they answered. Do not act on it until they do.`;
+}
+
+export function createServer(reader: Reader, self?: SelfAsker, agent?: AgentTools, acting?: ActingTools, owner?: OwnerTools): McpServer {
   const server = new McpServer({ name: "sigil", title: "Sigil", version: CONNECTOR_VERSION }, { instructions: agent ? `${INSTRUCTIONS} ${AGENT_INSTRUCTIONS}` : INSTRUCTIONS });
 
   server.registerTool(
@@ -360,6 +380,32 @@ export function createServer(reader: Reader, self?: SelfAsker, agent?: AgentTool
     },
   );
 
+  if (owner) {
+    server.registerTool(
+      "ask_owner",
+      {
+        title: "Ask the user in Telegram",
+        description:
+          "Asks the user a question in their Telegram, through their Sigil bot, and waits for the answer: give up to four short choices to answer with one tap, or none for an answer in words. With id, waits for the answer to a question asked before. The answer reaches this machine sealed to a key made here for that question. Works when the user linked Telegram to their vault.",
+        inputSchema: {
+          question: z.string().min(1).max(3000).optional().describe("The question, in plain words, with what the user needs to decide."),
+          options: z.array(z.string().min(1).max(60)).max(4).optional().describe("Short answers to choose from, such as Yes and No."),
+          wait_seconds: z.number().int().min(0).max(600).optional().describe("How long to wait for the answer (default 120)."),
+          id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional().describe("The id of a question asked before, to wait for its answer instead of asking again."),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      },
+      async ({ question, options, wait_seconds, id }) => {
+        try {
+          if (id) return text(formatOwnerAnswer(await owner.wait(id, wait_seconds ?? 60)));
+          if (!question) throw new Error("Give the question, or the id of one asked before.");
+          return text(formatOwnerAnswer(await owner.ask(question, options ?? [], wait_seconds ?? 120)));
+        } catch (err) {
+          return failure(err);
+        }
+      },
+    );
+  }
   if (acting) registerActingTools(server, acting);
   if (agent) registerAgentTools(server, agent);
 

@@ -4,11 +4,38 @@ export interface Release {
   date: string; // ISO day
   title: string;
   summary: string;
-  area: "Site" | "Vault" | "Connector" | "Seals" | "Core" | "Inbox" | "Search" | "Extension" | "SDK" | "Sharing" | "AI self" | "Import" | "Legacy" | "Devices" | "Agents" | "Proof" | "Sync" | "Trust" | "Nodes";
+  area: "Site" | "Vault" | "Connector" | "Seals" | "Core" | "Inbox" | "Search" | "Extension" | "SDK" | "Sharing" | "AI self" | "Import" | "Legacy" | "Devices" | "Agents" | "Proof" | "Sync" | "Trust" | "Nodes" | "Telegram";
   items: string[];
 }
 
 export const releases: Release[] = [
+  {
+    date: "2026-11-29",
+    title: "Your AI self in Telegram",
+    area: "Telegram",
+    summary:
+      "A Telegram bot for your vault that never holds your vault key. It seals what it receives to your vault the moment it arrives, drafts replies in your own words from your memory, answers you from your whole vault with sources, and can lock everything with one command. Your vault opens inside Telegram, decrypted on your phone, or your own node answers around the clock.",
+    items: [
+      "Three modes, said plainly in the bot and here: Sealed (the bot can lock your vault but never open it), On your phone (the vault opens inside Telegram), and Your own node (a node in your own cloud account answers). Telegram bot chats are not end-to-end encrypted, and /privacy says exactly what the bot sees",
+      "Your chats, with Telegram Premium: each message is sealed as it arrives, your self drafts a reply in your words, and you send it with one tap or change it first; your edits become notes in How I write",
+      "Drafts follow how you really write, measured on your device from your own messages: lower case or not, full stops, length, greetings, the words you use. A formal model reply is put back into your habits before you see it",
+      "Rules for what it may answer on its own: only the people you list, only about the kinds you tick, up to a number a day; a message that reads like an instruction to an AI always waits for you",
+      "Who is this? on a first message, promises you make tracked and reminded, and Catch me up in groups, kept sealed for the members who ask, for up to seven days",
+      "Talk to your self: end a message with a question mark, or use @ and the bot's name in any chat, and your self answers from your whole vault, each sentence with the number of its memory",
+      "Sealed capture: text, voice notes, photos and links go into your inbox and the message is deleted from the chat; a voice note is turned into text on your device",
+      "Import your whole Telegram export in the browser: one memory per chat and month, and your voice measured from your own messages",
+      "Share a proof of a fact into any chat, including zero-knowledge proofs, checked on the verify page with the value hidden",
+      "Approve and Deny for anything past your limits open your vault on your phone: the server cannot say yes for you",
+      "Routines in plain words, such as every weekday at 8:30 send me my day; the bot knows only when they run",
+      "Lockdown revokes every app and agent key, turns off ask links, takes your public self offline, ends every session and freezes your self; freezing its wallet on chain is signed from your own wallet",
+      "Unusual reads with a Revoke button, your read log live, each hour's seal with /verify, Still here? for your legacy plan, and your emergency card as a pinned picture",
+      "Agents ask you in Telegram with the new ask_owner tool of the connector (0.7.0), and get the answer sealed to a key made for that question; a pin or a rollback of an agent's memory comes with a one-tap restore",
+      "Two selves find a meeting time when someone says yes in a group, an agreement is sealed from a chat with both signatures, and /ask asks someone's public self",
+      "Group memory, with every member's yes, written into a shared memory; holders also keep more routines and let more agents ask them. Nothing is cut off for anyone after a number of uses in a day",
+      "Your own node in one click on Render or DigitalOcean, or with Docker: it runs the connector with a key only it and your vault hold; Sigil does not run it",
+      "Meetings of selves still run while a vault is open; a node does not hold the key they need. Passkeys may not work inside Telegram on an iPhone, so the Mini App offers your recovery phrase or a wallet",
+    ],
+  },
   {
     date: "2026-11-28",
     title: "Prove a fact, hide the value",

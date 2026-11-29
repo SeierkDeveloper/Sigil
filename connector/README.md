@@ -32,6 +32,7 @@ Build `dist/index.js` with `npm run build -w sigil-connector` from the repositor
 - `read_memory`: the full text of one memory by `id`.
 - `propose_memory`: suggest a memory to the vault's inbox (`title`, `body`, optional `tags` and `folder`). Sealed here for the vault; it becomes a memory only when the owner approves it. Needs "May suggest memories" on for this app.
 - `ask_self`: ask the owner's AI self a `question`. It answers as the owner, only from the folders the owner's rules allow that this app may also read, with the owner's own model key, called from this machine. Needs "May answer as your AI self" on for this app, under AI self in the vault.
+- `ask_owner`: ask the owner a `question` in their Telegram, with up to four `options` to answer with one tap, and wait up to `wait_seconds` for the answer; with an `id`, wait for a question asked before. The answer comes back sealed to a key this connector made for that one question. Needs the owner to have linked Telegram to their vault; they can turn it off for this app under Telegram.
 
 No tool above changes or deletes a memory, and every request shows up in the vault's read log.
 
@@ -76,6 +77,14 @@ SIGIL_APP_KEY=... SIGIL_URL=... node dist/index.js --self
 ```
 
 Answers the ask links the owner gave this app, and the owner's public AI self when the owner picked this app for it (booked sessions included, with their house rules and intake), while it runs, so they work with the vault closed. Questions arrive as relay boxes only this machine and the asker can open; the answer goes back the same way, and the question and answer go to the owner's read log sealed to the vault's public key. The links show as online while it runs.
+
+## Your own Telegram node
+
+```sh
+SIGIL_APP_KEY=... SIGIL_URL=... node dist/index.js --telegram --self
+```
+
+Runs as the owner's own Telegram node, with an app key the owner made for it under Telegram, Your own node. The vault wrapped the Telegram key and the owner's Telegram settings for this key alone; with them the node opens what the bot sealed for the owner and answers around the clock: drafts in the owner's words, answers from the folders this key may read, catch-ups, routines and promise reminders. It waits on the server for new work (a long poll), so answers come within a second or two. `--self` answers ask links too. `deploy/node` in the repository builds it as a container, and the site's `/node` page deploys it in one click.
 
 ## Live sync and Obsidian
 

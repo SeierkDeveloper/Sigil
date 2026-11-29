@@ -20,6 +20,11 @@ import {
   zkStatementHash,
   type ZkCircuitId,
   AAD,
+  chatInfo,
+  sealItem,
+  sealNodeConfig,
+  tgItemContext,
+  TG_KEY_AAD,
   agentSessionKey,
   clearedHash,
   immuneLeaf,
@@ -285,6 +290,7 @@ export async function deterministic() {
     ...(await versionOneThree()),
     ...(await versionOneFive(vault)),
     ...(await versionOneSix(vault)),
+    ...(await versionOneEight(secret)),
   };
 }
 
@@ -319,6 +325,21 @@ async function versionOneSix(vault: Uint8Array) {
   });
   return {
     delegatedReceipt: { delegate: appKey.address, delegation: delegationMessage(via), delegationSignature: via.signature, message: receiptMessage(receipt.body), signature: receipt.signature, leaf: receiptLeaf(receipt) },
+  };
+}
+
+/** 1.8: the Telegram bot's formats: the node key, its envelopes' AADs, and the context an item is sealed under. */
+async function versionOneEight(appSecret: Uint8Array) {
+  return {
+    telegramFormats: {
+      nodeKey: toHex(await hkdf(appSecret, "sigil:wrap:telegram")),
+      nodeConfigAad: `sigil:tg-node:${INPUT.appId}`,
+      nodeStateAad: `sigil:tg-node-state:${INPUT.appId}`,
+      itemContext: tgItemContext("item-0000001"),
+      askContext: "sigil:tg-ask:ask-00000001",
+      telegramKeyAad: TG_KEY_AAD,
+      chat: chatInfo({ title: "Telegram: A friend, August 2026", tags: ["telegram", "chat"], source: { kind: "telegram", ref: "2002:2026-08" } }),
+    },
   };
 }
 
@@ -527,6 +548,18 @@ export async function sealed() {
       box: sealMeetMessage(meetKey(box, encodeBoxPublicKey(peer.publicKey), INPUT.meetId), { meetId: INPUT.meetId, turn: 1, from: encodeBoxPublicKey(box.publicKey) }, { v: 1, text: "Tuesday at 14:00?", done: false }),
     },
     zkDisclosure: await zkDocuments(),
+    telegramItem: {
+      recipientSecret: INPUT.peerSecret,
+      itemId: "item-0000001",
+      plaintext: { kind: "ask", question: "When is the dentist?", at: "2026-11-29T09:00:00.000Z" },
+      sealed: sealItem(encodeBoxPublicKey(peer.publicKey), "item-0000001", { kind: "ask", question: "When is the dentist?", at: "2026-11-29T09:00:00.000Z" }),
+    },
+    telegramNodeConfig: {
+      appSecret: INPUT.appSecret,
+      appId: INPUT.appId,
+      envelope: await sealNodeConfig(fromHex(INPUT.appSecret), INPUT.appId, { v: 1, tgSecret: toBase64Url(peer.secretKey), tgPublic: encodeBoxPublicKey(peer.publicKey), settings: { v: 1, drafts: true }, boxPublic: encodeBoxPublicKey(box.publicKey), origin: "https://vault.example" }),
+      opened: { v: 1, tgSecret: toBase64Url(peer.secretKey), tgPublic: encodeBoxPublicKey(peer.publicKey), settings: { v: 1, drafts: true }, boxPublic: encodeBoxPublicKey(box.publicKey), origin: "https://vault.example" },
+    },
     emergencyCard: {
       key: INPUT.linkSecret,
       cardId: "card-0000001",

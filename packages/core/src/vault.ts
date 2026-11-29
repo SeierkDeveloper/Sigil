@@ -34,7 +34,8 @@ export type SourceKind =
   | "pack"
   | "story"
   | "person"
-  | "model";
+  | "model"
+  | "telegram";
 
 export interface MemorySource {
   kind: SourceKind;
@@ -67,6 +68,7 @@ export const SOURCE_LABELS: Record<SourceKind, string> = {
   story: "A story in a shared memory",
   person: "A person in a shared memory",
   model: "A model of you",
+  telegram: "From Telegram",
 };
 
 export function sourceLabel(source: MemorySource): string {

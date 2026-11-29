@@ -12,6 +12,7 @@ import { offlineCopy, thisDevice } from "./offline";
 import { OfflineVault } from "./OfflineVault";
 import { RestoreApp } from "./RestoreApp";
 import { startGuide } from "./guideOps";
+import { passkeysMayFail, type TelegramLaunch } from "@/tg/bridge";
 
 type Phase =
   | { kind: "checking" }
@@ -28,7 +29,7 @@ type Phase =
  * Sign in with Sigil window: once open, it asks about one web app instead of
  * showing the dashboard.
  */
-export function VaultApp({ consent, restore = false }: { consent?: ConsentRequest | null; restore?: boolean } = {}) {
+export function VaultApp({ consent, restore = false, telegram = null }: { consent?: ConsentRequest | null; restore?: boolean; telegram?: TelegramLaunch | null } = {}) {
   const api = useMemo(() => createApi(), []);
   const [phase, setPhase] = useState<Phase>({ kind: "checking" });
 
@@ -39,11 +40,13 @@ export function VaultApp({ consent, restore = false }: { consent?: ConsentReques
     try {
       const s = await api.get<{ signedIn: boolean }>("session");
       if (s.signedIn) return { kind: "gate", mode: "unlock" };
+      // Opened from Telegram, the owner most likely has a vault already: start on signing in (creating one is a tap away).
+      if (telegram) return { kind: "gate", mode: "signin" };
       return { kind: "gate", mode: (await thisDevice().catch(() => null)) ? "signin" : "create" };
     } catch {
       return { kind: "offline", copy: !!(await offlineCopy().catch(() => null)) };
     }
-  }, [api, restore]);
+  }, [api, restore, telegram]);
 
   const check = useCallback(async () => setPhase(await firstPhase()), [firstPhase]);
 
@@ -104,6 +107,13 @@ export function VaultApp({ consent, restore = false }: { consent?: ConsentReques
             onCreated={({ vault, phrase }) => setPhase({ kind: "phrase", vault, phrase })}
             onUnlocked={(vault) => setPhase({ kind: "open", vault })}
             onSignOut={() => void signOut()}
+            notice={
+              telegram
+                ? passkeysMayFail(telegram)
+                  ? "You are inside Telegram. Your vault opens here, on this phone, and the server never holds its key. Passkeys may not work inside Telegram on an iPhone or iPad: if yours does not open, use your recovery phrase, or a wallet (it opens this page in your wallet app, outside Telegram)."
+                  : "You are inside Telegram. Your vault opens here, on this phone, and the server never holds its key. If a passkey does not work in Telegram, use your recovery phrase or a wallet."
+                : undefined
+            }
           />
         ) : null}
         {phase.kind === "phrase" ? (
@@ -124,7 +134,7 @@ export function VaultApp({ consent, restore = false }: { consent?: ConsentReques
         ) : null}
         {phase.kind === "open" && consent !== undefined ? <Consent api={api} vault={phase.vault} request={consent} /> : null}
         {phase.kind === "open" && consent === undefined ? (
-          <Dashboard api={api} vault={phase.vault} onLock={() => setPhase({ kind: "gate", mode: "unlock" })} onSignOut={signOut} onDeleted={() => setPhase({ kind: "gate", mode: "create" })} />
+          <Dashboard api={api} vault={phase.vault} telegram={telegram} onLock={() => setPhase({ kind: "gate", mode: "unlock" })} onSignOut={signOut} onDeleted={() => setPhase({ kind: "gate", mode: "create" })} />
         ) : null}
       </div>
     </div>

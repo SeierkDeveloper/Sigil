@@ -73,6 +73,8 @@ import {
   type SelfRules,
   type ThinkingSettings,
   cleanYou,
+  cleanTelegram,
+  type TelegramSettings,
   emptyYou,
   type YouState,
 } from "@sigil/core";
@@ -88,6 +90,7 @@ import { openMeets, type MeetView, type ServerMeet } from "./meetOps";
 import { openChoices, openIdentity, openRules, type IdentityChoices, type IdentityView, type ServerIdentity } from "./identityOps";
 import { openDrafts, openWork, type DraftView, type ServerDraft } from "./workOps";
 import { openLimits } from "./limitsOps";
+import { openTelegramSettings } from "./telegramOps";
 import { openActs, type ActView, type ServerAct } from "./actingOps";
 import { openDisclosures, type DisclosureView, type ServerDisclosure } from "./discloseOps";
 import { openEmergency, type EmergencyView, type ServerEmergency } from "./emergencyOps";
@@ -273,6 +276,8 @@ export interface VaultData {
   sessions: SessionsView;
   /** Whether the owner turned voice on for the test chat (kept encrypted). */
   voiceOn: boolean;
+  /** What the self does in Telegram: drafts, rules for answering alone, promises, routines (kept encrypted). */
+  telegram: TelegramSettings;
 }
 
 export interface LogEntryView {
@@ -723,6 +728,7 @@ export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api |
   const guide = await later(async () => (settings.guide ? cleanGuide(await openSetting<unknown>(vault.key, "guide", settings.guide)) : null), null);
   const immune = await later(async () => cleanImmune(settings.immune ? await openSetting<unknown>(vault.key, "immune", settings.immune) : null), cleanImmune(null));
   const you = await later(async () => cleanYou(settings.you ? await openSetting<unknown>(vault.key, "you", settings.you) : null), emptyYou());
+  const telegram = await later(() => openTelegramSettings(vault, settings.telegram), cleanTelegram({}));
 
   return {
     access: data.access ?? [],
@@ -748,6 +754,7 @@ export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api |
     captureKeys: captured.keys,
     sessions: booked.sessions,
     voiceOn: voice,
+    telegram,
     legacy,
     trusted,
     agents: (data.agents ?? []).map((a) => ({ appId: a.appId, homeFolderId: a.homeFolderId, rules: a.rules, publicKey: a.publicKey, createdAt: a.createdAt })),

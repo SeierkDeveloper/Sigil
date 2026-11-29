@@ -75,6 +75,7 @@ export const navGroups: NavGroup[] = [
       { href: "/docs/api", label: "API reference", text: "Every public and connector endpoint" },
       { href: "/spec", label: "Open standard", text: "The formats, keys, tools and log, with test vectors" },
       { href: "/connector", label: "Connector", text: "The MCP server, its tools and settings" },
+      { href: "/node", label: "Your own node", text: "Your AI self in Telegram around the clock, from your own cloud" },
       { href: "/docs#sign-in-with-sigil", label: "Sign in with Sigil", text: "Let a web app read the folders its user picks" },
       { href: "/docs#agents", label: "Agent vaults", text: "A memory of their own for Cursor, Claude Code and other agents" },
       { href: "/verify", label: "Verify", text: "Check a seal, a certificate, a proof, an agreement or a pack" },

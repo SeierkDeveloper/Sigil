@@ -49,7 +49,8 @@ export * from "./speech";
 export * from "./immune";
 export * from "./immunerun";
 export * from "./versions";
+export * from "./telegram/index";
 
 /** The version of the Sigil open standard this code follows (docs/spec). */
-export const SPEC_VERSION = "1.7.0";
+export const SPEC_VERSION = "1.8.0";
 export * from "./you";

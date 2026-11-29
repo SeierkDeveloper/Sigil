@@ -26,6 +26,28 @@ export interface ProposalDraft {
   source?: { kind: SyncSourceKind; ref: string };
   /** A photo, for quick capture from the owner's own phone. */
   image?: MemoryImage;
+  /** A voice note, for capture from the owner's own Telegram: turned into text on the owner's device when it is opened. */
+  audio?: ProposalAudio;
+}
+
+export interface ProposalAudio {
+  type: "audio/ogg" | "audio/mpeg" | "audio/mp4" | "audio/webm";
+  /** The sound, base64. */
+  data: string;
+  /** How long it is, in seconds, as the sender said. */
+  seconds: number;
+}
+
+/** About 2 MB of sound: a few minutes of a voice note. */
+export const MAX_AUDIO_CHARS = 2_800_000;
+
+export function cleanAudio(value: unknown): ProposalAudio | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const v = value as Record<string, unknown>;
+  const type = v.type === "audio/ogg" || v.type === "audio/mpeg" || v.type === "audio/mp4" || v.type === "audio/webm" ? v.type : null;
+  const data = typeof v.data === "string" && v.data.length <= MAX_AUDIO_CHARS && /^[A-Za-z0-9+/]+=*$/.test(v.data) ? v.data : null;
+  const seconds = Number(v.seconds);
+  return type && data ? { type, data, seconds: Number.isFinite(seconds) && seconds >= 0 ? Math.min(Math.round(seconds), 3600) : 0 } : undefined;
 }
 
 /** Sources that can send changes through the inbox. */
@@ -42,6 +64,7 @@ export interface ProposalPayload {
   createdAt: string;
   source?: MemorySource | null;
   image?: MemoryImage | null;
+  audio?: ProposalAudio | null;
 }
 
 /** A proposal as the server stores it: ids, a time and one sealed box. */
@@ -62,7 +85,8 @@ export function cleanProposal(draft: ProposalDraft, via: ProposalVia, now = new 
   const title = (draft.title ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_TITLE);
   const body = (draft.body ?? "").replace(/\r\n/g, "\n").trim().slice(0, MAX_PROPOSAL_BODY);
   const image = via === "capture" ? cleanImage(draft.image) : undefined;
-  if (!title && !body && !image) throw new Error("A suggested memory needs a title or some text.");
+  const audio = via === "capture" ? cleanAudio(draft.audio) : undefined;
+  if (!title && !body && !image && !audio) throw new Error("A suggested memory needs a title or some text.");
   let url: string | null = null;
   if (draft.url) {
     try {
@@ -76,7 +100,7 @@ export function cleanProposal(draft: ProposalDraft, via: ProposalVia, now = new 
   const source = cleanSyncSource(draft.source);
   return {
     v: 1,
-    title: title || body.slice(0, 80) || (image ? "Photo" : ""),
+    title: title || body.slice(0, 80) || (image ? "Photo" : audio ? "Voice note" : ""),
     body,
     tags: cleanTags(draft.tags),
     folder,
@@ -85,6 +109,7 @@ export function cleanProposal(draft: ProposalDraft, via: ProposalVia, now = new 
     createdAt: now,
     ...(source ? { source } : {}),
     ...(image ? { image } : {}),
+    ...(audio ? { audio } : {}),
   };
 }
 
@@ -114,6 +139,7 @@ export function openProposal(pair: BoxKeyPair, stored: Pick<StoredProposal, "id"
     createdAt: typeof p.createdAt === "string" ? p.createdAt : new Date(0).toISOString(),
     source: cleanSyncSource(p.source),
     image: p.via === "capture" ? (cleanImage(p.image) ?? null) : null,
+    ...(p.via === "capture" && p.audio ? { audio: cleanAudio(p.audio) ?? null } : {}),
   };
 }
 

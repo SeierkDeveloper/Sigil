@@ -1,0 +1,23 @@
+# Your own Sigil node for Telegram, on DigitalOcean App Platform, in your own account:
+#   https://cloud.digitalocean.com/apps/new?repo=https://github.com/SeierkDeveloper/Sigil/tree/main
+# DigitalOcean asks for SIGIL_APP_KEY when you deploy: the node's key from your
+# vault (Telegram, Your own node). It is kept in your account, not in this file.
+spec:
+  name: sigil-node
+  workers:
+    - name: sigil-node
+      dockerfile_path: deploy/node/Dockerfile
+      source_dir: /
+      github:
+        repo: SeierkDeveloper/Sigil
+        branch: main
+        deploy_on_push: false
+      instance_count: 1
+      instance_size_slug: basic-xxs
+      envs:
+        - key: SIGIL_APP_KEY
+          scope: RUN_TIME
+          type: SECRET
+        - key: SIGIL_URL
+          scope: RUN_TIME
+          value: https://sigilvault.fun
