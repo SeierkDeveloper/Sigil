@@ -60,6 +60,7 @@ export const navGroups: NavGroup[] = [
       { href: "/docs#sync", label: "Live sync", text: "Gmail, Calendar, Drive and Slack, kept in sync on your device" },
       { href: "/seals", label: "Seals", text: "The hourly seals, with a proof checker" },
       { href: "/kept", label: "Kept", text: "Every token on Robinhood Chain, and the promises teams keep" },
+      { href: "/#telegram", label: "Telegram", text: "Your AI self in Telegram, the channel and the community" },
     ],
   },
   {
