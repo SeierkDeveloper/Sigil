@@ -102,6 +102,16 @@ export async function register() {
   };
   // The token page's numbers and burn list, read once at start so no visitor waits on the chain.
   void import("./server/token").then((m) => m.readToken()).catch(() => {});
+  // The Telegram bot's timers, every two seconds, only while the bot is set up on this node.
+  const { tgConfig } = await import("./server/telegram/config");
+  if (tgConfig.enabled) {
+    const { telegramTick } = await import("./server/telegram/watch");
+    const tg = setInterval(() => void telegramTick(getDb()), 2000);
+    tg.unref?.();
+    console.log(`[sigil] telegram bot on as @${tgConfig.username}`);
+  } else if (process.env.NODE_ENV === "production") {
+    console.log(`[sigil] telegram bot off (missing ${tgConfig.missing.join(", ")})`);
+  }
   const every = Math.min(serverConfig.sealSeconds * 1000, 5 * 60_000);
   const timer = setInterval(tick, every);
   timer.unref?.();

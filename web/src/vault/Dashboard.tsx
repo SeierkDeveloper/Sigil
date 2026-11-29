@@ -44,6 +44,10 @@ import { AgreementsTab } from "./tabs/Agreements";
 import { PacksTab } from "./tabs/Packs";
 import { StorageTab } from "./tabs/Storage";
 import { SharedTab } from "./tabs/Shared";
+import { TelegramTab } from "./tabs/Telegram";
+import { useTelegramAgent } from "./useTelegramAgent";
+import { TelegramPanel } from "@/tg/TelegramPanel";
+import type { TelegramLaunch } from "@/tg/bridge";
 import { lastBackupAt, runBackup } from "./storageOps";
 import { Guide } from "./Guide";
 import { guideOpen } from "./guideOps";
@@ -74,6 +78,7 @@ const TAB_GROUPS: { label: string; tabs: { id: TabId; label: string }[] }[] = [
       { id: "identity", label: "Identity" },
       { id: "limits", label: "Limits" },
       { id: "meet", label: "Meet" },
+      { id: "telegram", label: "Telegram" },
     ],
   },
   {
@@ -142,12 +147,14 @@ const keepCopy = { onRaw: (raw: ops.ServerVault) => void saveOfflineCopy(raw) };
 interface Props {
   api: Api;
   vault: ops.Unlocked;
+  /** Set when the vault opened inside Telegram, as the Mini App. */
+  telegram?: TelegramLaunch | null;
   onLock(): void;
   onSignOut(): Promise<void>;
   onDeleted(): void;
 }
 
-export function Dashboard({ api, vault, onLock, onSignOut, onDeleted }: Props) {
+export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignOut, onDeleted }: Props) {
   const [data, setData] = useState<ops.VaultData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>(tabFromHash);
@@ -255,6 +262,7 @@ export function Dashboard({ api, vault, onLock, onSignOut, onDeleted }: Props) {
   const semantic = useSemanticIndex(api, vault, indexed);
   const agent = useSelfAgent(api, vault, data, semantic, updateData);
   const liveSync = useLiveSync(api, vault, data, setData);
+  const telegram = useTelegramAgent(api, vault, data, semantic, updateData, reload);
   // What agents, apps and other devices change shows up by itself; the read log refreshes on logTick.
   const logTick = useLiveVault(api, !!data, data?.memories.length ?? 0, reload);
 
@@ -309,11 +317,12 @@ export function Dashboard({ api, vault, onLock, onSignOut, onDeleted }: Props) {
             agent,
             liveSync,
             logTick,
+            telegram,
             lock: onLock,
             signOut: onSignOut,
           }
         : null,
-    [api, vault, data, updateData, reload, goTo, openMemory, focus, semantic, agent, liveSync, logTick, onLock, onSignOut],
+    [api, vault, data, updateData, reload, goTo, openMemory, focus, semantic, agent, liveSync, logTick, telegram, onLock, onSignOut],
   );
 
   if (error && !data) {
@@ -393,7 +402,9 @@ export function Dashboard({ api, vault, onLock, onSignOut, onDeleted }: Props) {
           </Notice>
         ) : null}
 
-        {guideOpen(data) ? <Guide /> : null}
+        {launch ? <TelegramPanel launch={launch} /> : null}
+
+        {guideOpen(data) && !launch ? <Guide /> : null}
 
         <div className="tabs tabs-main" role="tablist" aria-label="Vault sections">
           {row.map((t) => (
@@ -489,6 +500,7 @@ export function Dashboard({ api, vault, onLock, onSignOut, onDeleted }: Props) {
           {tab === "holder" ? <HolderTab /> : null}
           {tab === "you" ? <YouTab /> : null}
           {tab === "shared" ? <SharedTab /> : null}
+          {tab === "telegram" ? <TelegramTab /> : null}
           {tab === "settings" ? <SettingsTab onDeleted={onDeleted} /> : null}
         </div>
       </div>

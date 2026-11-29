@@ -79,6 +79,22 @@ const csp = [
   "object-src 'none'",
 ].join("; ");
 
+// The Mini App opens inside Telegram: in the phone apps as a page of its own, and in
+// Telegram for the web and some desktop apps inside a frame of Telegram's site.
+// Only that page may be framed, and only by Telegram.
+const miniAppCsp = csp.replace("frame-ancestors 'none'", "frame-ancestors https://web.telegram.org https://*.telegram.org");
+
+const securityHeaders = (policy: string, frame: boolean) => [
+  { key: "Content-Security-Policy", value: policy },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  ...(frame ? [] : [{ key: "X-Frame-Options", value: "DENY" }]),
+  // The camera is allowed for this site only: the vault reads a device's pairing code with it, on this page.
+  // The microphone too, for voice: what it hears is turned into text on the device and never sent.
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)" },
+  ...(isProd ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }] : []),
+];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
@@ -91,19 +107,9 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
-      {
-        source: "/:path*",
-        headers: [
-          { key: "Content-Security-Policy", value: csp },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "X-Frame-Options", value: "DENY" },
-          // The camera is allowed for this site only: the vault reads a device's pairing code with it, on this page.
-          // The microphone too, for voice: what it hears is turned into text on the device and never sent.
-          { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)" },
-          ...(isProd ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }] : []),
-        ],
-      },
+      // Every page but the Mini App.
+      { source: "/:path((?!tg$).*)", headers: securityHeaders(csp, false) },
+      { source: "/tg", headers: securityHeaders(miniAppCsp, true) },
       // Artwork, icons and the logo rarely change: browsers keep them a day and may show a cached copy for a week
       // while they fetch a fresh one, so a returning visitor does not download the large engravings again.
       ...["/art/:path*", "/icons/:path*", "/logo.png"].map((source) => ({

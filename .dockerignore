@@ -1,4 +1,6 @@
-# Only the core package, the site and the open standard go into the image.
+# Only the core package, the site and the open standard go into the site's image
+# (its Dockerfile copies them by name). The connector stays in the build context
+# for the own node's image (deploy/node/Dockerfile, which has its own ignore file).
 **/node_modules
 **/.next
 **/dist
@@ -9,7 +11,6 @@
 .env.*
 .git
 web/public/vendor
-connector
 extension
 examples
 contracts

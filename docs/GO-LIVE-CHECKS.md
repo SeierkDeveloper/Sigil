@@ -127,3 +127,15 @@ With `SIGIL_IMMUNE_MODEL=stub` the test runs against a model that follows every 
 3. Sign in with the recovery phrase and time how long the vault takes to open; then search, open the timeline and scroll it.
 
 Expected: under the phone budget in docs/PERFORMANCE.md (four times the laptop's). Write the time down there, replacing the assumption.
+
+## 13. The Telegram bot
+
+Tested against a stand-in for the Bot API (`e2e/telegram/fakeBotApi.ts`); no test reaches Telegram. With the real bot:
+
+1. Create the bot in @BotFather, set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` and `TELEGRAM_BOT_USERNAME` on the node, and restart it: the log says the bot is on.
+2. Run `npm run telegram:setup` once with the same token and secret and `SIGIL_ORIGIN` set: it registers the webhook, the commands, the menu button and the descriptions, then prints the webhook's state. Expected: no last error.
+3. In Telegram, send `/start` to the bot, then link it from the vault under Telegram. Send a text and a voice note: both land in the inbox, and the messages leave the chat.
+4. Open the Mini App from the menu button on an iPhone and on Android: the vault opens with the recovery phrase; note whether a passkey works in each.
+5. With Telegram Premium, connect the bot under Settings, Business, Chatbots, with the right to reply, and have someone write to you: a draft arrives, and Send delivers it in your own chat.
+6. Add the bot to a test group, turn group privacy off in @BotFather, and try `/catchup`.
+7. Send `/lockdown` from a test vault and check that its apps stop working and its sessions end.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { encode } from "uqr";
 import { BLOOD_TYPES, cleanCard, EMPTY_CARD, type EmergencyCard, type EmergencyContact } from "@sigil/core";
 import { EmergencyIcon, ImportIcon } from "@/components/icons";
@@ -310,10 +310,55 @@ function CodeSection() {
               </a>
             </div>
             <p className="small faint">Opening it yourself shows up below like any other opening.</p>
+            <SendToTelegram link={link} card={data.emergency.card.card} print={print} />
           </div>
         </div>
       )}
     </section>
+  );
+}
+
+/** The card's code, sent as a picture to the owner's own chat with the bot and pinned there, so /emergency brings it back. */
+function SendToTelegram({ link, card, print }: { link: string; card: EmergencyCard; print: boolean }) {
+  const { api } = useVault();
+  const [linked, setLinked] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api
+      .get<{ enabled: boolean; link: unknown }>("telegram")
+      .then((t) => alive && setLinked(t.enabled ? !!t.link : null))
+      .catch(() => alive && setLinked(null));
+    return () => {
+      alive = false;
+    };
+  }, [api]);
+  if (linked === null) return null;
+  if (!linked) return <p className="small faint">Link Telegram under Telegram to keep this code in your chat with the bot, where /emergency finds it.</p>;
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const photo = wallpaper(link, card, print).replace(/^data:image\/png;base64,/, "");
+      if (photo.length > 600 * 1024) throw new Error("The image is too large to send. Turn off printing the facts on it and try again.");
+      await api.post("telegram/emergency", { photo, caption: `Your emergency card. Anyone who scans this code sees it: ${link}` });
+      setDone(true);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="emergency-telegram">
+      {error ? <Notice kind="error">{error}</Notice> : null}
+      <button type="button" className="button button-ghost" data-testid="emergency-telegram" onClick={() => void send()} disabled={busy}>
+        {busy ? "Sending" : done ? "Sent to Telegram. Send again" : "Send to Telegram"}
+      </button>
+      <p className="small faint">The picture and its link pass through the bot&apos;s server once, on their way to your chat, and are not kept there; the message is pinned so /emergency finds it.</p>
+    </div>
   );
 }
 

@@ -16,10 +16,11 @@ import { AAD } from "./keys";
  * immune    how strictly memories from outside are checked for hidden instructions
  * you       a model of you: the lessons, the choices, the ranker trained on them, and its history
  * limits    what the AI self may do on its own: payments, replies, meetings
+ * telegram  what the self does in Telegram: drafts, rules for answering alone, promises, routines
  */
-export type SettingName = "self" | "model" | "thinking" | "work" | "identity" | "wallet" | "packs" | "backup" | "voice" | "guide" | "immune" | "you" | "limits";
+export type SettingName = "self" | "model" | "thinking" | "work" | "identity" | "wallet" | "packs" | "backup" | "voice" | "guide" | "immune" | "you" | "limits" | "telegram";
 
-export const SETTING_NAMES: readonly SettingName[] = ["self", "model", "thinking", "work", "identity", "wallet", "packs", "backup", "voice", "guide", "immune", "you", "limits"];
+export const SETTING_NAMES: readonly SettingName[] = ["self", "model", "thinking", "work", "identity", "wallet", "packs", "backup", "voice", "guide", "immune", "you", "limits", "telegram"];
 
 export function isSettingName(value: string): value is SettingName {
   return (SETTING_NAMES as readonly string[]).includes(value);

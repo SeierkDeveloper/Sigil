@@ -1,0 +1,17 @@
+# Your own Sigil node for Telegram, on Render, in your own account:
+#   https://render.com/deploy?repo=https://github.com/SeierkDeveloper/Sigil
+# Render asks for SIGIL_APP_KEY when you deploy: the node's key from your vault
+# (Telegram, Your own node). It is kept in your Render account, not in this file.
+services:
+  - type: worker
+    name: sigil-node
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./deploy/node/Dockerfile
+    dockerContext: .
+    autoDeploy: false
+    envVars:
+      - key: SIGIL_APP_KEY
+        sync: false
+      - key: SIGIL_URL
+        value: https://sigilvault.fun

@@ -10,6 +10,11 @@ export const metadata: Metadata = {
 
 const covered = [
   {
+    threat: "The Telegram bot's server is copied",
+    answer:
+      "Every message, question, draft and answer it kept is a sealed box to your Telegram key, whose private half is wrapped by your vault key (and, if you run a node, by that node's own key). The copy shows which Telegram account is linked, your mode, and when routines and promises are due, and nothing they say.",
+  },
+  {
     threat: "Someone copies the server's database",
     answer:
       "They get ciphertext. Titles, bodies, tags, folder names and app names are encrypted on your device with keys the server never has. The database holds hashes of sign-in tokens, not the tokens.",
@@ -206,6 +211,16 @@ const covered = [
 ];
 
 const notCovered = [
+  {
+    threat: "What reaches the Telegram bot",
+    answer:
+      "Telegram bot chats are not end-to-end encrypted. Telegram and the node see a message to the bot, or to your business chats, as it arrives, before it is sealed to your Telegram key. The node keeps nothing a person wrote in a form it can read, but at that moment it has it, and so does Telegram.",
+  },
+  {
+    threat: "Someone who takes over your Telegram account",
+    answer:
+      "They can lock your vault from the bot, and read what the bot posted in your chat in the modes that post. They cannot open your vault, approve a step past your limits (that is signed on your device) or unfreeze your self: the bot can lock, never open.",
+  },
   {
     threat: "Redaction that misses a number",
     answer:

@@ -7,6 +7,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { trackVersions } from "./versions";
 import { trackHolders } from "./holders";
+import { trackTelegram } from "./telegram/store";
 
 export type Db = DatabaseSync;
 
@@ -1044,6 +1045,8 @@ export function openDb(file: string): Db {
   trackVersions(db);
   // Holder tiers: the linked wallet, included answers counted per day, Warden anchors.
   trackHolders(db);
+  // The Telegram bot: links, sealed items for the owner's vault or node, drafts shown in the bot chat, agents' questions.
+  trackTelegram(db);
   // The last sign-in or vault action of the owner: the legacy plan's heartbeat.
   addColumn(db, "users", "last_active_at", "TEXT");
   // Which key slot a session was opened with, so revoking a device ends its sessions.

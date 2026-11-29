@@ -24,6 +24,12 @@ export const CHAIN_URL = `http://localhost:${CHAIN_PORT}`;
 export const ANVIL_PORT = 8547;
 export const ANVIL_RPC = `http://127.0.0.1:${ANVIL_PORT}`;
 export const ANVIL_CHAIN_ID = 31337;
+/** The fake Telegram Bot API the first node's bot talks to (e2e/telegram/fakeBotApi.ts). Nothing reaches Telegram. */
+export const TELEGRAM_PORT = 3214;
+export const TELEGRAM_API = `http://127.0.0.1:${TELEGRAM_PORT}`;
+export const TELEGRAM_TEST_TOKEN = "123456789:AAe2e-token-for-the-fake-bot-api-only";
+export const TELEGRAM_SECRET = "e2e-webhook-secret-0123456789";
+export const TELEGRAM_BOT = "SigilTestBot";
 /** Anvil's well-known first test account deploys the registry. */
 export const ANVIL_DEPLOYER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 export const ANVIL_REGISTRY = getContractAddress({ from: ANVIL_DEPLOYER, nonce: 0n });
@@ -72,12 +78,21 @@ export default defineConfig({
   projects: [{ name: "chrome", use: { ...devices["Desktop Chrome"], channel: "chrome", viewport: { width: 1440, height: 900 } } }],
   webServer: [
     {
+      command: `node --experimental-strip-types telegram/fakeBotApi.ts --port ${TELEGRAM_PORT}`,
+      cwd: import.meta.dirname,
+      url: `${TELEGRAM_API}/__fake/health`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      env: { SIGIL_TELEGRAM_TEST_TOKEN: TELEGRAM_TEST_TOKEN },
+    },
+    {
       command: `npm run start -w @sigil/web`,
       cwd: path.resolve(import.meta.dirname, ".."),
       url: `${BASE_URL}/api/status`,
       reuseExistingServer: false,
       timeout: 60_000,
-      env: serverEnv(PORT, dataDir),
+      // Only this node runs the bot, against the fake Bot API on this machine; the token is a test token that cannot reach Telegram.
+      env: { ...serverEnv(PORT, dataDir), SIGIL_TELEGRAM_API: TELEGRAM_API, SIGIL_TELEGRAM_TEST_TOKEN: TELEGRAM_TEST_TOKEN, TELEGRAM_WEBHOOK_SECRET: TELEGRAM_SECRET, TELEGRAM_BOT_USERNAME: TELEGRAM_BOT },
     },
     {
       command: `npm run start -w @sigil/web`,

@@ -11,6 +11,7 @@ import { Empty, Notice } from "../ui";
 import { approveRequest, denyRequest, loadRequests, type AccessRequestView } from "../protectOps";
 import { approveHeld, reportCaught } from "../immuneOps";
 import { HeldForReview } from "./Held";
+import { transcribeVoiceNote, voiceNoteLine, withTranscript } from "../voiceNoteOps";
 import { PROTECT_LABELS, APPROVAL_MINUTES } from "@sigil/core";
 
 const NEW_FOLDER = "__new__";
@@ -124,6 +125,20 @@ function ProposalCard({ proposal, appName, appKind, captureKey }: { proposal: op
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<Outcome | null>(null);
+  const [hearing, setHearing] = useState<{ state: "idle" } | { state: "busy"; note: string } | { state: "done" } | { state: "failed"; reason: string }>({ state: "idle" });
+
+  // A voice note from Telegram: turned into text here, with the speech model on this device.
+  const toText = async () => {
+    if (!p?.audio) return;
+    setHearing({ state: "busy", note: "Turning it into text on this device" });
+    try {
+      const text = await transcribeVoiceNote(p.audio, (done, total) => setHearing({ state: "busy", note: `Fetching the speech model once: ${total ? Math.round((done / total) * 100) : 0} percent` }));
+      setBody((b) => withTranscript(b, text));
+      setHearing(text ? { state: "done" } : { state: "failed", reason: "No speech was heard in this voice note. Type what it says instead." });
+    } catch (err) {
+      setHearing({ state: "failed", reason: errorText(err) });
+    }
+  };
 
   // Is this already in the vault? Same text, or (with search by meaning) the same thing in other words.
   const { embedQuery, vectors } = semantic;
@@ -219,9 +234,10 @@ function ProposalCard({ proposal, appName, appKind, captureKey }: { proposal: op
       leave("rejected", () => update(removeProposal));
     });
 
-  // Quick capture from a signed-in device, or a capture key named by the owner.
+  // Quick capture from a signed-in device, a capture key named by the owner, or the owner's own Telegram.
+  const fromTelegram = proposal.appId === "telegram";
   const captured = proposal.appId === "capture" || captureKey !== undefined || proposal.payload?.via === "capture";
-  const from = captureKey !== undefined ? `You, with ${captureKey}` : captured ? "You" : (appName ?? "A removed app");
+  const from = fromTelegram ? "You, from Telegram" : captureKey !== undefined ? `You, with ${captureKey}` : captured ? "You" : (appName ?? "A removed app");
   const folderHint = !p ? null : suggested ? suggested.name : p.folder ? `${p.folder} (new)` : null;
   return (
     <li className="proposal" data-testid="proposal" data-state={leaving ?? (busy ? "busy" : "idle")} data-close={synced ? "synced" : close?.how}>
@@ -234,10 +250,10 @@ function ProposalCard({ proposal, appName, appKind, captureKey }: { proposal: op
             </div>
           ) : null}
           <div className="proposal-head">
-            {captured ? <SourceMark kind="capture" className="proposal-mark" /> : <AppMark kind={appKind} className="proposal-mark" />}
+            {fromTelegram ? <SourceMark kind="telegram" className="proposal-mark" /> : captured ? <SourceMark kind="capture" className="proposal-mark" /> : <AppMark kind={appKind} className="proposal-mark" />}
             <div className="proposal-source">
               <p className="proposal-from">
-                <strong>{from}</strong> {p ? VIA[p.via] : ""}, {formatDateTime(proposal.createdAt)}
+                <strong>{from}</strong> {fromTelegram ? "sealed as it arrived" : p ? VIA[p.via] : ""}, {formatDateTime(proposal.createdAt)}
               </p>
               {p?.url ? (
                 <p className="proposal-url small">
@@ -282,6 +298,20 @@ function ProposalCard({ proposal, appName, appKind, captureKey }: { proposal: op
                   </label>
                   <textarea id={`p-body-${proposal.id}`} className="textarea" rows={Math.min(14, Math.max(4, body.split("\n").length + 1))} value={body} onChange={(e) => setBody(e.target.value)} />
                 </div>
+                {p.audio ? (
+                  <div className="subpanel proposal-voice" data-testid="voice-note">
+                    <p className="small">
+                      <strong>{voiceNoteLine(p.audio.seconds)}</strong>. Turned into text here, on this device; the sound itself is not kept in the memory, only the text you approve.
+                    </p>
+                    {hearing.state === "failed" ? <Notice kind="error">{hearing.reason}</Notice> : null}
+                    {hearing.state === "done" ? <p className="small faint">The text is in the memory above. Check it before you approve.</p> : null}
+                    {hearing.state !== "done" ? (
+                      <button type="button" className="button button-small" data-testid="voice-to-text" onClick={() => void toText()} disabled={hearing.state === "busy" || !!busy}>
+                        {hearing.state === "busy" ? hearing.note : "Turn into text on this device"}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
                 {p.image ? (
                   <figure className="memory-photo">
                     {/* eslint-disable-next-line @next/next/no-img-element -- a photo decrypted on this device, as a data: address */}

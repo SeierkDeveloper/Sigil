@@ -1,0 +1,16 @@
+# What the node's image is built from: the core package and the connector only.
+**/node_modules
+**/dist
+**/.data
+.env
+.env.*
+.git
+web
+extension
+examples
+contracts
+e2e
+docs
+packages/sdk
+packages/core/test
+connector/test

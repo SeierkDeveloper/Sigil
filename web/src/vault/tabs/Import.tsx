@@ -13,6 +13,7 @@ import {
   type ImportFile,
   type MemoryDraft,
   type SourceKind,
+  type VoiceProfile,
 } from "@sigil/core";
 import { CheckIcon, ImportIcon } from "@/components/icons";
 import { formatBytes, plural } from "@/lib/format";
@@ -22,8 +23,9 @@ import { errorText, useVault } from "../context";
 import { SourceMark } from "../marks";
 import { Notice } from "../ui";
 import { modelCaller } from "../selfOps";
+import * as tg from "../telegramOps";
 
-type SourceId = "chat" | "obsidian" | "apple-notes" | "takeout" | "notion" | "github" | "meeting";
+type SourceId = "chat" | "telegram" | "obsidian" | "apple-notes" | "takeout" | "notion" | "github" | "meeting";
 
 interface Source {
   id: SourceId;
@@ -50,6 +52,17 @@ const SOURCES: Source[] = [
     how: "ChatGPT: Settings, Data controls, Export data. Claude: Settings, Privacy, Export data. Choose the zip from the email, or the conversations.json inside it.",
     marks: ["chatgpt", "claude"],
     takes: "Zip or conversations.json",
+  },
+  {
+    id: "telegram",
+    title: "Telegram",
+    text: "Your chats, one memory per chat and month, your Saved Messages and your contacts' names. Drafts in Telegram then follow how you write.",
+    accept: ".json,application/json",
+    folder: false,
+    multiple: false,
+    how: "In Telegram Desktop: Settings, Advanced, Export Telegram data, with the format set to JSON. Or one chat's menu, Export chat history. Choose result.json from the folder it makes. It is read in this browser and never uploaded.",
+    marks: ["telegram"],
+    takes: "result.json",
   },
   {
     id: "obsidian",
@@ -121,6 +134,15 @@ const SOURCES: Source[] = [
 
 const MAX_BYTES = 1024 * 1024 * 1024;
 
+/** What the preview says about a Telegram export: what it holds, what is left out, and what is measured. */
+function telegramNotes(view: Pick<tg.TelegramImportView, "chats" | "messages" | "skipped" | "voice" | "owner">): string[] {
+  const out = [`${plural(view.chats, "chat")} with ${plural(view.messages, "message")}${view.owner ? `, written as ${view.owner}` : ""}.`];
+  if (view.skipped > 0) out.push(`${plural(view.skipped, "chat")} left out: channels, groups you never wrote in, and empty chats.`);
+  out.push("Contacts come in by name only; their phone numbers are not kept.");
+  if (view.voice.messages > 0) out.push(`How you write is measured here from ${plural(view.voice.messages, "message")} of your own and kept in How I write, so drafts in Telegram sound like you.`);
+  return out;
+}
+
 interface Ready {
   label: string;
   sourceTitle: string;
@@ -130,6 +152,8 @@ interface Ready {
   skipped: number;
   notes: string[];
   from: SourceId;
+  /** For a Telegram export: how the owner writes, measured from their own messages, kept in "How I write" with the import. */
+  voice?: VoiceProfile;
 }
 
 type Step = { kind: "idle" } | { kind: "reading"; name: string } | ({ kind: "ready" } & Ready) | { kind: "saving"; done: number; total: number } | { kind: "done"; count: number; folder: string; source: SourceId };
@@ -162,11 +186,11 @@ export function ImportTab() {
   const current = SOURCES.find((s) => s.id === source)!;
   const at = step.kind === "ready" ? 1 : step.kind === "saving" || step.kind === "done" ? 2 : 0;
 
-  const prepare = (kind: SourceId, label: string, title: string, drafts: MemoryDraft[], skipped: number, notes: string[]) => {
+  const prepare = (kind: SourceId, label: string, title: string, drafts: MemoryDraft[], skipped: number, notes: string[], voice?: VoiceProfile) => {
     const { fresh, duplicates } = dedupeDrafts(drafts, data.memories);
     const existing = data.folders.find((f) => f.name.toLowerCase() === label.toLowerCase());
     setTarget(existing ? existing.id : NEW);
-    setStep({ kind: "ready", label, sourceTitle: title, found: drafts.length, fresh, duplicates, skipped, notes, from: kind });
+    setStep({ kind: "ready", label, sourceTitle: title, found: drafts.length, fresh, duplicates, skipped, notes, from: kind, ...(voice ? { voice } : {}) });
   };
 
   const read = async (files: File[], fromFolder: boolean) => {
@@ -179,6 +203,12 @@ export function ImportTab() {
         const r = parseExport(f.name, new Uint8Array(await f.arrayBuffer()));
         const label = r.source === "chatgpt" ? "ChatGPT" : "Claude";
         prepare("chat", label, `${label} export`, r.drafts, r.skipped, []);
+        return;
+      }
+      if (source === "telegram") {
+        const f = files[0];
+        const view = tg.readExport(await f.text());
+        prepare("telegram", "Telegram", "Telegram export", view.drafts, view.skipped, telegramNotes(view), view.voice);
         return;
       }
       if (source === "meeting") {
@@ -232,6 +262,7 @@ export function ImportTab() {
     const drafts = step.fresh;
     const label = step.label;
     const from = step.from;
+    const voice = step.voice;
     setError(null);
     setStep({ kind: "saving", done: 0, total: drafts.length });
     try {
@@ -243,6 +274,17 @@ export function ImportTab() {
       }
       const saved = await ops.importDrafts(api, folder, drafts, (done, total) => setStep({ kind: "saving", done, total }));
       update((d) => ({ ...d, memories: [...saved, ...d.memories].sort((a, b) => (a.editedAt < b.editedAt ? 1 : -1)) }));
+      if (voice && voice.messages > 0) {
+        // How the owner writes, measured on this device, goes into "How I write" (or is folded into the note there).
+        const made = folder;
+        const before = { ...data, folders: data.folders.some((f) => f.id === made.id) ? data.folders : [...data.folders, made], memories: [...saved, ...data.memories] };
+        const next = await tg.keepVoice(api, vault, before, voice);
+        update((d) => ({
+          ...d,
+          folders: [...d.folders, ...next.folders.filter((f) => !d.folders.some((x) => x.id === f.id))],
+          memories: [...next.memories.filter((m) => !d.memories.some((x) => x.id === m.id)), ...d.memories.map((m) => next.memories.find((x) => x.id === m.id) ?? m)],
+        }));
+      }
       setStep({ kind: "done", count: saved.length, folder: folder.name, source: from });
     } catch (err) {
       setError(errorText(err));
@@ -279,7 +321,15 @@ export function ImportTab() {
           <div className="import-sources" role="radiogroup" aria-label="Where from">
             {SOURCES.map((s) => (
               <label key={s.id} className="import-source" data-selected={s.id === source ? "true" : "false"}>
-                <input type="radio" name="import-source" value={s.id} checked={s.id === source} onChange={() => setSource(s.id)} disabled={step.kind === "reading"} />
+                <input
+                  type="radio"
+                  name="import-source"
+                  value={s.id}
+                  checked={s.id === source}
+                  onChange={() => setSource(s.id)}
+                  disabled={step.kind === "reading"}
+                  data-testid={s.id === "telegram" ? "import-telegram" : undefined}
+                />
                 <span className="import-source-marks">
                   {s.marks.map((m) => (
                     <SourceMark key={m} kind={m} />
@@ -464,6 +514,9 @@ export function ImportTab() {
           <p className="import-done-title">
             Imported {plural(step.count, "memory", "memories")} into {step.folder}.
           </p>
+          {step.source === "telegram" ? (
+            <p className="import-watch">Drafts your self writes for you in Telegram now follow how you write there, from the note &quot;How I write on Telegram&quot; in How I write. You can read it, change it or delete it.</p>
+          ) : null}
           {step.source === "obsidian" ? (
             <p className="import-watch">
               To keep it in sync, run the connector with <span className="mono">--watch</span> and the path of your Obsidian folder, using an app key that may read{" "}

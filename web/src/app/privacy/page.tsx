@@ -164,6 +164,17 @@ export default function Privacy() {
             anywhere. Visitors who book a session agree to a text you write; you read their intake and the conversation in your vault.
           </p>
 
+          <h2>Telegram</h2>
+          <p>
+            When you link Telegram, Telegram itself processes your chats with the bot under its own terms, and bot chats are not end-to-end encrypted: Telegram and
+            this server see what reaches the bot as it arrives. Sigil keeps the Telegram account your vault is linked to, your privacy mode, your business
+            connections, and when your routines run and your promises are due. What a person wrote (a message to you, a question, a group message you asked to catch
+            up on) is kept only sealed to your Telegram key, which only your vault and a node you run yourself can open, or posted into your chat and not kept. What
+            you send the bot to keep is sealed into your inbox and deleted from the chat. Group messages are kept only for members who asked, for up to seven days,
+            and for a shared group memory only after every member said yes. An app that asks you in Telegram gets your answer sealed to its own key; the question is
+            not kept. Send /privacy to the bot for the same in short.
+          </p>
+
           <h2>How long it is kept</h2>
           <ul>
             <li>Your vault, apps and read log: until you delete them, or your account.</li>

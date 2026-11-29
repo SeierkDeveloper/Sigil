@@ -1,0 +1,239 @@
+/* Telegram in the vault and in the Mini App: the panel, items, drafts and the Telegram tab. */
+.tg-panel {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1.25rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  border-radius: 14px;
+  background: var(--surface, rgba(255, 255, 255, 0.03));
+}
+.tg-panel-line {
+  margin: 0;
+  color: var(--muted, #a5a5a5);
+}
+.tg-item {
+  display: grid;
+  gap: 0.625rem;
+}
+.tg-item-head {
+  margin: 0;
+}
+.tg-quote {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 2px solid var(--line-strong, rgba(255, 255, 255, 0.3));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tg-who {
+  display: grid;
+  gap: 0.25rem;
+}
+.tg-who p,
+.tg-answer p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.tg-who-title,
+.tg-waiting-title {
+  font-weight: 600;
+  margin: 0;
+}
+.tg-answer {
+  display: grid;
+  gap: 0.375rem;
+}
+.tg-sources {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.tg-modes {
+  display: grid;
+  gap: 0.5rem;
+}
+.tg-mode {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  border-radius: 12px;
+}
+.tg-mode[data-active="true"] {
+  border-color: var(--line-strong, rgba(255, 255, 255, 0.35));
+}
+.tg-mode-title {
+  display: block;
+  font-weight: 600;
+}
+.tg-link {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+.tg-app-row {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+}
+
+/* The Telegram section on the homepage. */
+.tg-home .split {
+  align-items: center;
+}
+.tg-home-links {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+  max-width: 460px;
+}
+.tg-home-links a {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  text-decoration: none;
+  transition: border-color var(--transition), background var(--transition);
+}
+.tg-home-links a:hover {
+  border-color: var(--color-line-bright);
+  background: #0d0d0f;
+}
+.tg-home-links a:hover > svg {
+  transform: translateX(3px);
+}
+.tg-home-links a > svg {
+  color: var(--color-text-muted);
+  transition: transform var(--transition);
+}
+.tg-home-links-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--color-line-bright);
+  color: var(--color-accent-strong);
+  font-size: 18px;
+}
+.tg-home-links a[data-kind="bot"] .tg-home-links-mark {
+  border-color: transparent;
+  background: var(--metal);
+  color: var(--color-accent-ink);
+}
+.tg-home-links-text {
+  display: grid;
+  min-width: 0;
+}
+.tg-home-links-text strong {
+  font-weight: 600;
+}
+.tg-home-links-text span {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+}
+.tg-home-commands {
+  display: grid;
+  grid-template-columns: repeat(6, auto);
+  justify-content: start;
+  gap: var(--space-2);
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  list-style: none;
+  max-width: 460px;
+}
+.tg-home-commands li {
+  text-align: center;
+  padding: 4px var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+.tg-home-thread {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-5);
+}
+.tg-home-in {
+  justify-self: start;
+  max-width: 85%;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: #060606;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.tg-home-from,
+.tg-home-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--color-text-faint);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.tg-home-draft {
+  justify-self: end;
+  max-width: 85%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line-bright);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+}
+.tg-home-draft p {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.tg-home-grid {
+  margin-top: var(--space-8);
+}
+.tg-home-note {
+  margin: var(--space-6) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+@media (max-width: 520px) {
+  .tg-home-commands {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* The link step: the button, and beside it a small QR code for the phone. */
+.tg-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-5);
+}
+.tg-link-qr {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+}
+.tg-link-qr .qr {
+  width: 112px;
+  height: 112px;
+  padding: 6px;
+  background: #fff;
+  border-radius: var(--radius-sm);
+}
+.tg-link-qr figcaption {
+  max-width: 12ch;
+}

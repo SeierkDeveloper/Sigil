@@ -23,11 +23,13 @@ interface Props {
   onCreated(result: ops.NewVault): void;
   onUnlocked(vault: ops.Unlocked): void;
   onSignOut?(): void;
+  /** Shown above the ways in: inside Telegram, what may not work there. */
+  notice?: React.ReactNode;
 }
 
 type Busy = null | "passkey" | "wallet" | "phrase" | "device";
 
-export function Gate({ api, mode, onMode, onCreated, onUnlocked, onSignOut }: Props) {
+export function Gate({ api, mode, onMode, onCreated, onUnlocked, onSignOut, notice }: Props) {
   const [busy, setBusy] = useState<Busy>(null);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -148,6 +150,7 @@ export function Gate({ api, mode, onMode, onCreated, onUnlocked, onSignOut }: Pr
         {title}
       </h1>
       <p className="muted">{lead}</p>
+      {notice ? <Notice>{notice}</Notice> : null}
 
       {error ? <Notice kind="error">{error}</Notice> : null}
       {step && busy ? <Notice>{step}</Notice> : null}

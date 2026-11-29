@@ -1,0 +1,12 @@
+/* The vault inside Telegram: no site header or footer, the full width of the phone. */
+html[data-telegram="true"] .site-header,
+html[data-telegram="true"] .site-footer,
+html[data-telegram="true"] .skip-link {
+  display: none;
+}
+html[data-telegram="true"] .site-main {
+  padding-top: 0;
+}
+.tg-mini .vault .container {
+  padding-inline: 16px;
+}

@@ -14,6 +14,8 @@
 //       SIGIL_HTTP_TOKEN            secret path segment (a random one is made if unset)
 //   sigil-connector --self          answer the ask links the owner gave this app,
 //                                   on this machine, while it runs
+//   sigil-connector --telegram      the owner's own Telegram node: answer in Telegram around the
+//                                   clock with the key the owner's vault gave this app
 //   sigil-connector --watch [dir]   keep live sync sources (Gmail, Calendar, Drive,
 //                                   Slack) the owner gave this app in sync, back the
 //                                   vault up when the owner allowed it, and an
@@ -34,6 +36,7 @@ import { BackupWorker } from "./backup";
 import { AgentMemory } from "./agent";
 import { SyncWorker } from "./sync";
 import { ActingClient } from "./acting";
+import { OwnerAsker, TelegramNode } from "./telegram";
 
 function fail(message: string): never {
   process.stderr.write(`sigil-connector: ${message}\n`);
@@ -62,6 +65,7 @@ function help(): never {
       "  sigil-connector                      run over stdio (Claude Desktop, Cursor)",
       "  sigil-connector --http [--port N]    serve http://127.0.0.1:N/mcp/<token>",
       "  sigil-connector --self               answer your ask links on this machine",
+      "  sigil-connector --telegram           run as your own Telegram node (add --self to answer ask links too)",
       "  sigil-connector --watch              keep the live sync sources you gave this app in sync, and back the vault up if you allowed it",
       "  sigil-connector --watch <folder>     also suggest new and changed Obsidian notes to the inbox",
       "  sigil-connector connect --source ID  sign a live sync source in on this computer (Slack, or Google when its",
@@ -131,6 +135,33 @@ async function main() {
     } catch (err) {
       fail((err as Error).message);
     }
+  }
+
+  if (process.argv.includes("--telegram")) {
+    process.stderr.write(`sigil-connector ${CONNECTOR_VERSION} running as your Telegram node (stop with Ctrl+C)\n`);
+    const stop = new AbortController();
+    process.on("SIGINT", () => stop.abort());
+    process.on("SIGTERM", () => stop.abort());
+    const node = new TelegramNode(reader);
+    try {
+      await node.open();
+    } catch (err) {
+      fail((err as Error).message);
+    }
+    let last = "";
+    const runs: Promise<void>[] = [
+      node.run({
+        signal: stop.signal,
+        onReport: (r) => process.stderr.write(`sigil-connector: telegram ${r.map((x) => `${x.kind} ${x.result}`).join(", ")}\n`),
+        onError: (err) => {
+          if (err.message !== last) process.stderr.write(`sigil-connector: ${err.message}\n`);
+          last = err.message;
+        },
+      }),
+    ];
+    if (process.argv.includes("--self")) runs.push(self.run({ signal: stop.signal, onError: (err) => process.stderr.write(`sigil-connector: ${err.message}\n`) }));
+    await Promise.all(runs);
+    return;
   }
 
   if (process.argv.includes("--self")) {
@@ -218,7 +249,7 @@ async function main() {
   const acting = new ActingClient(reader);
   const serve = () => {
     const agent = isAgent ? new AgentMemory(reader) : undefined;
-    const server = createServer(reader, self, agent, acting);
+    const server = createServer(reader, self, agent, acting, new OwnerAsker(reader));
     if (agent) agent.name = () => server.server.getClientVersion()?.name?.slice(0, 80) || "An agent";
     return server;
   };
