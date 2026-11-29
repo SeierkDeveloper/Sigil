@@ -27,11 +27,11 @@ describe("lockdown", () => {
     const app = await ops.connectApp(o.b.api, o.vault, { name: "Claude Desktop", kind: "claude-desktop" }, o.data.folders);
     await k.say("/lockdown");
     const ask = k.fake.last(OWNER_TG.id)!;
-    expect(ask.text).toMatch(/^Lockdown revokes every app and agent key of your vault/);
+    expect(ask.text).toMatch(/^<b>Lockdown revokes every app and agent key of your vault<\/b>/);
     expect(count(k.h.db, "SELECT COUNT(*) AS n FROM apps WHERE revoked_at IS NULL")).toBe(1);
     await k.tap(ask.id, "lk:y");
     const done = k.fake.last(OWNER_TG.id)!;
-    expect(done.text).toMatch(/^Locked down at \d\d:\d\d UTC\.\n- 1 app and agent key revoked\n- 0 ask links turned off\n- You have no public self online\n- 1 signed-in session ended\n- Your self is frozen/);
+    expect(done.text).toMatch(/^<b>Locked down at \d\d:\d\d UTC\.<\/b>\n1 app and agent key revoked\n0 ask links turned off\nYou have no public self online\n1 signed-in session ended\nYour self is frozen/);
     expect(done.text).toContain("The bot can lock, but it cannot unfreeze anything.");
     expect(count(k.h.db, "SELECT COUNT(*) AS n FROM apps WHERE revoked_at IS NULL")).toBe(0);
     expect(count(k.h.db, "SELECT COUNT(*) AS n FROM sessions")).toBe(0);

@@ -14,7 +14,7 @@ import { agentOf } from "../agents";
 import { tierOf } from "../holders";
 import { getIdentity } from "../identity";
 import { botForm, botTry } from "./botapi";
-import { createItem, keyboard, origin, say, sendToContact, webApp, type ItemRow } from "./post";
+import { createItem, esc, keyboard, origin, say, sayHtml, sendToContact, webApp, type ItemRow } from "./post";
 import { linkOf, processorOnline, type LinkRow } from "./store";
 import type { TgCallback } from "./bot";
 
@@ -44,33 +44,50 @@ export function link(db: Db, userId: string, tgUser: string, chatId: string): vo
 export const MODE_NAME: Record<LinkRow["mode"], string> = { sealed: "Sealed", phone: "On your phone", node: "Your own node" };
 
 export function linkedText(l: LinkRow): string {
+  const mode =
+    l.mode === "sealed"
+      ? "Everything you send here is sealed to your vault at once. The bot can lock your vault but never open it."
+      : l.mode === "phone"
+        ? "Your vault opens inside Telegram, on your phone, and what it makes there can be posted back here when you tap."
+        : "Your own node answers here around the clock.";
   return [
-    "Linked. This chat now belongs to your vault.",
+    "<b>Linked. This chat now belongs to your vault.</b>",
     "",
-    `Your mode is ${MODE_NAME[l.mode]}. ${l.mode === "sealed" ? "Everything you send here is sealed to your vault at once; the bot can lock your vault but never open it." : l.mode === "phone" ? "Your vault opens inside Telegram, on your phone; what it makes there can be posted back here when you tap." : "Your own node answers here around the clock."} Change it in your vault, under Telegram.`,
+    `<b>Your mode</b>  ${esc(MODE_NAME[l.mode])}`,
+    `${mode} Change it in your vault, under Telegram.`,
     "",
-    "Send anything to keep it. End a message with a question mark to ask your self. Send /help for everything else.",
+    "<b>Start here</b>",
+    "Send anything to keep it",
+    "End a message with a question mark to ask your self",
+    "Send /help for everything else",
   ].join("\n");
 }
 
 export function privacyText(l: LinkRow | null): string {
   return [
-    "What this bot can and cannot see",
+    "<b>What this bot can and cannot see</b>",
     "",
+    "<b>Not end-to-end encrypted</b>",
     "Telegram bot chats are not end-to-end encrypted. Telegram and this bot's server see what you send here as it arrives.",
     "",
+    "<b>Your vault key stays with you</b>",
     "The bot never holds your vault key. Your vault opens only on your own device, or on a node you run yourself.",
     "",
-    "There are three modes, set in your vault under Telegram:",
-    "Sealed: everything the bot receives for you is sealed to your vault the moment it arrives and kept only sealed; what you send here to keep is deleted from this chat. The bot can lock your vault, but never open it. Answers and drafts stay inside your vault.",
-    "On your phone: the same, and your vault opens inside Telegram, decrypted on your phone. Drafts and answers it makes there are posted here, and replies are sent, when you tap.",
-    "Your own node: a node you run in your own cloud account holds a key for what the bot seals, and answers here around the clock. Sigil does not run it and holds none of its keys.",
+    "<b>Three modes, set in your vault under Telegram</b>",
     "",
-    "What passes through this server in the clear, without being kept readable: what you send here and what reaches your business chats (sealed at once), what your vault or node asks it to post here, replies it sends for you, and questions an agent asks you.",
+    "<b>Sealed.</b> Everything the bot receives for you is sealed to your vault the moment it arrives and kept only sealed. What you send here to keep is deleted from this chat. The bot can lock your vault, but never open it. Answers and drafts stay inside your vault.",
     "",
+    "<b>On your phone.</b> The same, and your vault opens inside Telegram, decrypted on your phone. Drafts and answers it makes there are posted here, and replies are sent, when you tap.",
+    "",
+    "<b>Your own node.</b> A node you run in your own cloud account holds a key for what the bot seals, and answers here around the clock. Sigil does not run it and holds none of its keys.",
+    "",
+    "<b>What passes through this server</b>",
+    "In the clear, without being kept readable: what you send here and what reaches your business chats (sealed at once), what your vault or node asks it to post here, replies it sends for you, and questions an agent asks you.",
+    "",
+    "<b>Groups</b>",
     "Group catch-up keeps a group's messages sealed for the members who asked, for up to seven days. Group memory keeps them only with every member's yes.",
     "",
-    l ? `Your mode now: ${MODE_NAME[l.mode]}.` : "This Telegram account is not linked to a vault.",
+    l ? `<i>Your mode now is ${esc(MODE_NAME[l.mode])}.</i>` : "<i>This Telegram account is not linked to a vault.</i>",
   ].join("\n");
 }
 
@@ -162,11 +179,19 @@ export async function askLockdown(_db: Db, link: LinkRow): Promise<void> {
   await say(
     link.chatId,
     [
-      "Lockdown revokes every app and agent key of your vault, turns off every ask link, takes your public self offline, ends every signed-in session and freezes your self, so it answers and acts on nothing until you unfreeze it in your vault. Nothing is deleted.",
+      "<b>Lockdown revokes every app and agent key of your vault</b>",
       "",
-      "Lock everything now?",
+      "Every app and agent key revoked",
+      "Every ask link turned off",
+      "Your public self taken offline",
+      "Every signed-in session ended",
+      "Your self frozen, so it answers and acts on nothing until you unfreeze it in your vault",
+      "",
+      "Nothing is deleted.",
+      "",
+      "<b>Lock everything now?</b>",
     ].join("\n"),
-    { reply_markup: keyboard([[{ text: "Lock everything now", callback_data: "lk:y" }], [{ text: "Cancel", callback_data: "lk:n" }]]) },
+    { parse_mode: "HTML", reply_markup: keyboard([[{ text: "Lock everything now", callback_data: "lk:y" }], [{ text: "Cancel", callback_data: "lk:n" }]]) },
   );
 }
 
@@ -221,18 +246,18 @@ export async function lockdownAnswer(db: Db, link: LinkRow, q: TgCallback, yes: 
   const r = lockdown(db, link.userId);
   await answer(q, "Locked down.");
   const lines = [
-    `Locked down at ${r.at.slice(11, 16)} UTC.`,
-    `- ${r.apps} app and agent ${r.apps === 1 ? "key" : "keys"} revoked`,
-    `- ${r.links} ask ${r.links === 1 ? "link" : "links"} turned off`,
-    r.publicSelf ? "- Your public self is offline" : "- You have no public self online",
-    `- ${r.sessions} signed-in ${r.sessions === 1 ? "session" : "sessions"} ended`,
-    "- Your self is frozen: it answers and acts on nothing",
+    `<b>Locked down at ${r.at.slice(11, 16)} UTC.</b>`,
+    `${r.apps} app and agent ${r.apps === 1 ? "key" : "keys"} revoked`,
+    `${r.links} ask ${r.links === 1 ? "link" : "links"} turned off`,
+    r.publicSelf ? "Your public self is offline" : "You have no public self online",
+    `${r.sessions} signed-in ${r.sessions === 1 ? "session" : "sessions"} ended`,
+    "Your self is frozen and answers and acts on nothing",
     "",
   ];
-  if (r.wallet) lines.push("Your self's wallet is on chain. The bot cannot freeze it: only your own wallet can sign that. Tap below to sign the freeze from your wallet.");
+  if (r.wallet) lines.push("<b>Your self's wallet</b>", "It is on chain, and the bot cannot freeze it. Only your own wallet can sign that. Tap below to sign the freeze from your wallet.");
   else lines.push("Your self has no wallet on chain, so there is nothing to freeze there.");
-  lines.push("", "Unfreeze in your vault, under Telegram, when you are ready. The bot can lock, but it cannot unfreeze anything.");
-  await say(link.chatId, lines.join("\n"), r.wallet ? { reply_markup: keyboard([[webApp("Freeze the wallet on chain", "freeze")]]) } : {});
+  lines.push("", "<i>Unfreeze in your vault, under Telegram, when you are ready. The bot can lock, but it cannot unfreeze anything.</i>");
+  await sayHtml(link.chatId, lines.join("\n"), r.wallet ? { reply_markup: keyboard([[webApp("Freeze the wallet on chain", "freeze")]]) } : {});
 }
 
 // ---------------------------------------------------------------- the read log and its seals

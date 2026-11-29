@@ -14,7 +14,7 @@ import { logRead } from "../store";
 import { checkIn } from "../legacy";
 import { botDownload, botTry } from "./botapi";
 import { tgConfig } from "./config";
-import { chatHash, createItem, keyboard, postDueCards, say, webApp, getItem, origin } from "./post";
+import { chatHash, createItem, esc, keyboard, postDueCards, say, sayHtml, webApp, getItem, origin } from "./post";
 import { linkByTelegram, linkOf, processorOnline, type LinkRow } from "./store";
 import * as F from "./features";
 
@@ -127,8 +127,8 @@ async function onPrivate(db: Db, m: TgMessage): Promise<void> {
   const cmd = command(m.text);
   if (cmd?.name === "start") return start(db, m, cmd.arg);
   const link = linkByTelegram(db, from);
-  if (cmd?.name === "privacy") return void (await say(chatId, F.privacyText(link)));
-  if (cmd?.name === "help") return void (await say(chatId, helpText()));
+  if (cmd?.name === "privacy") return void (await sayHtml(chatId, F.privacyText(link)));
+  if (cmd?.name === "help") return void (await sayHtml(chatId, helpText()));
   if (!link) {
     if (cmd) return void (await say(chatId, NOT_LINKED, { reply_markup: keyboard([[webApp("Open my vault")]]) }));
     // Not linked: whatever was sent is not kept. It is left where the person put it.
@@ -155,49 +155,64 @@ async function start(db: Db, m: TgMessage, arg: string): Promise<void> {
     if (existing && existing.userId !== userId) return void (await say(chatId, "This Telegram account is already linked to another vault. Unlink it there first, under Telegram."));
     F.link(db, userId, tgUser, chatId);
     db.prepare("DELETE FROM tg_codes WHERE code_hash = ?").run(tokenHash(code));
-    return void (await say(chatId, F.linkedText(linkOf(db, userId)!), { reply_markup: keyboard([[webApp("Open my vault")], [{ text: "What the bot can see", callback_data: "pv" }]]) }));
+    return void (await sayHtml(chatId, F.linkedText(linkOf(db, userId)!), { reply_markup: keyboard([[webApp("Open my vault")], [{ text: "What the bot can see", callback_data: "pv" }]]) }));
   }
   if (existing) {
     // A deep link into the Mini App from a message or an inline result.
     if (/^[a-z]{1,8}_[A-Za-z0-9_-]{4,64}$|^[a-z]{3,12}$/.test(arg)) return void (await say(chatId, "Open it here:", { reply_markup: keyboard([[webApp("Open", arg)]]) }));
-    return void (await say(chatId, `${F.linkedText(existing)}`, { reply_markup: keyboard([[webApp("Open my vault")], [{ text: "What the bot can see", callback_data: "pv" }]]) }));
+    return void (await sayHtml(chatId, F.linkedText(existing), { reply_markup: keyboard([[webApp("Open my vault")], [{ text: "What the bot can see", callback_data: "pv" }]]) }));
   }
   await say(
     chatId,
     [
+      "<b>Welcome to Sigil</b>",
+      "",
       "Sigil keeps one memory for every AI you use, encrypted on your own device. This bot lets your AI self work in Telegram without the bot ever holding your vault key.",
       "",
-      "To begin, open your vault, go to Telegram and tap Link Telegram. You can open your vault right here.",
+      "<b>To begin</b>",
+      "Tap Open my vault below to open or make your vault right here",
+      "In your vault, go to Telegram and tap Link Telegram",
     ].join("\n"),
-    { reply_markup: keyboard([[webApp("Open my vault")], [{ text: "What the bot can see", callback_data: "pv" }]]) },
+    { parse_mode: "HTML", reply_markup: keyboard([[webApp("Open my vault")], [{ text: "What the bot can see", callback_data: "pv" }]]) },
   );
 }
 
 export function helpText(): string {
   const bot = tgConfig.username ? `@${tgConfig.username}` : "this bot";
+  const cmds: [string, string][] = [
+    ["/ask", "ask your self"],
+    ["/catchup", "catch me up on a group"],
+    ["/prove", "share a proof of a fact without showing the data"],
+    ["/seal", "seal an agreement from a chat"],
+    ["/meet", "let two selves find a meeting time"],
+    ["/approve", "what waits for your yes"],
+    ["/routines", "your routines"],
+    ["/lockdown", "lock everything now"],
+    ["/log", "your live read log"],
+    ["/verify", "check the latest seal"],
+    ["/emergency", "your medical card and its code"],
+    ["/here", "tell your legacy plan you are still here"],
+    ["/groupmemory", "keep a group's history in a shared memory"],
+    ["/node", "your own node"],
+    ["/privacy", "what this bot can and cannot see"],
+  ];
   return [
-    "How to use this bot",
+    "<b>How to use this bot</b>",
     "",
-    "Send me anything and it is sealed into your vault's inbox, then deleted from this chat: text, voice notes, photos and links.",
-    "End a message with a question mark, or start it with /ask, and your self answers from your whole vault, each sentence with its source.",
-    `Type ${bot} and a question in any chat to ask your self there, or ${bot} proof to share a proof.`,
-    "In a group: /catchup sends you what you missed, in private.",
+    "<b>Keep anything</b>",
+    "Send text, voice notes, photos or links. They are sealed into your vault's inbox, then deleted from this chat.",
     "",
-    "/ask  ask your self",
-    "/catchup  catch me up on a group",
-    "/prove  share a proof of a fact without showing the data",
-    "/seal  seal an agreement from a chat",
-    "/meet  let two selves find a meeting time",
-    "/approve  what waits for your yes",
-    "/routines  your routines",
-    "/lockdown  lock everything now",
-    "/log  your live read log",
-    "/verify  check the latest seal",
-    "/emergency  your medical card and its code",
-    "/here  tell your legacy plan you are still here",
-    "/groupmemory  keep a group's history in a shared memory",
-    "/node  your own node",
-    "/privacy  what this bot can and cannot see",
+    "<b>Ask your self</b>",
+    "End a message with a question mark, or start it with /ask. Your self answers from your whole vault, each sentence with its source.",
+    "",
+    "<b>In any chat</b>",
+    `Type ${esc(bot)} and a question to ask your self there, or ${esc(bot)} proof to share a proof.`,
+    "",
+    "<b>In a group</b>",
+    "/catchup sends you what you missed, in private.",
+    "",
+    "<b>Every command</b>",
+    ...cmds.map(([c, t]) => `${c}  ${esc(t)}`),
   ].join("\n");
 }
 
@@ -383,7 +398,7 @@ async function onCallback(db: Db, q: TgCallback): Promise<void> {
   if (act === "mt") return F.meetConsent(db, q, a, b);
   if (act === "pv") {
     await answer();
-    return void (await say(String(q.message?.chat.id ?? q.from.id), F.privacyText(link)));
+    return void (await sayHtml(String(q.message?.chat.id ?? q.from.id), F.privacyText(link)));
   }
   if (!link || (q.message && String(q.message.chat.id) !== link.chatId)) return void (await answer("This button belongs to someone else's vault.", true));
   switch (act) {

@@ -51,6 +51,14 @@ export function tmeLink(start?: string): string {
 
 export const keyboard = (rows: unknown[][]) => ({ inline_keyboard: rows });
 
+/** Escapes text placed inside a message sent with HTML formatting. */
+export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Sends a message written with Telegram's HTML formatting (bold section titles), for the bot's longer texts. */
+export async function sayHtml(chatId: string, html: string, extra: Record<string, unknown> = {}): Promise<string | null> {
+  return say(chatId, html, { parse_mode: "HTML", ...extra });
+}
+
 export async function say(chatId: string, text: string, extra: Record<string, unknown> = {}): Promise<string | null> {
   const r = await botTry<{ message_id: number }>("sendMessage", { chat_id: chatId, text: text.slice(0, 4096), link_preview_options: { is_disabled: true }, ...extra });
   return r ? String(r.message_id) : null;

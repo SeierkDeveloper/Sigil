@@ -167,11 +167,11 @@ test("lockdown from the bot revokes every app, ends every session and freezes th
   const mcp = await connectMcp(appKey, baseURL!);
   expect(textOf(await mcp.callTool({ name: "list_folders", arguments: {} }))).toContain("Notes");
   await say(owner, "/lockdown");
-  const confirm = await botSays(owner.id, /^Lockdown revokes every app and agent key of your vault/);
+  const confirm = await botSays(owner.id, /^<b>Lockdown revokes every app and agent key of your vault<\/b>/);
   await tap(owner.id, confirm.id, "lk:y", owner);
-  const done = await botSays(owner.id, /^Locked down at \d\d:\d\d UTC\./);
-  expect(done.text).toContain("- 1 app and agent key revoked");
-  expect(done.text).toContain("Your self is frozen: it answers and acts on nothing");
+  const done = await botSays(owner.id, /^<b>Locked down at \d\d:\d\d UTC\.<\/b>/);
+  expect(done.text).toContain("1 app and agent key revoked");
+  expect(done.text).toContain("Your self is frozen and answers and acts on nothing");
   expect(textOf(await mcp.callTool({ name: "list_folders", arguments: {} }))).toContain("revoked");
   await mcp.close();
   // The session ended: the vault asks to sign in again, and only then can the owner unfreeze.
