@@ -871,3 +871,54 @@ export function importSnapshot(db: Db, snapshot: { at: string; tokens: TokenInpu
   });
   return written;
 }
+
+// ---------------------------------------------------------------- one token on demand
+
+const lookups = new Map<string, number>();
+
+/**
+ * A token the hourly round has not reached yet (its pool may sit on a dex read in a later round) is read
+ * from DexScreener the moment someone opens its page or claims it, so a team never finds its token
+ * missing. Writes it like the hourly round would and returns it, or null when it has no pool on the
+ * chain, is excluded, or was asked about in the last ten minutes without an answer.
+ */
+export async function lookupToken(db: Db, address: string, f: Fetch = fetch, nowMs = Date.now()): Promise<KeptToken | null> {
+  const a = address.toLowerCase();
+  if (!isAddress(a)) return null;
+  const known = getToken(db, a);
+  if (known) return known;
+  if ((lookups.get(a) ?? 0) > nowMs - 10 * 60_000) return null;
+  lookups.set(a, nowMs);
+  if (lookups.size > 5_000) lookups.clear();
+  let pairs: Row[];
+  try {
+    const body = await getJson(f, `${keptConfig.dexUrl}/tokens/v1/robinhood/${a}`, async () => undefined);
+    pairs = Array.isArray(body) ? (body as Row[]) : [];
+  } catch {
+    return null;
+  }
+  let name = "";
+  let symbol = "";
+  let links: TokenLink[] = [];
+  let image: string | null = null;
+  let liquidity = 0;
+  let volume = 0;
+  let pools = 0;
+  for (const pair of pairs) {
+    if (pair.chainId !== undefined && pair.chainId !== "robinhood") continue;
+    const base = (pair.baseToken ?? {}) as Row;
+    if (String(base.address ?? "").toLowerCase() !== a) continue;
+    const pool = { liquidity: num((pair.liquidity as Row | undefined)?.usd), volume: num((pair.volume as Row | undefined)?.h24) };
+    liquidity += countedLiquidity(pool);
+    volume += pool.volume;
+    pools++;
+    if (!name && typeof base.name === "string") name = base.name;
+    if (!symbol && typeof base.symbol === "string") symbol = base.symbol;
+    const l = linksOf(pair.info);
+    if (l.length > links.length) links = l;
+    image = image ?? imageUrlOf(((pair.info ?? {}) as Row).imageUrl);
+  }
+  if (!pools || !name || isExcluded(a, name, null)) return null;
+  upsertToken(db, { address: a, name, symbol, liquidityUsd: liquidity, volumeUsd: volume, pools, links, imageUrl: image }, new Date(nowMs).toISOString());
+  return getToken(db, a);
+}

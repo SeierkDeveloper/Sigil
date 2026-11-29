@@ -6,7 +6,7 @@ import { CodeBlock } from "@/components/CodeBlock";
 import { ArrowIcon, GitHubIcon, GlobeIcon, XIcon } from "@/components/icons";
 import { site } from "@/lib/site";
 import { getDb } from "@/server/db";
-import { approvedClaim, claimRecord, getRecord, getToken, KEPT_EXPLORER, recordsFor, sameName, type TokenLink } from "@/server/kept";
+import { approvedClaim, claimRecord, getRecord, getToken, KEPT_EXPLORER, lookupToken, recordsFor, sameName, type TokenLink } from "@/server/kept";
 import { addressUrl, promisesFor, promiseView, tokenScore, txUrl, type PeriodView, type PromiseView } from "@/server/keptchain";
 import { day, dayShort, dayTime, SealedLine, shortAddr, StatusBadge, usd } from "../shared";
 import { TokenLogo } from "../TokenLogo";
@@ -15,14 +15,14 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ address: string }> };
 
-function load(address: string) {
-  const token = /^0x[0-9a-fA-F]{40}$/.test(address) ? getToken(getDb(), address) : null;
+async function load(address: string) {
+  const token = /^0x[0-9a-fA-F]{40}$/.test(address) ? (getToken(getDb(), address) ?? (await lookupToken(getDb(), address))) : null;
   return token && !token.hidden ? token : null;
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { address } = await params;
-  const token = load(address);
+  const token = await load(address);
   if (!token) return { title: "Kept" };
   return {
     title: `${token.name} (${token.symbol}) | Kept`,
@@ -166,7 +166,7 @@ function PromiseCard({ v }: { v: PromiseView }) {
 
 export default async function KeptTokenPage({ params }: Params) {
   const { address } = await params;
-  const token = load(address);
+  const token = await load(address);
   if (!token) notFound();
   const db = getDb();
   const claim = token.verified ? approvedClaim(db, token.address) : null;

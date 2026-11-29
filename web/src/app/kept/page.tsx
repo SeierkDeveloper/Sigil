@@ -6,7 +6,7 @@ import { CopyButton } from "@/components/CopyButton";
 import { ArrowIcon, SearchIcon } from "@/components/icons";
 import { getDb } from "@/server/db";
 import { SIGIL_TOKEN } from "@/server/keptseed";
-import { approvedClaim, listTokens, LIST_MIN_USD, type KeptToken, type ListQuery } from "@/server/kept";
+import { approvedClaim, listTokens, lookupToken, LIST_MIN_USD, type KeptToken, type ListQuery } from "@/server/kept";
 import { promisesFor, tokenScore } from "@/server/keptchain";
 import { day, shortAddr, StatusBadge, usd } from "./shared";
 import { TokenLogo } from "./TokenLogo";
@@ -89,7 +89,9 @@ export default async function KeptPage({ searchParams }: { searchParams: Search 
     page: Number(one(sp.page)) || 1,
   };
   const db = getDb();
-  const { tokens } = query.q ? listTokens(db, query) : { tokens: [] };
+  let { tokens } = query.q ? listTokens(db, query) : { tokens: [] };
+  // A contract address the list has not reached yet is read on the spot, so a team always finds its token.
+  if (query.q && !tokens.length && /^0x[0-9a-fA-F]{40}$/.test(query.q.trim()) && (await lookupToken(db, query.q.trim()))) tokens = listTokens(db, { q: query.q.trim() }).tokens;
   const RESULTS = 20;
   const verified = listTokens(db, { show: "verified" }).tokens;
   // The section shows once a team other than Sigil itself has claimed its token, never as an empty or one-card shelf.
