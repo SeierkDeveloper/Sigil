@@ -63,7 +63,7 @@ describe("the changelog", () => {
     const r = releases[0];
     expect(r).toMatchObject({ date: "2026-11-29", area: "Kept", title: "Sigil Kept, a public record for every active token on Robinhood Chain" });
     const text = [r.title, r.summary, ...r.items].join("\n");
-    expect(text).toContain("Sigil approves each claim by hand");
+    expect(text).toContain("the claim is verified at once");
     expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bscam\b|%/i);
     expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
     expect(r.title).not.toContain(":");

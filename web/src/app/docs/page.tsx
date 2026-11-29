@@ -1472,7 +1472,7 @@ if (r.rank >= 2) {
               A team claims its token for free on <Link href="/kept/claim">/kept/claim</Link>: the contract, its website, its X handle and, if it has one, its GitHub
               repository. It then puts a file at <code>/.well-known/sigil-kept.txt</code> on its site holding the token it was given, and its homepage has to name the
               contract address in its HTML. Check fetches both (public addresses only, redirects only within the same site, with time and size limits). When both pass and the
-              site and X account are the ones the token's market listing names, the claim is verified at once; otherwise it waits for Sigil to look at it, and nothing is published before that. The team keeps a claim key to add promises later, which runs the
+              site and X account are the ones the token&apos;s market listing names, the claim is verified at once; otherwise it waits for Sigil to look at it, and nothing is published before that. The team keeps a claim key to add promises later, which runs the
               site check again.
             </p>
             <p>
