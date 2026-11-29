@@ -38,7 +38,7 @@ describe("the webhook", () => {
     await k.deliver(u);
     await k.deliver(u);
     expect(k.fake.callsOf("sendMessage")).toHaveLength(1);
-    expect(k.fake.last(OWNER_TG.id)?.text).toMatch(/^How to use this bot/);
+    expect(k.fake.last(OWNER_TG.id)?.text).toMatch(/^<b>How to use this bot<\/b>/);
   });
 });
 
@@ -48,7 +48,7 @@ describe("linking a vault", () => {
     const { code, link } = await tg.linkCode(o.b.api);
     expect(link).toBe(`https://t.me/${BOT}?start=link_${code}`);
     await k.say(`/start link_${code}`);
-    expect(k.fake.last(OWNER_TG.id)?.text).toMatch(/^Linked\. This chat now belongs to your vault\.\n\nYour mode is Sealed\./);
+    expect(k.fake.last(OWNER_TG.id)?.text).toMatch(/^<b>Linked\. This chat now belongs to your vault\.<\/b>\n\n<b>Your mode<\/b>  Sealed\n/);
     const state = await tg.loadTelegram(o.b.api);
     expect(state.link).toMatchObject({ mode: "sealed", publicKey: null });
     // The code works once.
@@ -78,7 +78,7 @@ describe("linking a vault", () => {
     await expect(tg.linkFromMiniApp(o.b.api, initData.replace("Sam", "Eve"))).rejects.toThrow(/did not check out/);
     const state = await tg.linkFromMiniApp(o.b.api, initData);
     expect(state.link).toMatchObject({ mode: "sealed" });
-    expect(k.fake.last(OWNER_TG.id)?.text).toMatch(/^Linked\./);
+    expect(k.fake.last(OWNER_TG.id)?.text).toMatch(/^<b>Linked\./);
   });
 
   it("tells someone who is not linked that nothing is kept, and keeps nothing", async () => {
@@ -97,10 +97,10 @@ describe("what the bot says about privacy", () => {
     const text = k.fake.last(OWNER_TG.id)!.text;
     expect(text).toContain("Telegram bot chats are not end-to-end encrypted.");
     expect(text).toContain("The bot never holds your vault key.");
-    expect(text).toMatch(/Sealed: [^\n]+ The bot can lock your vault, but never open it\./);
-    expect(text).toMatch(/On your phone: /);
-    expect(text).toMatch(/Your own node: /);
-    expect(text).toContain("Your mode now: On your phone.");
+    expect(text).toMatch(/<b>Sealed\.<\/b> [^\n]+ The bot can lock your vault, but never open it\./);
+    expect(text).toMatch(/<b>On your phone\.<\/b> /);
+    expect(text).toMatch(/<b>Your own node\.<\/b> /);
+    expect(text).toContain("Your mode now is On your phone.");
   });
 });
 

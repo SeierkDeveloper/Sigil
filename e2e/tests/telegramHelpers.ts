@@ -96,7 +96,7 @@ export async function linkTelegram(page: Page, owner: Person): Promise<void> {
   const href = await page.getByRole("link", { name: /^Open @/ }).getAttribute("href");
   const code = /start=link_([A-Za-z0-9_-]+)/.exec(href ?? "")![1];
   await say(owner, `/start link_${code}`);
-  await botSays(owner.id, /^Linked\. This chat now belongs to your vault\./);
+  await botSays(owner.id, /^<b>Linked\. This chat now belongs to your vault\.<\/b>/);
   await expect(page.getByRole("heading", { name: "How private the bot is" })).toBeVisible({ timeout: 20_000 });
 }
 

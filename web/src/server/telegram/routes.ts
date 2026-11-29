@@ -16,7 +16,7 @@ import { tierOf } from "../holders";
 import { tgConfig } from "./config";
 import { handleUpdate, type TgUpdate } from "./bot";
 import { checkInitData } from "./initdata";
-import { aloneToday, applyResult, deleteItems, getItem, groupItems, pendingFor, postNudge, rememberOrigin, sendToContact, waitForItems, say, keyboard, webApp } from "./post";
+import { aloneToday, applyResult, deleteItems, getItem, groupItems, pendingFor, postNudge, rememberOrigin, sendToContact, waitForItems, say, sayHtml, keyboard, webApp } from "./post";
 import { linkOf, linkByTelegram, processorOnline, type LinkRow } from "./store";
 import { askOwner, askStatus, frozenAt, keepEmergencyMessage, link as linkTelegram, linkedText, lockdown, ROUTINE_LIMITS, ASK_LIMITS, unfreeze, MODE_NAME } from "./features";
 import { listRequests, requestFor, startRequest } from "./groups";
@@ -181,7 +181,7 @@ export function telegramRoutes(r: Registrar): void {
     linkTelegram(ctx.db, userId, init.user.id, init.user.id);
     const l = linkOf(ctx.db, userId)!;
     if (l.sealHour == null) ctx.db.prepare("UPDATE tg_links SET seal_hour = ? WHERE user_id = ?").run(latestSealHour(ctx.db), userId);
-    await say(l.chatId, linkedText(l), { reply_markup: keyboard([[webApp("Open my vault")], [{ text: "What the bot can see", callback_data: "pv" }]]) });
+    await sayHtml(l.chatId, linkedText(l), { reply_markup: keyboard([[webApp("Open my vault")], [{ text: "What the bot can see", callback_data: "pv" }]]) });
     return json(state(ctx.db, userId, ctx.req));
   });
 
