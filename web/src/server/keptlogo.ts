@@ -202,3 +202,22 @@ export async function refreshLogos(db: Db, opts: { fetch?: Fetcher; limit?: numb
   await Promise.all(Array.from({ length: Math.max(1, Math.min(opts.concurrency ?? 4, 8)) }, work));
   return { tried: rows.length, found };
 }
+
+/**
+ * One token's logo, fetched now when it was never tried (a token found on demand, or one the daily round
+ * has not reached). Gives up after a few seconds so a page never waits long; the daily round tries again.
+ */
+export async function logoNow(db: Db, address: string, opts: { fetch?: Fetcher; nowMs?: number; waitMs?: number } = {}): Promise<void> {
+  const a = address.toLowerCase();
+  if (db.prepare("SELECT 1 FROM kept_logos WHERE address = ?").get(a)) return;
+  const r = db.prepare("SELECT image_url, links FROM kept_tokens WHERE address = ? AND hidden = 0").get(a) as Row | undefined;
+  if (!r) return;
+  let links: { kind: string; url: string }[] = [];
+  try {
+    links = JSON.parse(String(r.links ?? "[]"));
+  } catch {
+    links = [];
+  }
+  const job = findLogo({ imageUrl: r.image_url == null ? null : String(r.image_url), links }, opts.fetch).then((logo) => save(db, a, logo, opts.nowMs ?? Date.now()));
+  await Promise.race([job.catch(() => undefined), new Promise((ok) => setTimeout(ok, opts.waitMs ?? 4_000))]);
+}
