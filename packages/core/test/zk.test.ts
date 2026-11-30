@@ -78,6 +78,18 @@ async function resigned(d: ZkDisclosure, change: (s: ZkStatement) => void, vault
   return { ...signZkDisclosure(key, statement, d.proof), anchor: anchorFor(statement) };
 }
 
+/** The text with every long run of hex or base64 (proofs, keys, hashes) taken out. */
+const readable = (text: string) => text.replace(/[A-Za-z0-9+/=_-]{24,}/g, "");
+
+/** Every string and number in a value, deep. */
+function values(v: unknown): string[] {
+  if (typeof v === "string") return [v];
+  if (typeof v === "number" || typeof v === "bigint") return [String(v)];
+  if (Array.isArray(v)) return v.flatMap(values);
+  if (v && typeof v === "object") return Object.values(v).flatMap(values);
+  return [];
+}
+
 describe("encodings", () => {
   it("read days, numbers and texts the same way every time", () => {
     expect(encodeDay("1970-01-01")).toBe(1n << 63n);
@@ -110,8 +122,11 @@ describe("a date, proved with the date hidden", () => {
   it("over 18: checks in full, and the date is nowhere in the proof", async () => {
     const d = await make({ kind: "date", field: "Born", value: "1990-04-02", years: 18, on: "2026-11-28" });
     const text = JSON.stringify(d);
-    expect(text).not.toContain("1990");
-    expect(text).not.toContain(encodeDay("1990-04-02").toString(16));
+    // The proof and its keys are long runs of random digits, where "1990" can turn up by chance; the date must
+    // be nowhere else: not in any readable text, and no value may be the encoded day itself.
+    expect(readable(text)).not.toContain("1990");
+    const day = encodeDay("1990-04-02");
+    expect(values(d).some((v) => /^(0x)?0*[0-9a-f]+$/i.test(v) && BigInt(v.startsWith("0x") ? v : `0x${v}`) === day)).toBe(false);
     const r = await check(parseDisclosure(text) as ZkDisclosure);
     expect(failed(r)).toEqual([]);
     expect(r.ok).toBe(true);

@@ -132,7 +132,8 @@ describe("a date claim", () => {
   it("keeps the date hidden and says plainly who stands behind it", async () => {
     const c = commitFields(memoryFields(passport));
     const d = await made(beforeClaim(c, 2, yearsBefore("2026-11-20", 18), 18));
-    expect(JSON.stringify(d)).not.toContain("1990");
+    // Proofs and keys are long runs of random digits, where "1990" can turn up by chance; outside them it must not.
+    expect(JSON.stringify(d).replace(/[A-Za-z0-9+/=_-]{24,}/g, "")).not.toContain("1990");
     const r = await verifyDisclosure(d, { published: rootsOf(d) });
     expect(r.ok).toBe(true);
     expect(r.claim).toContain("at least 18 years");
