@@ -25,6 +25,10 @@ export const releases: Release[] = [
       "The QHooks check, QHooks' own stored report on the token, is shown beside it as they publish it, with its date, whether it is older than their refresh window, and the checks they did not read, which stay unknown. Sigil reads the stored report only and never starts a scan",
       "A launch page exists before any market listing carries the token, and search finds it by name or contract",
       "The mark says where a token was launched and what its contract enforces on every trade. It is not a verdict on the token, and a team still claims its page to show Verified",
+    ],
+  },
+  {
+    date: "2026-11-30",
     title: "The art on the site now grows with Sigil",
     area: "Site",
     summary:
