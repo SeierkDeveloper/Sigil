@@ -79,7 +79,8 @@ test("the Telegram export is read on the device, and a message in the owner's ch
   const wire = recordBodies(page);
   await createWithWallet(page);
   await openTab(page, "Import");
-  await page.getByText("Telegram", { exact: true }).click();
+  // The source picker's own option: "Telegram" is also in the menu and on the dashboard.
+  await page.getByTestId("import-telegram").check();
   await expect(page.getByTestId("import-telegram")).toBeChecked();
   await page.getByTestId("import-file").setInputFiles({ name: "result.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(telegramExport())) });
   await expect(page.getByText(/How you write is measured here from \d+ messages of your own/)).toBeVisible();
