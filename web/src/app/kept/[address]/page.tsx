@@ -220,7 +220,7 @@ function LaunchRules({ launch, symbol, pools }: { launch: QhooksLaunch; symbol: 
         ) : null}
         <li className="kept-rule">
           <p className="kept-rule-title">Launch liquidity</p>
-          <p className="kept-rule-text">The starting liquidity is held by the QHooks launch contract, which has no way to take it out. Trading fees can still be collected.</p>
+          <p className="kept-rule-text">The starting liquidity is a position the QHooks launch contract holds, and its code has no way to take it out. Trading fees from it can still be collected and go to the launch's payout address, which can change.</p>
           <a href={addressUrl(launch.factory)} target="_blank" rel="noopener noreferrer" className="kept-rule-link">
             <code>{shortAddr(launch.factory)}</code>
           </a>
