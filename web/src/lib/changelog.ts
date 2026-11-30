@@ -11,6 +11,19 @@ export interface Release {
 export const releases: Release[] = [
   {
     date: "2026-11-30",
+    title: "Tokens launched on QHooks, in Sigil Kept",
+    area: "Kept",
+    summary:
+      "Every token launched on QHooks now has a page in Sigil Kept, marked Launched on QHooks with the wallet that launched it. Sigil reads the rules its pool hook enforces from the chain itself and shows each one in plain words.",
+    items: [
+      "A token is marked Launched on QHooks only when its launch transaction holds the launch event of one of QHooks' launch contracts on Robinhood Chain, for that pool and that token",
+      "The creator shown is the wallet named in that event. The creator role can move to another wallet later, and the page says so",
+      "When a launch has a rules contract, Sigil checks that its code is the reviewed QHooks code, reads its settings and checks them against the fingerprint the contract keeps of them. Rules from any other code are not shown",
+      "Each rule that is switched on is shown with its numbers: the anti-snipe charge, the wallet cap, the buy cooldown, the trading charge, the share that funds buy and burn, referrals and more, along with the fixed wallets that share what is left for the creator",
+      "The rules are set once at launch with no way to change them. Sigil reads them again every hour, and a launch whose rules no longer match their first fingerprint is flagged",
+      "New launches are picked up every five minutes from QHooks' launch list, and each one is written as a public record that joins the hourly seal",
+      "A launch page exists before any market listing carries the token, and search finds it by name or contract",
+      "The mark says where a token was launched and what its contract enforces on every trade. It is not a verdict on the token, and a team still claims its page to show Verified",
     title: "The art on the site now grows with Sigil",
     area: "Site",
     summary:

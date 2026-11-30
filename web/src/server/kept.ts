@@ -308,7 +308,9 @@ export interface ListQuery {
 
 /** One page of the public list: listed or verified tokens, never hidden ones. */
 export function listTokens(db: Db, query: ListQuery = {}): { tokens: (KeptToken & { sameCount: number })[]; total: number; page: number; pages: number } {
-  const where = ["hidden = 0", "(listed = 1 OR verified = 1)"];
+  // A token launched on QHooks is found too (keptqhooks.ts), whatever its liquidity.
+  const qhooks = !/^(off|0|false|no)$/i.test(process.env.SIGIL_KEPT_QHOOKS?.trim() ?? "");
+  const where = ["hidden = 0", qhooks ? "(listed = 1 OR verified = 1 OR address IN (SELECT token FROM kept_launches))" : "(listed = 1 OR verified = 1)"];
   const args: (string | number)[] = [];
   if (query.show === "verified") where.push("verified = 1");
   const q = (query.q ?? "").trim().toLowerCase().slice(0, 80);
@@ -718,7 +720,7 @@ export async function refreshListing(db: Db, deps: ListingDeps = {}): Promise<{ 
 
 // ---------------------------------------------------------------- records
 
-export type RecordKind = "claim" | "promise" | "period" | "revoked";
+export type RecordKind = "claim" | "promise" | "period" | "revoked" | "launch";
 
 export interface KeptRecord {
   id: string;

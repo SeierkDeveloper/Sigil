@@ -1610,3 +1610,147 @@
 .kept-admin-gate form .form-actions {
   margin-bottom: 0;
 }
+
+/* ------------------------------------------------------------------ launched on QHooks */
+
+.kept-launchmark {
+  padding: 3px var(--space-2);
+  border: 1px solid var(--color-line-strong);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.kept-launch {
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.kept-launch > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.kept-launch dt {
+  color: var(--color-text-faint);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.kept-launch dd {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  text-align: right;
+}
+
+.kept-launch a {
+  color: var(--color-text);
+}
+
+.kept-launch code {
+  font-size: var(--text-xs);
+}
+
+.kept-launch-note {
+  margin: var(--space-3) 0 0;
+}
+
+.kept-rules-lead {
+  max-width: 640px;
+  margin: 0 0 var(--space-5);
+}
+
+.kept-rules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kept-rule {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  min-width: 0;
+}
+
+.kept-rule-title {
+  margin: 0;
+  color: var(--color-accent);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.kept-rule-text {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.kept-rule-link {
+  margin-top: auto;
+  color: var(--color-text-muted);
+}
+
+.kept-rule-link code,
+.kept-rule-payees code,
+.kept-rules-foot code {
+  font-size: var(--text-xs);
+}
+
+.kept-rule-payees {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.kept-rule-payees li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.kept-rule-payees a {
+  color: var(--color-text-muted);
+}
+
+.kept-rules-foot {
+  margin: var(--space-4) 0 0;
+}
+
+.kept-rules-foot a {
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 640px) {
+  .kept-rules {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* An odd last card takes the whole row, so the grid never ends on a half-empty line. */
+.kept-rules > .kept-rule:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}

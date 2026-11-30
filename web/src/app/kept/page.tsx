@@ -8,6 +8,7 @@ import { getDb } from "@/server/db";
 import { SIGIL_TOKEN } from "@/server/keptseed";
 import { approvedClaim, listTokens, lookupToken, LIST_MIN_USD, type KeptToken, type ListQuery } from "@/server/kept";
 import { promisesFor, tokenScore } from "@/server/keptchain";
+import { isQhooksLaunch } from "@/server/keptqhooks";
 import { day, shortAddr, StatusBadge, usd } from "./shared";
 import { TokenLogo } from "./TokenLogo";
 
@@ -194,6 +195,7 @@ export default async function KeptPage({ searchParams }: { searchParams: Search 
                               <span className="kept-token-name">{t.name}</span>
                               <span className="kept-token-sub">
                                 <span className="kept-token-symbol">{t.symbol}</span>
+                                {isQhooksLaunch(db, t.address) ? <span className="kept-token-same">QHooks</span> : null}
                                 {t.sameCount > 0 ? (
                                   <span className="kept-token-same">
                                     Same name as {t.sameCount} {t.sameCount === 1 ? "other" : "others"}
@@ -208,10 +210,10 @@ export default async function KeptPage({ searchParams }: { searchParams: Search 
                           <CopyButton value={t.address} label="Copy contract address" />
                         </td>
                         <td className="kept-num" data-label="Liquidity">
-                          {usd(t.liquidityUsd)}
+                          {t.pools ? usd(t.liquidityUsd) : <span className="faint">Not listed</span>}
                         </td>
                         <td className="kept-num" data-label="Volume 24h">
-                          {usd(t.volumeUsd)}
+                          {t.pools ? usd(t.volumeUsd) : <span className="faint">Not listed</span>}
                         </td>
                         <td className="kept-status">
                           <StatusBadge verified={t.verified} />

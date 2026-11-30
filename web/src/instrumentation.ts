@@ -24,6 +24,7 @@ export async function register() {
   const { heirsTick } = await import("./server/spaces");
   const { immuneTick } = await import("./server/immune");
   const { keptTick } = await import("./server/keptflow");
+  const { qhooksTick } = await import("./server/keptqhooks");
 
   // Clear words at start for the two mistakes that break a hosted node quietly.
   if (process.env.NODE_ENV === "production" && !serverConfig.origin) {
@@ -135,6 +136,10 @@ export async function register() {
       void keptTick(db)
         .then((summary) => summary && console.log(`[sigil] kept: ${summary}`))
         .catch((err) => console.error("[sigil] kept round failed", err));
+      // Tokens launched on QHooks, every five minutes: each proved by its launch event, its rules read from the chain.
+      void qhooksTick(db)
+        .then((summary) => summary && console.log(`[sigil] kept: ${summary}`))
+        .catch((err) => console.error("[sigil] kept qhooks round failed", err));
       if (anchorStatus().mode === "anchored") await anchorPending(db);
     } catch (err) {
       console.error("[sigil] seal job failed", err);
