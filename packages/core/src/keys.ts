@@ -61,6 +61,8 @@ export const AAD = {
   receipt: (receiptId: string) => `sigil:receipt:${receiptId}`,
   appActing: (appId: string) => `sigil:app-acting:${appId}`,
   actAnswer: (appId: string, actId: string) => `sigil:act-answer:${appId}:${actId}`,
+  proofRequest: (appId: string, requestId: string) => `sigil:proof-request:${appId}:${requestId}`,
+  proofAnswer: (appId: string, requestId: string) => `sigil:proof-answer:${appId}:${requestId}`,
 } as const;
 
 /** SHA-256 hex of a token. The server stores this and never the token itself. */
@@ -207,6 +209,11 @@ export interface AppKeys {
 /** The key that wraps what an app needs to answer as the owner's AI self (rules, model key, ask links). */
 export async function appSelfKey(secret: Uint8Array): Promise<Uint8Array> {
   return hkdf(secret, "sigil:wrap:self");
+}
+
+/** The key an app and the owner's vault share for proof requests and their answers: the server never holds it. */
+export async function appProofKey(secret: Uint8Array): Promise<Uint8Array> {
+  return hkdf(secret, "sigil:wrap:proof");
 }
 
 /** The key that wraps live sync sources (their tokens, folder and cursor) for a connector the owner lets sync in the background. */

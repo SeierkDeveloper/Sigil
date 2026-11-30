@@ -35,6 +35,7 @@ export * from "./negotiate";
 export * from "./disclose";
 export * from "./zk";
 export * from "./zkrun";
+export * from "./proofrequest";
 export * from "./emergency";
 export * from "./agreement";
 export * from "./pack";

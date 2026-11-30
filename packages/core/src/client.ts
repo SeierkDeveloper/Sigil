@@ -11,6 +11,9 @@ import { randomId, importKey } from "./crypto";
 import { cleanProposal, sealProposal, type ProposalDraft, type ProposalVia } from "./inbox";
 import { appKeys, parseAppKey } from "./keys";
 import { search } from "./search";
+import { checkProofAnswer, type DisclosureVerifyOptions, type ProofAnswerResult, type ZkChecker, type ZkDisclosure } from "./disclose";
+import type { RootSource } from "./life";
+import { newProofRequest, openProofAnswer, openProofRequest, proofRequestKey, sealProofRequest, type ProofRequest } from "./proofrequest";
 import { redactMemory } from "./protect";
 import {
   decryptHead,
@@ -340,6 +343,11 @@ export class VaultClient {
     return decodeBoxPublicKey(r.publicKey);
   }
 
+  /** Proof requests: ask the owner a question and receive a proof as the answer, never the value. */
+  get proofs(): ProofRequests {
+    return new ProofRequests({ appId: this.appId, baseUrl: this.baseUrl, fetcher: this.fetcher, secret: this.secret, call: (m, p, b) => this.call(m, p, b) });
+  }
+
   /** Seals a suggested memory on this machine and puts it in the owner's inbox. */
   async propose(draft: ProposalDraft): Promise<{ id: string }> {
     const payload = cleanProposal(draft, this.via);
@@ -348,6 +356,82 @@ export class VaultClient {
     const sealed = sealProposal(publicKey, id, this.appId, payload);
     await this.call("POST", "proposals", { id, sealed });
     return { id };
+  }
+}
+
+/** Where a proof request stands. "expired" once its time ran out before the owner answered. */
+export type ProofRequestState = "waiting" | "answered" | "denied" | "expired";
+
+export interface ProofRequestStatus {
+  state: ProofRequestState;
+  /** The request as this app made it, opened here. */
+  request: ProofRequest;
+  /** The answer, once there is one: a proof of a fact that names this request. Its anchor comes once its hour is sealed. */
+  proof: ZkDisclosure | null;
+  decidedAt: string | null;
+}
+
+interface WireProofRequest {
+  id: string;
+  state: ProofRequestState;
+  box: string;
+  answer: string | null;
+  anchor: ZkDisclosure["anchor"];
+  expiresAt: string;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+/** The roots a Sigil site publishes, read with the given fetcher. */
+export function publishedRoots(baseUrl: string, fetcher: Fetcher = (i, init) => fetch(i, init)): RootSource {
+  const base = baseUrl.replace(/\/$/, "");
+  return async (hours) => {
+    const out = new Map<number, string>();
+    for (let i = 0; i < hours.length; i += 5000) {
+      const res = await fetcher(`${base}/api/seals/roots`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ hours: hours.slice(i, i + 5000) }) });
+      if (!res.ok) throw new Error(`the site answered ${res.status}`);
+      const r = (await res.json()) as { roots: Record<string, string> };
+      for (const [h, root] of Object.entries(r.roots)) out.set(Number(h), root);
+    }
+    return out;
+  };
+}
+
+/**
+ * Asking the owner for a proof, from an app (the connector or a web app with
+ * the SDK). The request is sealed here under a key only this app and the
+ * owner's vault hold, and the answer comes back under the same key.
+ */
+export class ProofRequests {
+  constructor(
+    private readonly client: { appId: string; baseUrl: string; fetcher: Fetcher; secret: Uint8Array; call: <T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown) => Promise<T> },
+  ) {}
+
+  /** Sends a question to the owner's vault, where it waits under Proof until they answer or say no, or it expires. */
+  async ask(input: { question: unknown; purpose: string; expiresInSeconds?: number; nonce?: string }): Promise<ProofRequest> {
+    const r = newProofRequest({ app: this.client.appId, ...input });
+    const box = await sealProofRequest(await proofRequestKey(this.client.secret), r);
+    await this.client.call("POST", "proof-requests", { id: r.id, box, expiresAt: r.expiresAt });
+    return r;
+  }
+
+  /** Where a request stands, with the answer once the owner gave one. */
+  async status(id: string): Promise<ProofRequestStatus> {
+    const { request: w } = await this.client.call<{ request: WireProofRequest }>("GET", `proof-requests/${encodeURIComponent(id)}`);
+    const key = await proofRequestKey(this.client.secret);
+    const request = await openProofRequest(key, this.client.appId, id, w.box);
+    let proof: ZkDisclosure | null = null;
+    if (w.state === "answered" && w.answer) proof = { ...(await openProofAnswer<ZkDisclosure>(key, this.client.appId, id, w.answer)), anchor: w.anchor ?? null };
+    return { state: w.state, request, proof, decidedAt: w.decidedAt };
+  }
+
+  /**
+   * Checks an answer against this app's request: that it answers exactly that
+   * request, its signature, its seal against the site's published roots and,
+   * with a checker for UltraHonk proofs, the zero-knowledge proof itself.
+   */
+  check(proof: ZkDisclosure, request: ProofRequest, opts: { zk?: ZkChecker; onChain?: DisclosureVerifyOptions["onChain"] } = {}): Promise<ProofAnswerResult> {
+    return checkProofAnswer(proof, request, { published: publishedRoots(this.client.baseUrl, this.client.fetcher), onChain: opts.onChain, zk: opts.zk });
   }
 }
 
