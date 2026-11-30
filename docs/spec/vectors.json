@@ -1,6 +1,6 @@
 {
   "format": "sigil-spec-vectors",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "input": {
     "vaultKey": "01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3da",
     "folderKey": "020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4db",
@@ -645,6 +645,24 @@
         "name": "A friend",
         "group": false
       }
+    },
+    "proofRequest": {
+      "canonicalRequest": "{\"app\":\"app-0000001\",\"askedAt\":\"2026-11-28T11:00:00.000Z\",\"expiresAt\":\"2026-11-29T11:00:00.000Z\",\"id\":\"proofreq-0001\",\"nonce\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"purpose\":\"To open an account for adults only\",\"question\":{\"field\":\"Date of birth\",\"kind\":\"age\",\"years\":18},\"v\":1}",
+      "proofKey": "1375ed6a441db4562151df19d0377c12cb843362353c4c4fb9fa0c069cbfb76f",
+      "requestAad": "sigil:proof-request:app-0000001:proofreq-0001",
+      "answerAad": "sigil:proof-answer:app-0000001:proofreq-0001",
+      "question": "Is the owner at least 18 years old?",
+      "canonicalStatement": "{\"claim\":{\"commitment\":\"0x1d61c53f39ee7311be654050fe0368eb102667d1344dd8daa016fddf847acbfb\",\"field\":\"Born\",\"kind\":\"range\",\"max\":\"2008-11-28\",\"min\":null,\"on\":\"2026-11-28\",\"type\":\"date\",\"years\":18},\"issuedAt\":\"2026-11-28T12:00:00.000Z\",\"origin\":\"https://vault.example\",\"periodSeconds\":3600,\"request\":{\"app\":\"app-0000001\",\"appName\":\"Claude\",\"askedAt\":\"2026-11-28T11:00:00.000Z\",\"expiresAt\":\"2026-11-29T11:00:00.000Z\",\"id\":\"proofreq-0001\",\"nonce\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"purpose\":\"To open an account for adults only\",\"question\":{\"field\":\"Date of birth\",\"kind\":\"age\",\"years\":18}},\"signingKey\":\"fqYvWiaG5mX8Rh-HsKbFwNIxeYogfY92MukNUW7NvBM\"}",
+      "hash": "0xb3581e0cf748fa7d1e4ccb3f7b8b9155fcda1f5e5b2dc07ced3d94e13f48a895",
+      "bind": "0x222b32b453b419fff55bfa1bf707883e843e6684ee016ec92197b4256f48a892",
+      "publicInputs": [
+        "0x222b32b453b419fff55bfa1bf707883e843e6684ee016ec92197b4256f48a892",
+        "0x1d61c53f39ee7311be654050fe0368eb102667d1344dd8daa016fddf847acbfb",
+        "0x0000000000000000000000000000000000000000000000000000000000000001",
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0x0000000000000000000000000000000000000000000000008000000000003783"
+      ],
+      "signature": "b5_eDk8wgcU-5yKElSYqrWFNIm1Gl68g5jBOEnpDpoxaHspZcZqgjjayOdBgnxNUhZzd-HZdX0Ku0DKoWzZvAw"
     }
   },
   "sealed": {

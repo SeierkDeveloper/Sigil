@@ -5,6 +5,8 @@ A vault can prove one claim without showing anything else. There are two version
 - **Version 1, selective disclosure**: a statement signed by the vault's Ed25519 signing key (part 5), with its evidence, and the statement's hash sealed in the hour it was made. It is not a zero-knowledge proof: where a claim is the owner's own statement, it says so.
 - **Version 2, zero-knowledge proofs** (since 1.7): the same signed and sealed statement, holding a commitment to one hidden value, and a zero-knowledge proof that the committed value meets the claim. The comparison is computed in the proof and checked by the checker; the value never leaves the owner's device.
 
+Since 1.9 an app can ask the owner a question and receive a version 2 proof as the answer, bound to that one request (proof requests, below).
+
 ## Fields of a memory
 
 The fields of a memory are its title (`Title`), every body line of the form `Name: value` (a name of up to 40 characters starting with a letter, a value of up to 500, the first line of each name only), and the day it was written (`Written`). Each field is committed with its own 32 random bytes of salt:
@@ -113,6 +115,56 @@ Solidity verifiers for the three circuits are in `contracts/src/zk` (generated b
 | A number | The field's name, the bounds and the unit | The number, the memory and every other line of it |
 | One of a list | The field's name and the list | Which entry it is, the memory and every other line of it |
 | A team space | The space's id and the owner's label for it | Which member is proving, when it joined, the space's key, name and memories |
+
+## Proof requests (since 1.9)
+
+An app can ask the owner one question and receive a proof as the answer, never the value. The app holds an app key (part 2); the owner's vault holds the same app's secret. Both derive the proof key, HKDF(secret, `sigil:wrap:proof`), which the server never holds.
+
+### The question
+
+A question is one of five kinds, each answered by one of the circuits above. It has one canonical form, with every key present:
+
+| Kind | Fields | The claim that answers it |
+| --- | --- | --- |
+| `age` | `field` (a hint, or null), `years` (1 to 150) | `range` of type `date` with `years` and `on` the day the statement is signed (`issuedAt`, UTC), `min` null and `max` the age bound |
+| `date` | `field`, `before`, `after` (days, either may be null, not both) | `range` of type `date` with `min` the day after `after` and `max` the day before `before` (or null), and no `years` |
+| `number` | `field`, `min`, `max` (plain decimals as in a claim, either may be null, not both) | `range` of type `number` with the same `min` and `max` |
+| `oneOf` | `field`, `options` (1 to 32 texts, trimmed, spaces collapsed, none twice after normalising) | `oneOf` with the same `options` in the same order |
+| `member` | `space` (a team space's id) | `spaceMember` of that space |
+
+`field` is the app's hint of which line answers it (up to 40 characters), such as `Date of birth`; the owner picks the line, and the claim carries the name of the line picked.
+
+### The request
+
+```json
+{ "v": 1, "id": "<request id>", "app": "<app id>", "question": { "kind": "age", "field": null, "years": 18 },
+  "purpose": "<why the app asks, 1 to 300 characters>", "nonce": "<32 random bytes, hex>",
+  "askedAt": "...", "expiresAt": "..." }
+```
+
+The app sends it as an envelope under the proof key with the AAD `sigil:proof-request:<app id>:<request id>`, with its id and `expiresAt` in the clear (`POST /api/connector/v1/proof-requests`, part 3). A request expires from one minute to seven days after `askedAt`. The site keeps the app's id, the request's id, its expiry and its state (`waiting`, `answered`, `denied`, or `expired` once a waiting request is past its expiry), and nothing of the question or the purpose. It refuses an answer or a refusal after the expiry. The vault opens the request with the app's secret, and must refuse one whose sealed `expiresAt` is not the one the site holds.
+
+### The answer
+
+The owner answers with a version 2 proof whose statement carries, beside the claim, the request it answers:
+
+```json
+"request": { "id", "app", "appName", "question", "purpose", "nonce", "askedAt", "expiresAt" }
+```
+
+`appName` is the app's name as the owner's vault knows it (up to 80 characters); every other field is the request's own. The statement is signed and its hash written to the log as for any proof (a `disclose` entry by `vault`), so the proof's first public input binds it to this request: moved to another request, another app, another nonce or another question, the signature or the proof no longer holds. The vault keeps the proof under the vault key with the owner's other proofs, and sends the app a copy as an envelope under the proof key with the AAD `sigil:proof-answer:<app id>:<request id>`. The app reads it, with the sealed `disclose` entry once its hour is over, from `GET /api/connector/v1/proof-requests/<id>`. A statement without `request` hashes exactly as before 1.9. The `proofRequest` vector shows a canonical request, the proof key and both AADs for the app secret of `input`, and the age statement of `zkStatement` answering it, with its hash, `bind`, public inputs and signature.
+
+A checker of any proof whose statement has `request` must also confirm:
+
+1. the request is well formed, and the claim answers its question exactly, as in the table above;
+2. the statement was signed no later than `expiresAt`, and no earlier than one minute before `askedAt`;
+3. the anchor, when there is one, was sealed no later than one minute after `expiresAt`.
+
+The app that asked must further confirm that `request.app` is its own id and that `id`, `nonce` and `question` are those of the request it made. Until the hour the proof was made in is sealed, every check holds but the anchor; the app asks again after it for the seal.
+
+### What the app learns
+
+The answer to its question and nothing else: the claim (the name of the line the owner picked, and the bound, the list or the space it asked about), signed by the owner's vault and sealed with the hour. A refusal tells it only that the owner said no. The owner's read log holds every question (`asked-<id>`), answer (`answered-<id>`) and refusal (`denied-<id>`) under the app's id (part 4).
 
 ## Limits
 
