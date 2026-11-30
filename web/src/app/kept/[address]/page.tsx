@@ -8,7 +8,7 @@ import { ArrowIcon, GitHubIcon, GlobeIcon, XIcon } from "@/components/icons";
 import { site } from "@/lib/site";
 import { getDb } from "@/server/db";
 import { approvedClaim, claimRecord, getRecord, getToken, KEPT_EXPLORER, lookupToken, recordsFor, sameName, type TokenLink } from "@/server/kept";
-import { launchesOf, ruleLines, type QhooksLaunch } from "@/server/keptqhooks";
+import { launchesOf, qhooksCheckOf, ruleLines, type QhooksCheck, type QhooksLaunch } from "@/server/keptqhooks";
 import { addressUrl, promisesFor, promiseView, tokenScore, txUrl, type PeriodView, type PromiseView } from "@/server/keptchain";
 import { day, dayShort, dayTime, SealedLine, shortAddr, StatusBadge, usd } from "../shared";
 import { TokenLogo } from "../TokenLogo";
@@ -279,6 +279,39 @@ function LaunchBlock({ launch }: { launch: QhooksLaunch }) {
   );
 }
 
+function QhooksCheckBlock({ check }: { check: QhooksCheck | null }) {
+  return (
+    <section className="kept-aside-block" aria-labelledby="qcheck-title">
+      <h2 id="qcheck-title" className="kept-aside-title">
+        The QHooks check
+      </h2>
+      {check?.state === "ready" ? (
+        <>
+          {check.label ? (
+            <p className="kept-qcheck-label">
+              <span className="kept-launchmark">{check.label}</span>
+              <span className="small faint">from QHooks</span>
+            </p>
+          ) : null}
+          {check.reason ? <p className="small muted kept-qcheck-reason">{check.reason}</p> : null}
+          <p className="small faint kept-qcheck-meta">
+            {check.checkedAt ? `Checked by QHooks on ${dayTime(check.checkedAt)}${check.stale ? ", and older than their refresh window" : ""}. ` : null}
+            {check.notRead ? `${check.notRead} ${check.notRead === 1 ? "check was" : "checks were"} not read and ${check.notRead === 1 ? "stays" : "stay"} unknown. ` : null}
+            This is QHooks&apos; own check, shown as they publish it. Sigil does not rate tokens.
+          </p>
+          {check.report ? (
+            <a href={check.report} target="_blank" rel="noopener noreferrer" className="arrow-link small">
+              Read the full report <ArrowIcon />
+            </a>
+          ) : null}
+        </>
+      ) : (
+        <p className="small muted">{check ? "QHooks has no stored check of this token yet." : "Sigil reads QHooks' stored check of this token within the hour."}</p>
+      )}
+    </section>
+  );
+}
+
 export default async function KeptTokenPage({ params }: Params) {
   const { address } = await params;
   const token = await load(address);
@@ -391,6 +424,7 @@ export default async function KeptTokenPage({ params }: Params) {
               )}
             </section>
             {launch ? <LaunchBlock launch={launch} /> : null}
+            {launch ? <QhooksCheckBlock check={qhooksCheckOf(db, token.address)} /> : null}
             {verified ? (
               <section className="kept-aside-block" aria-labelledby="team-title">
                 <h2 id="team-title" className="kept-aside-title">

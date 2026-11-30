@@ -22,6 +22,7 @@ export const releases: Release[] = [
       "Each rule that is switched on is shown with its numbers: the anti-snipe charge, the wallet cap, the buy cooldown, the trading charge, the share that funds buy and burn, referrals and more, along with the fixed wallets that share what is left for the creator",
       "The rules are set once at launch with no way to change them. Sigil reads them again every hour, and a launch whose rules no longer match their first fingerprint is flagged",
       "New launches are picked up every five minutes from QHooks' launch list, and each one is written as a public record that joins the hourly seal",
+      "The QHooks check, QHooks' own stored report on the token, is shown beside it as they publish it, with its date, whether it is older than their refresh window, and the checks they did not read, which stay unknown. Sigil reads the stored report only and never starts a scan",
       "A launch page exists before any market listing carries the token, and search finds it by name or contract",
       "The mark says where a token was launched and what its contract enforces on every trade. It is not a verdict on the token, and a team still claims its page to show Verified",
     title: "The art on the site now grows with Sigil",
