@@ -36,6 +36,7 @@ import { hkdf, randomBytes } from "./crypto";
 import { fromBase64Url, toHex, utf8 } from "./encoding";
 import { canonicalJson } from "./life";
 import { ZK_ARTIFACTS, type ZkCircuitId } from "./zkCircuits";
+import type { ProofRequestBinding } from "./proofrequest";
 
 export { ZK_ARTIFACTS, ZK_CRS, ZK_TOOLCHAIN, type ZkCircuitId } from "./zkCircuits";
 
@@ -181,6 +182,8 @@ export interface ZkStatement {
   signingKey: string;
   issuedAt: string;
   claim: ZkClaim;
+  /** Since 1.9: the app's request this proof answers. Signed with the rest, so the proof holds for that request alone. */
+  request?: ProofRequestBinding;
 }
 
 export interface ZkProof {
@@ -334,11 +337,11 @@ export function parseDay(value: string): string | null {
 
 // ---------------------------------------------------------------- words
 
-function longDay(day: string): string {
+export function longDay(day: string): string {
   return new Date(`${day}T00:00:00.000Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
 
-function longNumber(decimal: string, unit: string | null): string {
+export function longNumber(decimal: string, unit: string | null): string {
   const neg = decimal.startsWith("-");
   const [int, frac] = decimal.replace(/^-/, "").split(".");
   const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (frac ? `.${frac}` : "");
@@ -347,7 +350,7 @@ function longNumber(decimal: string, unit: string | null): string {
   return /^[$€£¥]$/.test(unit) ? `${unit}${n}` : `${n} ${unit}`;
 }
 
-function listWords(items: string[]): string {
+export function listWords(items: string[]): string {
   if (items.length <= 1) return items.join("");
   return `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
 }

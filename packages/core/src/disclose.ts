@@ -57,6 +57,19 @@ import {
   type ZkSecret,
   type ZkStatement,
 } from "./zk";
+import {
+  bindingProblem,
+  claimAnswersQuestion,
+  cleanProofQuestion,
+  describeProofQuestion,
+  proofRequestExpired,
+  proofRequestProblem,
+  requestBinding,
+  PROOF_CLOCK_SKEW_MS,
+  type ProofQuestion,
+  type ProofRequest,
+  type ProofRequestBinding,
+} from "./proofrequest";
 
 export const DISCLOSURE_FORMAT = "sigil-disclosure";
 export const DISCLOSE_APP = "vault";
@@ -326,6 +339,20 @@ export interface DisclosureResult {
   /** What the proof shows the checker, and what it keeps hidden, in short lines. */
   shown: string[];
   hidden: string[];
+  /** Since 1.9: the app's request the proof answers, when it answers one. */
+  request: ProofRequestInfo | null;
+}
+
+/** The request a proof answers, as a checker shows it. */
+export interface ProofRequestInfo {
+  id: string;
+  app: string;
+  appName: string;
+  /** The question in plain words. */
+  question: string;
+  purpose: string;
+  askedAt: string;
+  expiresAt: string;
 }
 
 /** Checks a zero-knowledge proof against a circuit's own verification key. */
@@ -349,6 +376,49 @@ export interface DisclosureVerifyOptions {
   zk?: ZkChecker | "skip";
   /** The site's record of a team space's tag, for a membership proof. */
   spaceTag?: (space: string, epoch: number) => Promise<SpaceTagRecord | null>;
+  /** For the app that asked: the request the proof must answer. A proof for any other request, app or question fails. */
+  expect?: Pick<ProofRequest, "id" | "app" | "nonce" | "question">;
+}
+
+function formatTime(iso: string): string {
+  return new Date(iso).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+}
+
+/** The request a statement names: well formed, answered by the claim, made before it expired. */
+function requestCheck(s: ZkStatement, anchor: SealedEntry | null): { ok: boolean; detail: string } {
+  const b = s.request!;
+  const problem = bindingProblem(b);
+  if (problem) return { ok: false, detail: `The request this proof answers is not well formed: ${problem}` };
+  const answers = claimAnswersQuestion(b.question, s.claim, s.issuedAt);
+  if (answers) return { ok: false, detail: `The proof does not answer the question that was asked. ${answers}` };
+  const end = Date.parse(b.expiresAt);
+  if (Date.parse(s.issuedAt) > end) return { ok: false, detail: `The proof was made after the request expired at ${formatTime(b.expiresAt)}.` };
+  if (Date.parse(s.issuedAt) < Date.parse(b.askedAt) - PROOF_CLOCK_SKEW_MS) return { ok: false, detail: "The proof was made before the request was asked." };
+  if (anchor && Date.parse(anchor.at) > end + PROOF_CLOCK_SKEW_MS) return { ok: false, detail: `The proof was sealed after the request expired at ${formatTime(b.expiresAt)}.` };
+  return {
+    ok: true,
+    detail: `It answers the question ${b.appName} asked on ${formatTime(b.askedAt)}, and was made before the request expired at ${formatTime(b.expiresAt)}. The value was never shared.`,
+  };
+}
+
+/** Whether the proof answers exactly the request the checker expects: the same id, app, nonce and question. */
+function expectCheck(s: ZkStatement, want: NonNullable<DisclosureVerifyOptions["expect"]>): { ok: boolean; detail: string } {
+  const b = s.request;
+  if (!b) return { ok: false, detail: "This proof answers no request: it was not made for this one." };
+  if (b.app !== want.app) return { ok: false, detail: "This proof was made for another app." };
+  if (b.id !== want.id || b.nonce !== want.nonce) return { ok: false, detail: "This proof answers another request, not this one." };
+  let asked: ProofQuestion;
+  try {
+    asked = cleanProofQuestion(want.question);
+  } catch {
+    return { ok: false, detail: "The question expected is not well formed." };
+  }
+  if (JSON.stringify(asked) !== JSON.stringify(b.question)) return { ok: false, detail: "This proof answers another question than the one asked." };
+  return { ok: true, detail: "It is the answer to this request: the same app, request, nonce and question." };
+}
+
+function requestInfo(b: ProofRequestBinding): ProofRequestInfo {
+  return { id: b.id, app: b.app, appName: b.appName, question: describeProofQuestion(b.question), purpose: b.purpose, askedAt: b.askedAt, expiresAt: b.expiresAt };
 }
 
 function anchorCheck(a: SealedEntry | null, hash: string, issuedAt: string, period: number): { ok: boolean; detail: string } {
@@ -467,12 +537,23 @@ async function verifyZkDisclosure(d: ZkDisclosure, opts: DisclosureVerifyOptions
     );
   }
 
+  let request: ProofRequestInfo | null = null;
+  if (s.request !== undefined) {
+    const r = requestCheck(s, d.anchor);
+    add("request", r.ok, r.detail);
+    if (!bindingProblem(s.request)) request = requestInfo(s.request);
+  }
+  if (opts.expect) {
+    const e = expectCheck(s, opts.expect);
+    add("for", e.ok, e.detail);
+  }
+
   const anchor = anchorCheck(d.anchor, zkStatementHash(s), s.issuedAt, period);
   add("anchor", anchor.ok, anchor.detail);
   await compareRoots(checks, anchor.ok && d.anchor ? [{ hour: d.anchor.hour, root: d.anchor.root }] : [], opts);
 
   const parts = problem ? { shown: [], hidden: [] } : zkClaimParts(c);
-  return { ok: checks.every((x) => x.ok), claim: sigOk && !problem ? describeZkClaim(c) : null, attestedBy: problem ? "" : zkAttestedBy(c), checks, zeroKnowledge: true, ...parts };
+  return { ok: checks.every((x) => x.ok), claim: sigOk && !problem ? describeZkClaim(c) : null, attestedBy: problem ? "" : zkAttestedBy(c), checks, zeroKnowledge: true, ...parts, request };
 }
 
 /** Checks a proof on this device. Lookups of published and on-chain roots, and the checker of zero-knowledge proofs, are passed in. */
@@ -538,7 +619,8 @@ export async function verifyDisclosure(d: AnyDisclosure, opts: DisclosureVerifyO
   add("anchor", anchor.ok, anchor.detail);
   await compareRoots(checks, roots, opts);
 
-  return { ok: checks.every((x) => x.ok), claim: sigOk ? describeClaim(c) : null, attestedBy: claimAttestedBy(c), checks, zeroKnowledge: false, ...claimParts(c) };
+  if (opts.expect) add("for", false, "This proof answers no request: it was not made for this one.");
+  return { ok: checks.every((x) => x.ok), claim: sigOk ? describeClaim(c) : null, attestedBy: claimAttestedBy(c), checks, zeroKnowledge: false, ...claimParts(c), request: null };
 }
 
 // ---------------------------------------------------------------- making a version 2 proof
@@ -600,7 +682,12 @@ const hexField = (v: bigint) => "0x" + v.toString(16).padStart(64, "0");
  * a claim the value does not meet. The caller writes the statement's hash into
  * the log (disclosureHash), as for version 1.
  */
-export async function makeZkDisclosure(engine: ZkEngine, key: SigningKey, base: { origin: string; periodSeconds: number; issuedAt?: string }, request: ZkRequest): Promise<ZkDisclosure> {
+export async function makeZkDisclosure(
+  engine: ZkEngine,
+  key: SigningKey,
+  base: { origin: string; periodSeconds: number; issuedAt?: string; answers?: ProofRequestBinding },
+  request: ZkRequest,
+): Promise<ZkDisclosure> {
   const claim = draftZkClaim(request);
   let secret: ZkSecret;
   if (claim.kind === "spaceMember") {
@@ -617,8 +704,73 @@ export async function makeZkDisclosure(engine: ZkEngine, key: SigningKey, base: 
   const problem = zkClaimProblem(claim);
   if (problem) throw new Error(problem);
   const statement: ZkStatement = { origin: base.origin.replace(/\/$/, ""), periodSeconds: base.periodSeconds, signingKey: key.publicKey, issuedAt: base.issuedAt ?? new Date().toISOString(), claim };
+  if (base.answers) {
+    const answers = claimAnswersQuestion(base.answers.question, claim, statement.issuedAt);
+    if (answers) throw new Error(answers);
+    statement.request = base.answers;
+  }
   const circuit = circuitFor(claim);
   const made = await engine.prove(circuit, zkWitnessInputs(statement, secret));
   if (made.publicInputs.join() !== zkPublicInputs(statement).join()) throw new Error("The proof was made for other public values than the claim's.");
   return signZkDisclosure(key, statement, { system: ZK_PROOF_SYSTEM, circuit, bytes: toBase64Url(made.proof) });
+}
+
+// ---------------------------------------------------------------- answering an app's request
+
+/** What answers a request: a line of a memory, or the key of the team space asked about. The value stays on this device. */
+export type ProofAnswerInput = { field: string; value: string } | { space: { label: string; epoch: number; key: bigint } };
+
+/** The claim a request asks for, made from the line the owner picked: for showing it in words before the proof is made. */
+export function zkRequestFor(question: ProofQuestion, input: ProofAnswerInput, day: string): ZkRequest {
+  if (question.kind === "member") {
+    if (!("space" in input)) throw new Error("A membership question is answered with the space's key.");
+    return { kind: "spaceMember", space: question.space, label: input.space.label, epoch: input.space.epoch, key: input.space.key };
+  }
+  if (!("field" in input)) throw new Error("This question is answered with a line of a memory.");
+  const { field, value } = input;
+  if (question.kind === "age") return { kind: "date", field, value, years: question.years, on: day };
+  if (question.kind === "date") return { kind: "date", field, value, before: question.before, after: question.after };
+  if (question.kind === "number") return { kind: "number", field, value, min: question.min, max: question.max };
+  return { kind: "oneOf", field, value, options: question.options };
+}
+
+/**
+ * Answers an app's request with a version 2 proof made on this device. Refuses
+ * an expired request, and a line that does not meet the question. The statement
+ * names the request (id, app, nonce, question, purpose and times), so the proof
+ * answers this request alone. The caller writes the statement's hash into the
+ * log, as for any proof, and seals the proof for the app.
+ */
+export async function answerProofRequest(
+  engine: ZkEngine,
+  key: SigningKey,
+  base: { origin: string; periodSeconds: number; now?: number },
+  request: ProofRequest,
+  appName: string,
+  input: ProofAnswerInput,
+): Promise<ZkDisclosure> {
+  const problem = proofRequestProblem(request);
+  if (problem) throw new Error(problem);
+  const now = base.now ?? Date.now();
+  if (proofRequestExpired(request, now)) throw new Error("This request has expired. It can no longer be answered.");
+  const issuedAt = new Date(now).toISOString();
+  return makeZkDisclosure(engine, key, { origin: base.origin, periodSeconds: base.periodSeconds, issuedAt, answers: requestBinding(request, appName) }, zkRequestFor(request.question, input, issuedAt.slice(0, 10)));
+}
+
+/** What the app learns from checking an answer. */
+export interface ProofAnswerResult extends DisclosureResult {
+  /** True when every check holds but the seal: the hour the proof was made in is not over yet. Ask again after it. */
+  pendingSeal: boolean;
+}
+
+/**
+ * Checks an answer against the request the app made: the proof, its signature,
+ * that it answers exactly this request (id, app, nonce and question), that it
+ * was made before the request expired, and its seal. The zero-knowledge proof is
+ * checked with the checker passed in; without one, that check fails.
+ */
+export async function checkProofAnswer(d: AnyDisclosure, request: Pick<ProofRequest, "id" | "app" | "nonce" | "question">, opts: DisclosureVerifyOptions = {}): Promise<ProofAnswerResult> {
+  const r = await verifyDisclosure(d, { ...opts, expect: request });
+  const failing = r.checks.filter((c) => !c.ok);
+  return { ...r, pendingSeal: !d.anchor && failing.length > 0 && failing.every((c) => c.name === "anchor") };
 }
