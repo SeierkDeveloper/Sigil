@@ -37,6 +37,7 @@ import { AgentMemory } from "./agent";
 import { SyncWorker } from "./sync";
 import { ActingClient } from "./acting";
 import { OwnerAsker, TelegramNode } from "./telegram";
+import { ProofAsker } from "./proofs";
 
 function fail(message: string): never {
   process.stderr.write(`sigil-connector: ${message}\n`);
@@ -53,7 +54,7 @@ function help(): never {
     [
       `sigil-connector ${CONNECTOR_VERSION}`,
       "",
-      "Reads your Sigil vault for MCP clients, suggests memories to its inbox, and lets an AI app ask before it acts for you. Decrypts and encrypts on this machine.",
+      "Reads your Sigil vault for MCP clients, suggests memories to its inbox, lets an AI app ask before it acts for you, and asks you for proofs instead of your data. Decrypts and encrypts on this machine.",
       "",
       "Environment:",
       "  SIGIL_APP_KEY   app key from your vault (Apps, Connect an app)",
@@ -249,7 +250,7 @@ async function main() {
   const acting = new ActingClient(reader);
   const serve = () => {
     const agent = isAgent ? new AgentMemory(reader) : undefined;
-    const server = createServer(reader, self, agent, acting, new OwnerAsker(reader));
+    const server = createServer(reader, self, agent, acting, new OwnerAsker(reader), new ProofAsker(reader));
     if (agent) agent.name = () => server.server.getClientVersion()?.name?.slice(0, 80) || "An agent";
     return server;
   };

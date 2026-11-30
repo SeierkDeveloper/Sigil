@@ -9,7 +9,8 @@ await build({
   target: "node20",
   format: "esm",
   // Installed as normal dependencies; everything else (the Sigil core) is bundled in.
-  external: ["@modelcontextprotocol/sdk", "zod", "onnxruntime-web", "@huggingface/tokenizers"],
+  // Barretenberg is loaded only when it is installed next to the connector, to check a proof's zero-knowledge part.
+  external: ["@modelcontextprotocol/sdk", "zod", "onnxruntime-web", "@huggingface/tokenizers", "@aztec/bb.js"],
   banner: { js: "#!/usr/bin/env node" },
   legalComments: "none",
   logLevel: "warning",

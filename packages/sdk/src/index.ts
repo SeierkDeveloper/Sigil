@@ -7,10 +7,46 @@
 // that page's exact origin. With the key, the app reads the chosen folders and
 // decrypts them here, in the person's browser. Every read lands in their read
 // log, and they can revoke the app at any time under Apps.
+//
+// With the same key, the app can ask the person one question and receive a
+// proof as the answer, never the data: whether they are at least an age,
+// whether a number of theirs is above a bound, whether a line of theirs is one
+// of a list, or whether they belong to a team space. They answer in their vault
+// with a proof made on their device, or say no.
 
-import { parseAppKey, VaultClient, type FolderInfo, type FullMemory, type ProposalDraft, type SearchResult } from "@sigil/core";
+import {
+  parseAppKey,
+  VaultClient,
+  type FolderInfo,
+  type FullMemory,
+  type ProofAnswerResult,
+  type ProofQuestion,
+  type ProofRequest,
+  type ProofRequestState,
+  type ProofRequestStatus,
+  type ProposalDraft,
+  type SearchResult,
+  type ZkChecker,
+  type ZkDisclosure,
+} from "@sigil/core";
 
-export type { FolderInfo, FullMemory, ProposalDraft, SearchResult };
+export type { FolderInfo, FullMemory, ProofAnswerResult, ProofQuestion, ProofRequest, ProofRequestState, ProofRequestStatus, ProposalDraft, SearchResult, ZkChecker, ZkDisclosure };
+
+/** A question as an app writes it: the kinds a proof can answer. Numbers may be written with thousands separators. */
+export type ProofQuestionInput =
+  | { kind: "age"; years: number; field?: string }
+  | { kind: "date"; before?: string; after?: string; field?: string }
+  | { kind: "number"; min?: string | number; max?: string | number; field?: string }
+  | { kind: "oneOf"; options: string[]; field?: string }
+  | { kind: "member"; space: string };
+
+export interface RequestProofOptions {
+  question: ProofQuestionInput;
+  /** Why you ask, in plain words: the person reads it before deciding. */
+  purpose: string;
+  /** How long they have to answer, from 1 minute to 7 days. One day when left out. */
+  expiresInMinutes?: number;
+}
 
 export class SigilAccessError extends Error {
   constructor(
@@ -138,5 +174,32 @@ export class SigilClient {
   /** Suggests a memory to the person's inbox, sealed here for their vault. Needs their permission. */
   suggest(draft: ProposalDraft): Promise<{ id: string }> {
     return this.client.propose(draft);
+  }
+
+  /**
+   * Asks the person one question, answered with a proof, never the data. The
+   * request is sealed here under a key only your app and their vault hold, and
+   * waits under Proof in their vault. Keep the request it returns: you check
+   * the answer against it.
+   */
+  requestProof(opts: RequestProofOptions): Promise<ProofRequest> {
+    return this.client.proofs.ask({ question: opts.question, purpose: opts.purpose, expiresInSeconds: opts.expiresInMinutes === undefined ? undefined : opts.expiresInMinutes * 60 });
+  }
+
+  /** Where a request stands: waiting, answered (with the proof), denied or expired. */
+  proofAnswer(id: string): Promise<ProofRequestStatus> {
+    return this.client.proofs.status(id);
+  }
+
+  /**
+   * Checks an answer against your request: that it answers exactly that
+   * request of your app, that it was made before the request expired, its
+   * signature, and its seal against the roots their Sigil site publishes. Pass
+   * a checker of UltraHonk proofs (for example one built on @aztec/bb.js) to
+   * check the zero-knowledge proof itself; without one that check fails, and the
+   * proof can be checked on their site's verify page.
+   */
+  checkProof(proof: ZkDisclosure, request: ProofRequest, opts: { zk?: ZkChecker } = {}): Promise<ProofAnswerResult> {
+    return this.client.proofs.check(proof, request, opts);
   }
 }

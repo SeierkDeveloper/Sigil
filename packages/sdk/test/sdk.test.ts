@@ -123,6 +123,57 @@ describe("SigilClient", () => {
   });
 });
 
+describe("proof requests", () => {
+  it("ask a question sealed for the vault, read the answer and check it against the request", async () => {
+    vi.useRealTimers();
+    const { answerProofRequest, openProofRequest, proofRequestKey, sealProofAnswer, vaultSigningKey } = await import("@sigil/core");
+    const { hash, prove, closeBb } = await import("../../core/test/fixtures/zk");
+    const vaultKey = await importKey(newVaultKey());
+    const app = await createApp(vaultKey, { name: "Shop (shop.example)", kind: "web" }, []);
+    const secret = await secretOf(app.appKey);
+    const key = await proofRequestKey(secret);
+    const stored = new Map<string, { box: string; expiresAt: string; answer: string | null }>();
+    const sent: string[] = [];
+    const fetcher: Fetcher = async (input, init = {}) => {
+      const url = new URL(input);
+      if (typeof init.body === "string") sent.push(init.body);
+      if (init.method === "POST" && url.pathname.endsWith("/proof-requests")) {
+        const b = JSON.parse(String(init.body)) as { id: string; box: string; expiresAt: string };
+        stored.set(b.id, { box: b.box, expiresAt: b.expiresAt, answer: null });
+        return Response.json({ request: { id: b.id, state: "waiting" } }, { status: 201 });
+      }
+      const m = /\/proof-requests\/([^/]+)$/.exec(url.pathname);
+      if (m && stored.has(m[1])) {
+        const r = stored.get(m[1])!;
+        return Response.json({ request: { id: m[1], state: r.answer ? "answered" : "waiting", box: r.box, answer: r.answer, anchor: null, expiresAt: r.expiresAt, createdAt: "", decidedAt: null } });
+      }
+      return new Response("", { status: 404 });
+    };
+    const client = new SigilClient({ vault: VAULT, appKey: app.appKey, fetch: fetcher });
+    const asked = await client.requestProof({ question: { kind: "number", field: "Income", min: "50,000" }, purpose: "CANARY: a rental check", expiresInMinutes: 60 });
+    expect(asked.question).toEqual({ kind: "number", field: "Income", min: "50000", max: null });
+    expect(sent.join("\n")).not.toContain("CANARY");
+    expect((await client.proofAnswer(asked.id)).state).toBe("waiting");
+
+    // The owner's vault opens it with the key it shares with the app, and answers.
+    const opened = await openProofRequest(key, asked.app, asked.id, stored.get(asked.id)!.box);
+    const signing = await vaultSigningKey(Uint8Array.from({ length: 32 }, (_, i) => i + 3));
+    const proof = await answerProofRequest({ hash, prove }, signing, { origin: VAULT, periodSeconds: 3600 }, opened, "Shop", { field: "Income", value: "87,350" });
+    stored.get(asked.id)!.answer = await sealProofAnswer(key, asked.app, asked.id, proof);
+
+    const status = await client.proofAnswer(asked.id);
+    expect(status.state).toBe("answered");
+    expect(status.proof?.statement.request).toMatchObject({ id: asked.id, appName: "Shop", nonce: asked.nonce });
+    const checked = await client.checkProof(status.proof!, asked, { zk: { verify: async () => true } });
+    expect(checked.pendingSeal).toBe(true);
+    expect(checked.claim).toBe("Income is at least 50,000");
+    // Asked again, the first answer is not the answer to the second request.
+    const again = await client.requestProof({ question: { kind: "number", field: "Income", min: 50000 }, purpose: "A rental check" });
+    expect((await client.checkProof(status.proof!, again, { zk: { verify: async () => true } })).checks.find((c) => c.name === "for")?.ok).toBe(false);
+    await closeBb();
+  }, 60_000);
+});
+
 async function secretOf(appKey: string) {
   const { parseAppKey } = await import("@sigil/core");
   return parseAppKey(appKey).secret;
