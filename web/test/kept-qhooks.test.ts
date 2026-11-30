@@ -9,7 +9,7 @@ import { harness, type Harness } from "./helpers";
 import { setDb } from "../src/server/db";
 import { getToken, listTokens } from "../src/server/kept";
 import type { Rpc } from "../src/server/keptchain";
-import { cloneTarget, duration, launchesOf, proveLaunch, qhooksTick, readRules, ruleLines, type RulesConfig } from "../src/server/keptqhooks";
+import { cloneTarget, duration, launchesOf, parseCheck, qhooksCheckOf, proveLaunch, qhooksTick, readRules, ruleLines, type RulesConfig } from "../src/server/keptqhooks";
 import fixture from "./fixtures/qhooks-launch.json";
 
 const TOKEN = "0x20429af7ca3b0ce4d99edbaa0693f26c5df05195";
@@ -48,10 +48,23 @@ function feed(rows: Record<string, unknown>[]) {
     const url = String(input);
     urls.push(url);
     if (url.includes("/launches?")) return new Response(JSON.stringify({ version: 1, launches: rows, nextCursor: null }), { status: 200 });
+    if (url.includes("/api/qproof/latest?")) return new Response(JSON.stringify(qproof), { status: 200 });
     return new Response("[]", { status: 200 });
   }) as typeof fetch;
   return Object.assign(f, { urls });
 }
+
+const qproof = {
+  version: 2,
+  state: "ready",
+  verdict: { level: "clear", label: "Clear", reason: "No red flags in the checks that were read <b>7 optional checks</b> were not read." },
+  freshness: { stale: true },
+  notChecked: [{ id: "holders" }, { id: "source" }],
+  links: { report: `https://qhooks.com/proof/robinhood/${TOKEN}`, reportVersion: null },
+  checkedAt: "2026-11-30T03:12:55.535Z",
+  stale: true,
+  cachedOnly: true,
+};
 
 const row = (over: Record<string, unknown> = {}) => ({
   kind: "qhooks-simple-launch",
@@ -122,6 +135,14 @@ describe("the rules", () => {
   });
 });
 
+describe("the QHooks check", () => {
+  it("keeps unknown as unknown, and links only to a QHooks report page", () => {
+    expect(parseCheck({ state: "not_checked", verdict: { label: "Partly checked" }, links: { report: null } }, 0)).toMatchObject({ state: "not_checked", label: null, report: null, checkedAt: null });
+    expect(parseCheck({ ...qproof, links: { report: "https://evil.example/proof" } }, 0)!.report).toBeNull();
+    expect(parseCheck({ state: "queued" }, 0)).toBeNull();
+  });
+});
+
 describe("the round", () => {
   it("gives a proved launch a token page, its rules and a sealed record, and finds it in search", async () => {
     const rpc = node();
@@ -138,6 +159,9 @@ describe("the round", () => {
     expect(getToken(h.db, TOKEN)).toMatchObject({ name: "QHOOKS", pools: 0, listed: false });
     expect(listTokens(h.db, { q: "qhooks" }).tokens.map((t) => t.address)).toEqual([TOKEN]);
     expect(f.urls[0]).toContain("chain=4663");
+    // QHooks' own check, read with cached_only=1 (never starts a scan), kept as they publish it.
+    expect(f.urls.some((u) => u.includes(`/api/qproof/latest?chain=robinhood&address=${TOKEN}&cached_only=1`))).toBe(true);
+    expect(qhooksCheckOf(h.db, TOKEN)).toMatchObject({ state: "ready", label: "Clear", stale: true, notRead: 2, report: `https://qhooks.com/proof/robinhood/${TOKEN}` });
 
     // The next round within five minutes does nothing; a forced one reads nothing new and records nothing twice.
     expect(await qhooksTick(h.db, { rpc, fetch: f })).toBeNull();

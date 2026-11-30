@@ -105,6 +105,13 @@ export function trackQhooks(db: Db): void {
       record_id TEXT
     ) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS kept_launches_by_token ON kept_launches (token, launched_at);
+
+    -- QHooks' own stored check of a launched token (QProof), read once an hour, shown as theirs.
+    CREATE TABLE IF NOT EXISTS kept_qproof (
+      token TEXT PRIMARY KEY,
+      body TEXT NOT NULL,
+      fetched_at INTEGER NOT NULL
+    ) WITHOUT ROWID;
   `);
 }
 
@@ -388,6 +395,65 @@ export function ruleLines(config: RulesConfig, symbol: string): RuleLine[] {
   return out;
 }
 
+// ---------------------------------------------------------------- the QHooks check (QProof)
+
+export interface QhooksCheck {
+  /** "ready" with a stored report, "not_checked" when QHooks has none yet. */
+  state: "ready" | "not_checked";
+  label: string | null;
+  level: string | null;
+  reason: string | null;
+  checkedAt: string | null;
+  stale: boolean;
+  /** Checks QHooks did not read in this report. They stay unknown, never a pass. */
+  notRead: number;
+  report: string | null;
+  fetchedAt: number;
+}
+
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim().slice(0, max) || null : null);
+
+/** The parts of a stored QProof report the page shows. Anything missing stays missing. */
+export function parseCheck(body: Row, fetchedAt: number): QhooksCheck | null {
+  const state = body.state === "ready" ? "ready" : body.state === "not_checked" ? "not_checked" : null;
+  if (!state) return null;
+  const verdict = (body.verdict ?? {}) as Row;
+  const links = (body.links ?? {}) as Row;
+  const report = typeof links.report === "string" && /^https:\/\/qhooks\.com\/proof\/robinhood\/0x[0-9a-f]{40}$/i.test(links.report) ? links.report : null;
+  const checkedAt = typeof body.checkedAt === "string" && Number.isFinite(Date.parse(body.checkedAt)) ? body.checkedAt : null;
+  return {
+    state,
+    label: state === "ready" ? text(verdict.label, 40) : null,
+    level: state === "ready" ? text(verdict.level, 20) : null,
+    reason: state === "ready" ? text(verdict.reason, 300) : null,
+    checkedAt,
+    stale: body.stale === true,
+    notRead: Array.isArray(body.notChecked) ? body.notChecked.length : 0,
+    report,
+    fetchedAt,
+  };
+}
+
+export function qhooksCheckOf(db: Db, token: string): QhooksCheck | null {
+  if (!qhooksConfig.on || !isAddress(token)) return null;
+  const r = db.prepare("SELECT body, fetched_at FROM kept_qproof WHERE token = ?").get(token.toLowerCase()) as Row | undefined;
+  if (!r) return null;
+  try {
+    return parseCheck(JSON.parse(String(r.body)) as Row, Number(r.fetched_at));
+  } catch {
+    return null;
+  }
+}
+
+/** Reads QHooks' stored report for a token: the free read that never starts a scan (cached_only=1). */
+export async function readCheck(f: Fetch, token: string): Promise<Row | null> {
+  const base = qhooksConfig.feedUrl.replace(/\/api\/v1$/, "");
+  const res = await f(`${base}/api/qproof/latest?chain=robinhood&address=${token}&cached_only=1`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) return null;
+  const body = (await res.json()) as Row;
+  return parseCheck(body, 0) ? body : null;
+}
+
 // ---------------------------------------------------------------- the round
 
 let running = false;
@@ -504,6 +570,15 @@ export async function qhooksTick(db: Db, deps: QhooksDeps = {}): Promise<string 
         db.prepare("UPDATE kept_launches SET rules_state = COALESCE(rules_state, 'error'), rules_error = ?, rules_at = ? WHERE pool_id = ?").run((err as Error).message.slice(0, 200), nowMs, l.poolId);
       }
       reread++;
+    }
+
+    // QHooks' own check of each launched token, once an hour.
+    const checks = db.prepare("SELECT DISTINCT token FROM kept_launches WHERE token NOT IN (SELECT token FROM kept_qproof WHERE fetched_at >= ?) LIMIT 100").all(nowMs - RULES_EVERY_MS + 60_000) as Row[];
+    for (const { token } of checks) {
+      const body = await readCheck(f, String(token)).catch(() => null);
+      if (!body) continue;
+      const keep = { state: body.state, verdict: body.verdict, checkedAt: body.checkedAt, stale: body.stale, notChecked: body.notChecked, links: body.links };
+      db.prepare("INSERT INTO kept_qproof (token, body, fetched_at) VALUES (?, ?, ?) ON CONFLICT (token) DO UPDATE SET body = excluded.body, fetched_at = excluded.fetched_at").run(String(token), JSON.stringify(keep), nowMs);
     }
 
     // A sealed record for each launch once its rules are read (or it has none).
