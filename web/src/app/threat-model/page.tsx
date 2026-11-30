@@ -318,6 +318,16 @@ const notCovered = [
       "A zero-knowledge proof shows that the value the vault committed to meets the claim, computed by whoever checks it, but the value is still the vault's own statement, signed and sealed: nobody checked the passport. A proof of a team space rests on this site's record of the space's key; proofs of sealed history are checked in full against the seals.",
   },
   {
+    threat: "An app replays a proof you gave it, or shows it to another app",
+    answer:
+      "A proof that answers an app's request names that request: the app, the request's id and nonce, the question and when it expires. Checked for another request, another app or another question, it fails. Whoever sees it can still read the one claim it proves.",
+  },
+  {
+    threat: "The server reads or changes an app's question for a proof",
+    answer:
+      "The question and your answer travel under a key derived from the app's secret, which the server never holds; a changed request does not open in your vault. The server can still hold a request back, or tell the app you said no.",
+  },
+  {
     threat: "Anyone who sees your lock screen",
     answer:
       "That is what the emergency card is for: whoever scans it reads it. A phone that opened it may keep its ciphertext, and the key is in that phone's history; issue a new code to make both useless.",
@@ -372,13 +382,13 @@ const parties = [
   { who: "You", sees: "Everything in your vault, your read log with its salts, and every app's permissions.", not: "Other people's vaults." },
   {
     who: "Sigil's server",
-    sees: "Ciphertext, ids, sizes, times, which app may read which folder, the read log, your passkey's public key or wallet address, how often an ask link is used, when an expiring memory is to be deleted, and for each step your self takes or asks about, its area, its state and when.",
-    not: "Titles, bodies, tags, folder names, app names, search words, any key, your model key, your rules, ask link questions and answers, what kind a protected folder is, your sync sign-ins, mail, events, files and messages, what two selves say to each other, drafts of your AI self, your thresholds and ranges, what a step of your self is about and your answer to it, your wallet rules, your emergency card, the text of an agreement, your storage tokens and where your bundles are, what a capture key sends (unless you allowed it plain text), a session's intake and conversation, shared memory, anything you say by voice.",
+    sees: "Ciphertext, ids, sizes, times, which app may read which folder, the read log, your passkey's public key or wallet address, how often an ask link is used, when an expiring memory is to be deleted, and for each step your self takes or asks about, its area, its state and when, and for each proof an app asks for, which app, when it expires and whether you answered.",
+    not: "Titles, bodies, tags, folder names, app names, search words, any key, your model key, your rules, ask link questions and answers, what kind a protected folder is, your sync sign-ins, mail, events, files and messages, what two selves say to each other, drafts of your AI self, your thresholds and ranges, what a step of your self is about and your answer to it, an app's question for a proof and the proof you answer with, your wallet rules, your emergency card, the text of an agreement, your storage tokens and where your bundles are, what a capture key sends (unless you allowed it plain text), a session's intake and conversation, shared memory, anything you say by voice.",
   },
   {
     who: "A connected app",
-    sees: "The folders you granted it, decrypted on your computer by the connector, and, when you let it act, your thresholds and ranges and your answers to its steps.",
-    not: "Any other folder, your other apps, your keys, and anything at all once revoked.",
+    sees: "The folders you granted it, decrypted on your computer by the connector, when you let it act, your thresholds and ranges and your answers to its steps, and the proofs you answer its questions with: the one claim each proves.",
+    not: "Any other folder, your other apps, your keys, the value behind a proof, and anything at all once revoked.",
   },
   {
     who: "Someone with your ask link",

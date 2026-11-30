@@ -137,7 +137,8 @@ export default function VerifyPage() {
                 <li>
                   <strong>A proof of a fact.</strong> One claim, signed by the vault&apos;s key, and the statement sealed in the hour it was made. A date, an age, a number,
                   one of a list or a team space comes with a zero-knowledge proof: this page checks it, so the comparison is computed here while the value stays hidden. A
-                  single field is shown as written, and sealed history is checked in full from two sealed hours.
+                  single field is shown as written, and sealed history is checked in full from two sealed hours. A proof an app asked for also shows the question, who
+                  asked, when and why, and is checked to answer that question and to have been made before the request expired.
                 </li>
                 <li>
                   <strong>A sealed agreement.</strong> The text and both parties hash to the fingerprint both vaults signed, and the fingerprint is in the seal of the hour it was

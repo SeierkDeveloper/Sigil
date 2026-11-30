@@ -11,6 +11,24 @@ export interface Release {
 export const releases: Release[] = [
   {
     date: "2026-11-30",
+    title: "Apps ask, you answer with a proof",
+    area: "Proof",
+    summary:
+      "An app you connected can now ask you a question and receive a proof as the answer, never the data. You see who asks, what and why, and answer with a zero-knowledge proof made in your browser, or say no. This is the second part of stage 04 of the roadmap, Proofs that show nothing.",
+    items: [
+      "An app asks one question with the request_proof tool of the connector (0.8.0) or with the SDK (0.2.0): whether you are at least an age, whether a date or a number of yours is past a bound, whether a line of yours is one of a list, or whether you belong to a team space",
+      "It says why it asks and sets how long you have to answer, at most seven days. The question travels under a key only that app and your vault hold; the server keeps who asked, when it expires and whether you answered, and nothing of the question",
+      "Under Proof, each request shows who asks, the question in plain words, why, and what the app will see and what stays with you. Pick the memory and the line that answer it and the proof is made in your browser, or say no",
+      "The proof names the request it answers: the app, the request and its nonce, and the question. Checked for another request or another app, it fails",
+      "The app gets the proof and checks it on its side; the connector also checks the zero-knowledge part when Barretenberg is installed next to it, and says so when it is not",
+      "The verify page shows a proof that answers a request with the question, who asked, when, why, and that the value was never shared",
+      "An expired request cannot be answered, and every question, answer and no is in your read log, sealed with the hour",
+      "The value is still what you wrote in your vault: the proof shows that it meets the question, not that anyone else checked it",
+      "Open standard 1.9.0 describes proof requests and what a checker confirms of an answer, with a new test vector",
+    ],
+  },
+  {
+    date: "2026-11-30",
     title: "Tokens launched on QHooks, in Sigil Kept",
     area: "Kept",
     summary:

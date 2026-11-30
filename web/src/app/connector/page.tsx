@@ -9,7 +9,7 @@ import { site } from "@/lib/site";
 export const metadata: Metadata = {
   title: "Connector",
   description:
-    "The Sigil connector: a small MCP server that runs on your computer, decrypts there, searches by meaning there, and gives AI apps four tools that read, one that suggests memories to your inbox, one that asks your AI self, and four that let them ask before they act for you.",
+    "The Sigil connector: a small MCP server that runs on your computer, decrypts there, searches by meaning there, and gives AI apps four tools that read, one that suggests memories to your inbox, one that asks your AI self, four that let them ask before they act for you, and one that asks you for a proof instead of your data.",
 };
 
 const tools = [
@@ -153,6 +153,22 @@ Say: I can do 1050 EUR.
 Step id: Qm7cX2pL9vB4nK1d
 After you sent it, call report_action with this id.`,
   },
+  {
+    name: "request_proof",
+    title: "Ask the user for a proof",
+    text: "Asks you one question and gets a proof as the answer, never the value: whether you are at least an age, whether a date or a number of yours is past a bound, whether a line of yours is one of a list, or whether you belong to a team space. It waits under Proof in your vault until you answer or say no. The answer is checked on your computer: it answers this request of this app alone.",
+    args: [
+      ["kind", "age, date, number, oneOf or member, with years, before and after, min and max, options, or space."],
+      ["purpose", "Why the app asks, in plain words. You read it before deciding."],
+      ["field, expires_in_minutes", "Optional. Which line answers it, as a hint; how long you have to answer (one day by default, at most seven)."],
+      ["id, wait_seconds", "Instead of a question: a request made before, to get your answer, waiting up to that long."],
+    ] as [string, string][],
+    logged: "That the app asked, and that you answered or said no. The question travels under a key only the app and your vault hold.",
+    example: `The user answered "Is the owner at least 18 years old?" with a proof: Born is on or before 30 November 2008: at least 18 years on 30 November 2026.
+It answers this request and no other: this app, this request and its nonce, this question, made before the request expired. The value itself was never shared, with you or anyone.
+The zero-knowledge proof was checked here, against the circuit's own verification key.
+Its seal was checked against the roots the site publishes.`,
+  },
 ];
 
 const settings: [string, string][] = [
@@ -266,11 +282,11 @@ export default function ConnectorPage() {
         <section className="page-section" aria-labelledby="tools-title">
           <div className="section-header">
             <h2 id="tools-title" className="section-title">
-              Four tools that read, one that suggests, one that answers as you, four that ask before acting
+              Four tools that read, one that suggests, one that answers as you, four that ask before acting, one that asks for a proof
             </h2>
             <p className="section-lead">
               The tools that read, ask_self and get_thresholds are marked read only for the AI app. The four for acting work only for an app you let act, under
-              Limits, and need no Google client on this site. The answers below are the plain text an app receives, in the connector&apos;s own format.
+              Limits, and need no Google client on this site. request_proof works for any app you connected: you answer each request yourself, or say no. The answers below are the plain text an app receives, in the connector&apos;s own format.
             </p>
           </div>
           <div className="tools">

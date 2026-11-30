@@ -352,12 +352,22 @@ export default function Docs() {
                     </td>
                     <td>A step of your AI self in negotiation.</td>
                   </tr>
+                  <tr>
+                    <td>
+                      <code>request_proof</code>
+                    </td>
+                    <td>
+                      Asks you one question, such as whether you are at least 18 or an income is at least a number, with a <code>purpose</code> you read. It
+                      waits under Proof until you answer with a proof or say no. With an <code>id</code>, your answer, checked on the app&apos;s side.
+                    </td>
+                    <td>That the app asked, and that you answered or said no.</td>
+                  </tr>
                 </tbody>
               </table>
             </div>
             <p>
               No tool changes or deletes a memory. A suggestion becomes a memory only when you approve it. The four tools for acting work only for an app you let
-              act; each step is decided on your computer against your thresholds.
+              act; each step is decided on your computer against your thresholds. A proof request is answered only by you, one request at a time.
             </p>
           </section>
 
@@ -1284,6 +1294,19 @@ if (r.rank >= 2) {
               memory says, committed and signed by your vault; nobody else checked it. A team space rests on this site&apos;s record of the space&apos;s key, sealed
               history on the site&apos;s seals, and one field is shown as you wrote it.
             </p>
+            <h3>Apps ask, you answer with a proof</h3>
+            <p>
+              An app you connected can ask you one question and receive a proof as the answer, never the data: whether you are at least an age, whether a date or a
+              number of yours is past a bound, whether a line of yours is one of a list, or whether you belong to a team space. It asks with the connector&apos;s{" "}
+              <code>request_proof</code> tool or the SDK&apos;s <code>requestProof</code>, says why, and sets how long you have to answer, at most seven days. The
+              question travels under a key only the app and your vault hold; the server keeps who asked, when it expires and where it stands.
+            </p>
+            <p>
+              Under <strong>Proof</strong>, Proof requests shows who asks, the question in plain words and why. Pick the memory and the line that answer it and the proof
+              is made in your browser, or say no. The proof names the request it answers: the app, the request and its nonce, and the question. For another request or
+              another app it does not check. The app checks it on its side, and the <Link href="/verify">verify page</Link> shows the question, who asked, when, and
+              that the value was never shared. An expired request cannot be answered, and every question, answer and no is in your read log.
+            </p>
           </section>
 
           <section id="emergency" className="doc-section">
@@ -1494,9 +1517,10 @@ if (r.rank >= 2) {
           <section id="spec" className="doc-section">
             <h2>Open standard</h2>
             <p>
-              The <Link href="/spec">Sigil open standard</Link>, version 1.2, describes the memory format, folder keys and sealed boxes, the connector&apos;s tools and
+              The <Link href="/spec">Sigil open standard</Link>, version 1.9, describes the memory format, folder keys and sealed boxes, the connector&apos;s tools and
               permissions, the access log entry, hourly seals and presence, certificates, the AI self&apos;s identity and wallet rules, proofs of a fact, the
-              emergency card, agreements and knowledge packs, the vault bundle, storage, nodes and moving, capture keys, sessions and shared memory, so anyone can
+              emergency card, agreements and knowledge packs, the vault bundle, storage, nodes and moving, capture keys, sessions and shared memory, zero-knowledge
+              proofs and the proof requests apps send, so anyone can
               build a vault, a connector, a node or a checker. Its test
               vectors are generated from the code in this repository, and a test checks on every run that the code still produces them.
             </p>

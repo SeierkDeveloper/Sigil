@@ -1,6 +1,6 @@
 # @sigil/sdk: Sign in with Sigil
 
-Let people give your web app read access to chosen folders of their Sigil vault. What they allow is decrypted in their browser, on your page; your server never needs to see it.
+Let people give your web app read access to chosen folders of their Sigil vault. What they allow is decrypted in their browser, on your page; your server never needs to see it. Or ask them a question and receive a proof as the answer, never the data.
 
 ```js
 import { requestAccess, SigilClient } from "@sigil/sdk";
@@ -14,6 +14,26 @@ await sigil.search("trip to Rome");    // searched in the browser; the query is 
 await sigil.read([id]);                // whole memories, each read logged for them
 await sigil.profile();                 // their Self card, if they gave you its folder
 ```
+
+## Asking for a proof instead of the data
+
+With the same key, ask the person one question and receive a proof as the answer, never the value:
+
+```js
+const request = await sigil.requestProof({
+  question: { kind: "age", years: 18, field: "Date of birth" },   // or date, number, oneOf, member
+  purpose: "Our service is for adults only",
+  expiresInMinutes: 60 * 24,
+});
+// Later: waiting, answered, denied or expired.
+const { state, proof } = await sigil.proofAnswer(request.id);
+if (state === "answered") {
+  const result = await sigil.checkProof(proof, request, { zk });  // zk: a checker of UltraHonk proofs
+  // result.ok once the hour it was made in is sealed; result.pendingSeal before that.
+}
+```
+
+The request is sealed in the page under a key from your app key that only your app and their vault hold. They see who asks, the question and your purpose under Proof in their vault, and answer with a proof made on their device, or say no. The proof names your request (your app, its id, its nonce, the question), so it answers that request alone. `checkProof` confirms that, the vault's signature, the expiry and the seal against the roots their Sigil site publishes. Pass a checker built on `@aztec/bb.js` to check the zero-knowledge proof itself in your page; without one that check fails, and the proof can be pasted on their site's verify page.
 
 ## How it works
 
