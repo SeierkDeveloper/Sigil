@@ -59,8 +59,19 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with the living art, in the site's words, claiming only what it does", () => {
+  it("leads with QHooks launches in Kept, in the site's words, claiming only what it does", () => {
     const r = releases[0];
+    expect(r).toMatchObject({ date: "2026-11-30", area: "Kept", title: "Tokens launched on QHooks, in Sigil Kept" });
+    const text = [r.title, r.summary, ...r.items].join("\n");
+    expect(text).toContain("launch transaction holds the launch event");
+    expect(text).toContain("It is not a verdict on the token");
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bpartner(ship)?\b|\bguarantee|%/i);
+    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+    expect(r.title).not.toContain(":");
+  });
+
+  it("keeps the living art, in the site's words, claiming only what it does", () => {
+    const r = releases.find((x) => x.title === "The art on the site now grows with Sigil")!;
     expect(r).toMatchObject({ date: "2026-11-30", area: "Site", title: "The art on the site now grows with Sigil" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("ever quite full");

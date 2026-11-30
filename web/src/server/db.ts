@@ -9,6 +9,7 @@ import { trackVersions } from "./versions";
 import { trackHolders } from "./holders";
 import { trackTelegram } from "./telegram/store";
 import { trackKept } from "./kept";
+import { trackQhooks } from "./keptqhooks";
 
 export type Db = DatabaseSync;
 
@@ -1050,6 +1051,8 @@ export function openDb(file: string): Db {
   trackTelegram(db);
   // Sigil Kept: listed tokens, claims, promises and their periods, public records, the admin passkey.
   trackKept(db);
+  // Tokens launched on QHooks, each proved by its launch event, and the rules their pool hooks enforce.
+  trackQhooks(db);
   // The last sign-in or vault action of the owner: the legacy plan's heartbeat.
   addColumn(db, "users", "last_active_at", "TEXT");
   // Which key slot a session was opened with, so revoking a device ends its sessions.

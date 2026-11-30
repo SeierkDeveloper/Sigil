@@ -8,6 +8,7 @@ import { ArrowIcon, GitHubIcon, GlobeIcon, XIcon } from "@/components/icons";
 import { site } from "@/lib/site";
 import { getDb } from "@/server/db";
 import { approvedClaim, claimRecord, getRecord, getToken, KEPT_EXPLORER, lookupToken, recordsFor, sameName, type TokenLink } from "@/server/kept";
+import { launchesOf, ruleLines, type QhooksLaunch } from "@/server/keptqhooks";
 import { addressUrl, promisesFor, promiseView, tokenScore, txUrl, type PeriodView, type PromiseView } from "@/server/keptchain";
 import { day, dayShort, dayTime, SealedLine, shortAddr, StatusBadge, usd } from "../shared";
 import { TokenLogo } from "../TokenLogo";
@@ -167,6 +168,117 @@ function PromiseCard({ v }: { v: PromiseView }) {
   );
 }
 
+function LaunchRules({ launch, symbol, pools }: { launch: QhooksLaunch; symbol: string; pools: number }) {
+  const read = launch.rulesState === "read" && launch.rulesConfig;
+  const lines = read ? ruleLines(launch.rulesConfig!, symbol) : [];
+  const state = launch.rulesState;
+  return (
+    <section className="kept-token-section" aria-labelledby="rules-title">
+      <h2 id="rules-title" className="section-title">
+        Rules on chain
+      </h2>
+      <p className="muted kept-rules-lead">
+        {read
+          ? "Set once in this token's rules contract at launch, with no way to change them after. Sigil reads them from the chain every hour and checks them against the contract's own fingerprint."
+          : state === "none"
+            ? "This launch has no extra rules contract. What its launch contract holds is below."
+            : state === "unknown_code"
+              ? "Its rules contract is not the reviewed QHooks code, so Sigil shows none of its rules."
+              : state === "hash_mismatch" || state === "changed"
+                ? "Its rules did not match the fingerprint they were set with, so Sigil shows none of them."
+                : "Sigil is reading this launch's rules from the chain. They show here within the hour."}
+      </p>
+      <ul className="kept-rules">
+        {lines.map((r) => (
+          <li key={r.id} className="kept-rule">
+            <p className="kept-rule-title">{r.title}</p>
+            <p className="kept-rule-text">{r.text}</p>
+            {r.address ? (
+              <a href={addressUrl(r.address)} target="_blank" rel="noopener noreferrer" className="kept-rule-link">
+                <code>{shortAddr(r.address)}</code>
+              </a>
+            ) : null}
+          </li>
+        ))}
+        {read && launch.rulesConfig!.payees.length ? (
+          <li className="kept-rule">
+            <p className="kept-rule-title">Creator share</p>
+            <p className="kept-rule-text">
+              What is left of the charges for the creator goes to {launch.rulesConfig!.payees.length === 1 ? "one fixed wallet" : `${launch.rulesConfig!.payees.length} fixed wallets`}, set at launch.
+            </p>
+            <ul className="kept-rule-payees">
+              {launch.rulesConfig!.payees.map((p) => (
+                <li key={p.wallet}>
+                  <a href={addressUrl(p.wallet)} target="_blank" rel="noopener noreferrer">
+                    <code>{shortAddr(p.wallet)}</code>
+                  </a>
+                  <span>{(p.bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%</span>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ) : null}
+        <li className="kept-rule">
+          <p className="kept-rule-title">Launch liquidity</p>
+          <p className="kept-rule-text">The starting liquidity is held by the QHooks launch contract, which has no way to take it out. Trading fees can still be collected.</p>
+          <a href={addressUrl(launch.factory)} target="_blank" rel="noopener noreferrer" className="kept-rule-link">
+            <code>{shortAddr(launch.factory)}</code>
+          </a>
+        </li>
+      </ul>
+      <p className="small faint kept-rules-foot">
+        {launch.rules ? (
+          <>
+            Rules contract{" "}
+            <a href={addressUrl(launch.rules)} target="_blank" rel="noopener noreferrer">
+              <code>{shortAddr(launch.rules)}</code>
+            </a>
+            {launch.rulesBlock && launch.rulesAt ? `, read at block ${launch.rulesBlock.toLocaleString("en-US")} on ${dayTime(launch.rulesAt)}.` : "."}
+            {read && launch.rulesHash ? ` Fingerprint ${shortAddr(launch.rulesHash)} matches.` : null}{" "}
+          </>
+        ) : null}
+        {pools > 1 ? `This token launched with ${pools} pools; the rules shown are those of the first. ` : null}
+        Rules are what the contract enforces on every trade. They are not a promise about price.
+      </p>
+    </section>
+  );
+}
+
+function LaunchBlock({ launch }: { launch: QhooksLaunch }) {
+  const db = getDb();
+  return (
+    <section className="kept-aside-block" aria-labelledby="launch-title">
+      <h2 id="launch-title" className="kept-aside-title">
+        Launched on QHooks
+      </h2>
+      <dl className="kept-launch">
+        <div>
+          <dt>Launched</dt>
+          <dd>{dayTime(launch.launchedAt)}</dd>
+        </div>
+        <div>
+          <dt>Creator at launch</dt>
+          <dd>
+            <a href={addressUrl(launch.creator)} target="_blank" rel="noopener noreferrer">
+              <code>{shortAddr(launch.creator)}</code>
+            </a>
+          </dd>
+        </div>
+        <div>
+          <dt>Launch transaction</dt>
+          <dd>
+            <a href={txUrl(launch.tx)} target="_blank" rel="noopener noreferrer">
+              <code>{shortAddr(launch.tx)}</code>
+            </a>
+          </dd>
+        </div>
+      </dl>
+      <p className="small faint kept-launch-note">Read from the launch event on chain. The creator role can move to another wallet later.</p>
+      <SealedLine record={launch.recordId ? getRecord(db, launch.recordId) : null} prefix={`Recorded ${day(launch.foundAt)}.`} />
+    </section>
+  );
+}
+
 export default async function KeptTokenPage({ params }: Params) {
   const { address } = await params;
   const token = await load(address);
@@ -180,6 +292,8 @@ export default async function KeptTokenPage({ params }: Params) {
   const others = sameName(db, token);
   const score = tokenScore(db, token.address);
   const records = recordsFor(db, token.address);
+  const launches = launchesOf(db, token.address);
+  const launch = launches[0] ?? null;
   const pageUrl = `${site.url}/kept/${token.address}`;
   const badgeUrl = `${site.url}/kept/badge/${token.address}.svg`;
   const badgeAlt = score.decided ? `Sigil Kept, promises kept ${score.kept} of ${score.decided}` : "Sigil Kept, verified";
@@ -204,6 +318,7 @@ export default async function KeptTokenPage({ params }: Params) {
           </h1>
           <div className="kept-status-row">
             <StatusBadge verified={verified} />
+            {launch ? <span className="kept-launchmark">Launched on QHooks</span> : null}
             {verified ? <span className="muted small">Since {day(claim.decidedAt ?? claim.createdAt)}</span> : null}
             {score.decided ? (
               <span className="muted small">
@@ -230,7 +345,9 @@ export default async function KeptTokenPage({ params }: Params) {
       <p className="page-lead">
         {verified
           ? "Its team proved this token on its own website, and Sigil approved the claim. Every promise tied to a wallet is checked against the chain each hour."
-          : "Listed automatically from the market listings. Its team has not claimed it in Sigil Kept yet."}
+          : launch
+            ? "Launched on QHooks, proved by its launch transaction on chain. Its team has not claimed it in Sigil Kept yet."
+            : "Listed automatically from the market listings. Its team has not claimed it in Sigil Kept yet."}
       </p>
     </header>
   );
@@ -250,6 +367,9 @@ export default async function KeptTokenPage({ params }: Params) {
               <h2 id="market-title" className="kept-aside-title">
                 Market
               </h2>
+              {token.pools === 0 ? (
+                <p className="small muted">Not in the market listings yet. Its numbers show once a listing carries its pool.</p>
+              ) : (
               <dl className="kept-facts">
                 <div>
                   <dt>Liquidity</dt>
@@ -268,7 +388,9 @@ export default async function KeptTokenPage({ params }: Params) {
                   <dd>{dayTime(token.updatedAt)}</dd>
                 </div>
               </dl>
+              )}
             </section>
+            {launch ? <LaunchBlock launch={launch} /> : null}
             {verified ? (
               <section className="kept-aside-block" aria-labelledby="team-title">
                 <h2 id="team-title" className="kept-aside-title">
@@ -288,6 +410,7 @@ export default async function KeptTokenPage({ params }: Params) {
             ) : null}
           </aside>
           <div className="kept-token-main">
+            {launch ? <LaunchRules launch={launch} symbol={token.symbol} pools={launches.length} /> : null}
             {verified ? (
               <>
                 <section className="kept-token-section" aria-labelledby="promises-title">
@@ -382,7 +505,7 @@ export default async function KeptTokenPage({ params }: Params) {
                         <tr key={r.id}>
                           <td>
                             <a href={`/api/kept/records/${r.id}`} rel="nofollow">
-                              {r.kind === "claim" ? "Claim verified" : r.kind === "promise" ? "Promise approved" : r.kind === "revoked" ? "Verification withdrawn" : `Period ${String(r.record.result)}`}
+                              {r.kind === "launch" ? "Launch on QHooks recorded" : r.kind === "claim" ? "Claim verified" : r.kind === "promise" ? "Promise approved" : r.kind === "revoked" ? "Verification withdrawn" : `Period ${String(r.record.result)}`}
                             </a>
                           </td>
                           <td>{dayTime(r.createdAt)}</td>

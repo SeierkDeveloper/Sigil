@@ -83,6 +83,8 @@ const serverEnv = (port: number, dir: string) => ({
   SIGIL_KEPT_RPC: `${KEPT_STUB}/rpc`,
   SIGIL_KEPT_PACE_MS: "0",
   SIGIL_KEPT_SNAPSHOT: "off",
+  // The QHooks round reads qhooks.com and the chain; the browser tests stay offline (it has its own unit tests).
+  SIGIL_KEPT_QHOOKS: "off",
   SIGIL_DEV_TOOLS: "on",
   SIGIL_HOLDER_TEST_BALANCES: JSON.stringify({ [privateKeyToAccount(HOLDER_KEY).address]: HOLDER_TOKENS }),
   SIGIL_KEPT_ADMIN_CODE_HASH: `sha256:${createHash("sha256").update(KEPT_ADMIN_CODE).digest("hex")}`,
