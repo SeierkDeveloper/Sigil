@@ -38,16 +38,22 @@ describe("the roadmap", () => {
     expect(stages.slice(4).every((s) => s.horizon === "later" || s.horizon === "vision")).toBe(true);
   });
 
-  it("shows stage 04, Proofs that show nothing, in progress with its first part live", () => {
+  it("shows stage 04, Proofs that show nothing, in progress with its first two parts live", () => {
     const proofs = stages[3];
     expect(proofs).toMatchObject({ title: "Proofs that show nothing", horizon: "now" });
     expect(proofs.done).toBeUndefined();
-    expect(proofs.built).toHaveLength(1);
+    expect(proofs.built).toHaveLength(2);
     expect(proofs.built![0]).toContain("zero-knowledge proof made in your browser");
     expect(proofs.built![0]).toContain("(live 28 Nov)");
-    // What is not built stays on the list: history length with the hours hidden, and the rest of the stage.
-    expect(proofs.items[0]).toBe("History length, proved without revealing the first sealed hour");
-    expect(proofs.items.join("\n")).toContain("Apps ask a question and receive a proof");
+    expect(proofs.built![1]).toMatch(/^Apps ask a question and receive a proof as the answer, never the data/);
+    expect(proofs.built![1]).toContain("(live 30 Nov)");
+    // What is not built stays on the list: history length with the hours hidden, a continuous human, and privacy scores.
+    expect(proofs.items).toEqual([
+      "History length, proved without revealing the first sealed hour",
+      "Proof of a real, continuous human from years of sealed history, with no biometrics and no document scan",
+      "Privacy scores shared between owners as proofs, so you learn how an app behaves without anyone sharing a log",
+    ]);
+    expect(proofs.items.join("\n")).not.toContain("Apps ask a question");
     expect(JSON.stringify(stages)).not.toContain("Age, membership, history length and any field");
   });
 
@@ -59,8 +65,25 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with QHooks launches in Kept, in the site's words, claiming only what it does", () => {
+  it("leads with the second part of stage 04, apps that ask for a proof, in the site's words, claiming only what it does", () => {
     const r = releases[0];
+    expect(r).toMatchObject({ date: "2026-11-30", area: "Proof", title: "Apps ask, you answer with a proof" });
+    const text = [r.title, r.summary, ...r.items].join("\n");
+    expect(text).toContain("second part of stage 04");
+    expect(text).toContain("never the data");
+    expect(text).toContain("request_proof");
+    expect(text).toContain("Checked for another request or another app, it fails");
+    expect(text).toContain("An expired request cannot be answered");
+    expect(text).toContain("not that anyone else checked it");
+    expect(text).toContain("Open standard 1.9.0");
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|%/i);
+    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+    expect(text).not.toContain("$" + "SIGIL");
+    expect(r.title).not.toContain(":");
+  });
+
+  it("keeps QHooks launches in Kept, in the site's words, claiming only what it does", () => {
+    const r = releases.find((x) => x.title === "Tokens launched on QHooks, in Sigil Kept")!;
     expect(r).toMatchObject({ date: "2026-11-30", area: "Kept", title: "Tokens launched on QHooks, in Sigil Kept" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("launch transaction holds the launch event");

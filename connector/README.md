@@ -47,6 +47,12 @@ An AI app that already has your mail or calendar (Claude with its own Gmail tool
 
 The steps taken alone each day are counted on the server across your vault and every app, so the most per day holds everywhere. The server sees each step's area, state and time, and nothing of what it is about.
 
+## Asking for a proof instead of the data
+
+- `request_proof`: ask the owner one question and get a proof as the answer, never the value: `kind` `age` (`years`), `date` (`before`, `after`), `number` (`min`, `max`), `oneOf` (`options`) or `member` (`space`), with an optional `field` hint (such as `Date of birth`), a `purpose` the owner reads, and `expires_in_minutes` (one day when left out, at most seven days). The request is sealed here under a key from this app's secret that only this app and the owner's vault hold, and waits under Proof in the vault. With `id` (and optional `wait_seconds`), it returns where the request stands: waiting, refused, expired, or the proof with how it checked.
+
+The answer is checked here: that it answers exactly this request (this app, the request's id and nonce, the question), that it was made before the request expired, the vault's signature, and, once the hour it was made in is sealed, its seal against the roots the site publishes. The zero-knowledge proof itself is checked here when Barretenberg (`@aztec/bb.js`) is installed next to the connector (`npm install @aztec/bb.js`); without it the answer says so, and the proof can be pasted on the site's verify page, which checks it in the browser.
+
 ## Agent keys
 
 When the key belongs to an agent (made under Agents in the vault), the connector checks that at start and adds seven tools. The server enforces the switch the owner set for each, and which folders the agent may write.

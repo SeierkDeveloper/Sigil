@@ -46,7 +46,7 @@ Every AI app keeps its own memory of you, locked inside that app, readable by th
 - **An AI self that works and learns.** It drafts replies, plans your week and answers people, all into an approval queue; nothing is sent until you approve, and your edits become notes it follows next time.
 - **An identity and a wallet for your AI self.** A key of its own made from your vault key, a statement signed by both, and a wallet contract that lets it spend only within your caps and rules, which you can freeze at any time (the registry is on chain; each owner creates their own wallet from the vault).
 - **A self that acts.** It runs your inbox and calendar within thresholds you set, negotiates times, prices and terms within your ranges and stops to ask at the edge, and AI apps with their own mail access ask it first; everything it does alone carries a signed receipt.
-- **Prove a fact without showing it.** A date or an age, a number, one of a list or a team space, proved with the value hidden by a zero-knowledge proof made in your browser; or one field of a memory and months of sealed history, shown. Signed and sealed, checked by anyone in a browser.
+- **Prove a fact without showing it.** A date or an age, a number, one of a list or a team space, proved with the value hidden by a zero-knowledge proof made in your browser; or one field of a memory and months of sealed history, shown. Signed and sealed, checked by anyone in a browser. Apps can ask you a question and get such a proof as the answer, never the value.
 - **Your AI self in Telegram.** A bot that never holds your vault key: it seals what it receives to your vault as it arrives, drafts replies in your own words from your memory, answers you from your whole vault with sources, and locks everything with one command. Your vault opens inside Telegram, decrypted on your phone, or your own node answers around the clock.
 - **Emergency access.** A medical card behind a code on your lock screen, encrypted with a key that lives only in its link, every opening shown to you.
 - **Sealed agreements and knowledge packs.** Agreements two vaults both sign and seal, and folders published as signed packs others follow, free.
@@ -200,6 +200,7 @@ Data for a vault that is not open is a **sealed box**: a fresh X25519 key pair p
 | `propose_memory` | Suggests a memory to your inbox, sealed on your machine for your vault. Only for apps you allowed | The app suggested a memory |
 | `ask_self` | Asks your AI self: it answers as you, from the folders your rules allow that this app may read, with your model key, on your machine. Only for apps you allowed | The memories it read, and the question and answer, sealed for your vault |
 | `ask_owner` | Asks you in Telegram, with up to four answers to tap, and waits for your answer (connector 0.7.0). Works once you linked Telegram; you can turn it off per app | That the app asked; your answer reaches it sealed to a key made for that question |
+| `request_proof` | Asks you one question, such as whether you are over 18 or an income is above a bound, and gets a proof as the answer, never the value (connector 0.8.0). It waits under Proof until you answer or say no, and the connector checks the proof it gets | That the app asked, and that you answered or said no; the question and the answer travel under a key only the app and your vault hold |
 
 Protected folders are left out of searches, and a memory in one comes back held until you say yes in your inbox; the tools tell the app so in plain words. Each folder's redaction rules are applied in the connector before any text reaches the app.
 
@@ -426,6 +427,12 @@ Four kinds keep the value hidden with a **zero-knowledge proof** made in your br
 
 The prover loads from this site only when you make a proof (about 8 MB the first time) and runs in a worker; after that a proof takes under a second on a laptop. The verify page loads only the checker, and only when it opens a zero-knowledge proof. There is no setup ceremony of Sigil's own: the circuits use the first 8,192 points of the Aztec Ignition setup, kept in the repository and checked by the tests. The compiled circuits, their verification keys and the Solidity verifiers in `contracts/src/zk` are rebuilt with `npm run circuits -w @sigil/core` and checked against the sources on every test run; the verifiers are tested with proofs made by the same code the vault runs, and are not deployed. Proofs made before keep checking as they did.
 
+### Apps ask, you answer with a proof
+
+An app you connected can ask you one question and get a proof as the answer, never the data: whether you are at least an age, whether a date or a number of yours is past a bound, whether a line of yours is one of a list, or whether you belong to a team space. It asks with the connector's `request_proof` tool, or with `requestProof` in the SDK, and says why. The request is sealed under a key derived from that app's secret, which only the app and your vault hold; the server keeps who asked, when it expires and where it stands, and nothing of the question.
+
+Under **Proof**, each request shows who asks, the question in plain words, why, and until when. Pick the memory and the line that answer it and the proof is made in your browser, or say no. The proof's signed statement names the request (its id, the app, the app's nonce, the question, the purpose and both times), and the statement's hash is the proof's first public input, so the proof answers that request alone: for another request, another app or another question it does not check. The app checks it on its side, and anyone can check it on `/verify`, which shows the question, who asked, when, and that the value was never shared. A request expires after the time the app set, at most seven days, and an expired one cannot be answered. Every question, answer and no is in your read log, sealed with the hour.
+
 A proof says nothing about who holds the vault, and Sigil does not check a passport: a hidden value is what you wrote in your own vault. Sealed history is still proved by showing two sealed hours; proving it with the hours hidden would mean checking Ed25519 signatures and SHA-256 seals inside the circuit, which is not part of this release.
 
 ## Your AI self in Telegram
@@ -543,7 +550,7 @@ Under **Shared memory**, start a family's or a team's history on a shared space:
 
 ## An open standard and a privacy score
 
-[`docs/spec`](docs/spec/README.md) is the open standard, version 1.8.0: the memory format, folder keys and sealed boxes, the connector's tools and permissions, the access log entry, seals and presence, certificates, since 1.1 the AI self's identity and wallet rules, proofs of a fact, the emergency card, agreements and knowledge packs, since 1.2 the vault bundle, storage, nodes and moving, capture keys, sessions and shared memory, since 1.3 the memory immune system, the v2 ask link key, the connector bundle's HMAC and the legacy release proof, in 1.4 the self wallet's formats as fixed after the HeyResearch security review, in 1.5 the AI self's limits for acting and its signed receipts, in 1.6 its thresholds for mail and invites, its negotiation ranges and receipts an app signs under the self key's word, in 1.7 zero-knowledge proofs of a fact: the circuits, encodings, commitments and how to check one, and in 1.8 the Telegram bot: the Telegram key, sealed items, the owner's own node and agents asking the owner. Its test vectors are generated from the code and checked on every test run; the site renders it at `/spec`.
+[`docs/spec`](docs/spec/README.md) is the open standard, version 1.9.0: the memory format, folder keys and sealed boxes, the connector's tools and permissions, the access log entry, seals and presence, certificates, since 1.1 the AI self's identity and wallet rules, proofs of a fact, the emergency card, agreements and knowledge packs, since 1.2 the vault bundle, storage, nodes and moving, capture keys, sessions and shared memory, since 1.3 the memory immune system, the v2 ask link key, the connector bundle's HMAC and the legacy release proof, in 1.4 the self wallet's formats as fixed after the HeyResearch security review, in 1.5 the AI self's limits for acting and its signed receipts, in 1.6 its thresholds for mail and invites, its negotiation ranges and receipts an app signs under the self key's word, in 1.7 zero-knowledge proofs of a fact: the circuits, encodings, commitments and how to check one, in 1.8 the Telegram bot: the Telegram key, sealed items, the owner's own node and agents asking the owner, and in 1.9 proof requests: an app asks a question and receives a proof bound to that request, never the value. Its test vectors are generated from the code and checked on every test run; the site renders it at `/spec`.
 
 Under **Apps** and **Agents**, each app has a privacy score computed in your browser from your own read log of the last 30 days: how much of what it may read it read, how many folders, protected reads, how often, and its writes, each with its points shown. It says what was read, not what an app did with it.
 
@@ -696,6 +703,8 @@ Every request a connected app makes is written to your read log with a random sa
 | The server forges your yes for an app | Your answer is sealed under a key from that app's secret, which the server never holds, and names the step it answers; a forged or moved answer does not open. |
 | An app's receipt key leaks | It can sign receipts in your self's name for that app only, never a payment. Turn the app off under Limits; its receipts stay checkable, so keep the app's key as you would any key. |
 | Someone reads a proof of an age as checked fact | It is your own statement, signed and sealed. Only sealed history and team spaces are checked in full. |
+| An app replays a proof you gave it, to another app or for another question | The proof names the request it answers: the app, the request, its nonce and the question. For anything else it does not check. Once shown, it still proves the same claim to whoever sees it. |
+| The server reads or changes an app's question | The question and the answer travel under a key from the app's secret, which the server never holds; a changed request does not open. The server can still drop a request or say it was refused. |
 | The server reads your emergency card | It holds ciphertext; the key is only in the link after `#`. Anyone who sees your lock screen can open it, which is its purpose. |
 | A signed agreement is changed | Both signatures cover one fingerprint of the text and the parties; one changed word and neither holds. |
 | The server swaps a knowledge pack | Followers check every version against the publisher key they pinned. |
@@ -780,6 +789,7 @@ Sigil
 | `GET /api/identity/config` | Where the registry of AI selves is, or null |
 | `GET /api/identity/at/<address>` | The identity statement of a self key, signed by the vault and the self key |
 | `GET /api/proofs/<id>` | A proof of a fact its owner shared by link |
+| `POST /api/connector/v1/proof-requests`, `GET /api/connector/v1/proof-requests/<id>` | An app asks for a proof, sealed for the vault, and reads the answer sealed for it (app key) |
 | `GET /api/e/<id>` | An emergency card's ciphertext; the opening is recorded for its owner |
 | `GET /api/packs/at/<id>`, `/versions` | A knowledge pack, the newest version or one by number, and its versions |
 | `GET /spec/vectors.json` | The open standard's test vectors |
@@ -926,8 +936,10 @@ npm run test:e2e        # 63: sign up, import (ChatGPT, Claude, Takeout, Obsidia
                         #     App unlocked on a phone with the recovery phrase, the Telegram export
                         #     imported and a message drafted in the owner's words and sent, talking to
                         #     the self, sealed capture, a step past the limits approved from the bot,
-                        #     lockdown, an agent asking its owner over MCP, and a zero-knowledge proof
-                        #     shared from the bot
+                        #     lockdown, an agent asking its owner over MCP, a zero-knowledge proof
+                        #     shared from the bot, and an app asking for a proof over MCP: answered in
+                        #     the browser, refused, expired, checked by the app and on /verify, and
+                        #     failing when replayed for another request or app
 npm run perf            # not part of npm test: a vault of 100,000 memories, timed (docs/PERFORMANCE.md)
 ```
 
@@ -943,7 +955,7 @@ Only what comes next. Everything already built is in the sections above and on t
 | --- | --- | --- |
 | 1 | **Ask your whole life**: living timelines of people, projects and places; a brief before every meeting; a fully local mode with a model on your own machine; unlock in under two seconds with 100,000 memories | Next |
 | 2 | **A model of you**: a personal model fine-tuned on your device from the folders you allow, weights encrypted in your vault; every lesson shown in plain words, one lesson or the whole model rolled back to a date; one model for every app through the connector | Next |
-| 4 | **Proofs that show nothing**: history length proved without showing the first sealed hour; proof of a real, continuous human from years of sealed history, with no biometrics; apps receive proofs, never data; privacy scores shared as proofs (ages, numbers, lists and team spaces are proved with zero knowledge since 28 Nov) | Now |
+| 4 | **Proofs that show nothing**: history length proved without showing the first sealed hour; proof of a real, continuous human from years of sealed history, with no biometrics; privacy scores shared as proofs (ages, numbers, lists and team spaces are proved with zero knowledge since 28 Nov, and apps receive proofs as answers, never data, since 30 Nov) | Now |
 | 5 | **The network of selves**: private matching so two selves learn only what they share; reputation from sealed agreements kept and broken; rooms where many selves meet, end to end encrypted; introductions sent only with your yes | Later |
 | 6 | **Recovery and inheritance**: recovery through people you trust (any three of five); a legacy self that speaks in your voice to the people you chose; time capsules that open on a date, an age or an event; a last instruction set carried out by the network | Later |
 | 7 | **Memory for organisations**: a company memory with roles where every read is sealed; agent fleets sharing one memory with budgets and a full audit trail; data requests answered from the vault in one step | Later |

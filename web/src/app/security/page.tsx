@@ -288,6 +288,12 @@ export default function Security() {
                 space&apos;s key never leave it, and the proof is bound to the signed statement, so it cannot be moved to another vault or claim.
               </li>
               <li>
+                <strong>Proof requests.</strong> An app&apos;s question and your answer travel as AES-256-GCM envelopes under a key derived from that app&apos;s
+                secret, which only the app and your vault hold, each bound to the app and the request. The server keeps who asked, the expiry and the state, and
+                refuses an answer once the request has expired. The answer&apos;s signed statement names the request, its nonce and the question, so the proof checks
+                for that request of that app alone.
+              </li>
+              <li>
                 <strong>The emergency card.</strong> AES-256-GCM under a fresh key that is only in the link after the <code>#</code>, bound to the card&apos;s id. The
                 server stores ciphertext it cannot open and records each opening with a time, a device class and a language only.
               </li>
