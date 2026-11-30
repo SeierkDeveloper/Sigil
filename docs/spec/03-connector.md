@@ -17,6 +17,7 @@ A connector holds one app key and runs where the owner chooses (their own machin
 | `check_action` | Before mail or an invite: `allowed`, `needs-approval` (sealed to the vault and waiting in Work) or `refused`, decided on the connector's side against the thresholds; with an `id`, how the owner answered | The owner lets the app act | `work` (`act-<area>-<state>`) |
 | `report_action` | After acting: a receipt signed with the app's receipt key under the self key's delegation, sealed to the vault | A step that was allowed or approved | `identity` (`receipt`) and `work` |
 | `negotiate` | One step of a negotiation within the owner's ranges: `accept`, `counter` or `ask` (waiting in Work) | The owner lets the app act | `work` |
+| `request_proof` | Since 1.9: asks the owner one question (`age`, `date`, `number`, `oneOf` or `member`) with a purpose and an expiry, sealed under the app's proof key; with an `id`, the answer: waiting, denied, expired, or a proof checked on the connector's side against this request (part 8) | Any app key; the owner answers or says no each time | `disclose` (`asked-<id>`, then `answered-<id>` or `denied-<id>`) |
 
 An agent key (an app with an agent record) adds `remember` (logged `remember`), `recall` (reads as above), `forget` (`forget`), `leave_handoff` and `pick_up_handoffs` (`handoff`). Each is a switch the owner sets; the server refuses a call whose switch is off. No tool changes or deletes a memory unless the owner gave an agent write access to that folder.
 
@@ -32,6 +33,7 @@ All under `/api/connector/v1/`, with `Authorization: Bearer <token>`. They take 
 | `GET public`, `GET public/pending`, `POST public/questions/<id>/answer` | The public AI self, when the owner picked this app to answer it |
 | `GET agent`, `POST remember`, `POST forget`, `GET handoffs`, `POST handoffs`, `POST handoffs/picked`, `GET spaces`, `POST spaces/<id>/memories`, `POST spaces/<id>/forget` | An agent's own memory, notes and team spaces |
 | `GET acting`, `POST acting`, `GET acting/<id>`, `POST acting/<id>/receipt` | The thresholds wrapped for the app and when the steps taken alone in the last two days happened (the app counts them from midnight in the owner's time zone); a step (allowed, waiting or refused, sealed to the vault); the owner's answer under the app's key; the receipt of a step carried out |
+| `POST proof-requests`, `GET proof-requests/<id>` | A proof request sealed under the app's proof key, with its id and expiry in the clear; where it stands, the answer under the same key, and the answer's sealed `disclose` entry once its hour is over (part 8) |
 | `GET sync`, `PUT sync/<id>`, `POST sync/<id>/memories`, `POST sync/<id>/delete` | Live sync sources the owner lets this app sync in the background: its copy of each, and writes only into the source's folder |
 
 A revoked key gets 401 on its next request.

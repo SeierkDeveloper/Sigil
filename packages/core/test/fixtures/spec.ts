@@ -9,6 +9,12 @@ import path from "node:path";
 import { fixtureStatements } from "./zkfixtures";
 import { hash as zkHash } from "./zk";
 import {
+  appProofKey,
+  claimAnswersQuestion,
+  cleanProofQuestion,
+  describeProofQuestion,
+  requestBinding,
+  type ProofRequest,
   encodeDay,
   encodeNumber,
   encodeSpace,
@@ -291,6 +297,7 @@ export async function deterministic() {
     ...(await versionOneFive(vault)),
     ...(await versionOneSix(vault)),
     ...(await versionOneEight(secret)),
+    ...(await versionOneNine(secret, signing)),
   };
 }
 
@@ -339,6 +346,38 @@ async function versionOneEight(appSecret: Uint8Array) {
       askContext: "sigil:tg-ask:ask-00000001",
       telegramKeyAad: TG_KEY_AAD,
       chat: chatInfo({ title: "Telegram: A friend, August 2026", tags: ["telegram", "chat"], source: { kind: "telegram", ref: "2002:2026-08" } }),
+    },
+  };
+}
+
+/** 1.9: proof requests. A request, the proof key and its AADs, and the age statement of zkStatement answering it. */
+async function versionOneNine(appSecret: Uint8Array, signing: Awaited<ReturnType<typeof vaultSigningKey>>) {
+  const range = (await fixtureStatements()).find((f) => f.file === "range.json")!.statement;
+  const request: ProofRequest = {
+    v: 1,
+    id: "proofreq-0001",
+    app: INPUT.appId,
+    question: cleanProofQuestion({ kind: "age", field: "Date of birth", years: 18 }),
+    purpose: "To open an account for adults only",
+    nonce: "11".repeat(32),
+    askedAt: "2026-11-28T11:00:00.000Z",
+    expiresAt: "2026-11-29T11:00:00.000Z",
+  };
+  const statement = { ...range, signingKey: signing.publicKey, request: requestBinding(request, "Claude") };
+  if (claimAnswersQuestion(request.question, statement.claim, statement.issuedAt)) throw new Error("The fixture's claim does not answer its question.");
+  const signed = signZkDisclosure(signing, statement, { system: "ultrahonk-keccak-zk", circuit: "sigil-range-v1", bytes: "" });
+  return {
+    proofRequest: {
+      canonicalRequest: canonicalJson(request),
+      proofKey: toHex(await appProofKey(appSecret)),
+      requestAad: AAD.proofRequest(request.app, request.id),
+      answerAad: AAD.proofAnswer(request.app, request.id),
+      question: describeProofQuestion(request.question),
+      canonicalStatement: canonicalJson(statement),
+      hash: zkStatementHash(statement),
+      bind: "0x" + zkBind(statement).toString(16).padStart(64, "0"),
+      publicInputs: zkPublicInputs(statement),
+      signature: signed.signature,
     },
   };
 }

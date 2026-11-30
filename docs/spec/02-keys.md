@@ -34,6 +34,7 @@ An app key is the text `sigil_app.<app id>.<base64url secret>`. From the secret:
 | Wrap key | HKDF(secret, `sigil:wrap:app`): unwraps the folder keys granted to the app, AAD `sigil:app-folder-key:<app id>:<folder id>` |
 | Self key | HKDF(secret, `sigil:wrap:self`): opens the AI self's rules and model key, ask links and the public self given to the app |
 | Sync key | HKDF(secret, `sigil:wrap:sync`): opens live sync sources the owner lets the app sync in the background |
+| Proof key | HKDF(secret, `sigil:wrap:proof`) (since 1.9): the app's proof requests and the owner's answers to them (part 8), shared by the app and the owner's vault only |
 | Tag key | HKDF(secret, `sigil:tag:app-box`): checks the vault public key (below) |
 
 The `appKey` vector shows all of them for the secret of `input`.
@@ -59,6 +60,7 @@ An envelope moved to another record fails to open. The AAD strings in use, with 
 | A live sync source | `sigil:sync:<source id>` under the vault key; `sigil:sync-app:<app id>:<source id>` under an app's sync key |
 | The public AI self | `sigil:public-self:<id>` under the vault key; `sigil:public-self-app:<app id>:<id>` under an app's self key |
 | One side's record of a meet | `sigil:meet:<meet id>` under the vault key |
+| A proof request, its answer | `sigil:proof-request:<app id>:<request id>`, `sigil:proof-answer:<app id>:<request id>` under an app's proof key |
 
 The `aad` vector lists several of these for the ids of `input`, and the `envelope` vector is a folder key wrapped under the vault key of `input`.
 

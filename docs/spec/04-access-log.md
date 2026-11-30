@@ -34,7 +34,7 @@ For an answer of an AI self (`ask`, `public`) the entry also carries a note: the
 | `sync` | A connector wrote (`wrote-<source id>`) or removed (`removed-<source id>`) memories of a live sync source in the background |
 | `identity` | A step of the AI self's identity (appId `self`): `key-made`, `statement-signed`, `statement-withdrawn`, `rules-saved` (part 7) |
 | `work` | A step of the AI self's work (appId `self`): `drafted-<kind>`, `approved-<kind>`, `discarded-<kind>` with kind `reply`, `plan` or `answer`; `learned`, `lesson-edited`, `lesson-deleted` |
-| `disclose` | A proof of a fact was made (appId `vault`, count 1); memoryId is the hex32 hash of its signed statement (part 8) |
+| `disclose` | A proof of a fact was made (appId `vault`, count 1); memoryId is the hex32 hash of its signed statement (part 8). Since 1.9, with the app's id as appId: an app asked for a proof (`asked-<request id>`), the owner answered it (`answered-<request id>`, next to the `vault` entry of the proof) or said no (`denied-<request id>`) |
 | `emergency` | A step of the emergency card (appId the card's id): `published`, `changed`, `reissued`, `revoked`, `opened` (part 9) |
 | `agreement` | A step of an agreement (appId the agreement's id), in both parties' logs: `proposed-<id>`, `declined-<id>`, `withdrawn-<id>`, and, once both signed, the agreement's hex32 hash with count 2 (part 10) |
 | `pack` | A step of a knowledge pack (appId the pack's id): `published-<version>` with the number of memories, `withdrawn`, and in a follower's log `followed-<version>`, `updated-<version>`, `unfollowed-<version>` (part 10) |
