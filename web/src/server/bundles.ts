@@ -143,7 +143,10 @@ export function bundleBody(db: Db, userId: string, origin: string, madeBy: "vaul
       ...tagged("drafts", all(db, "SELECT * FROM drafts WHERE user_id = ?", userId), userId),
       ...tagged("acts", all(db, "SELECT * FROM acts WHERE user_id = ?", userId), userId),
     ],
-    disclosures: tagged("disclosures", all(db, "SELECT * FROM disclosures WHERE user_id = ?", userId), userId),
+    disclosures: [
+      ...tagged("disclosures", all(db, "SELECT * FROM disclosures WHERE user_id = ?", userId), userId),
+      ...tagged("proof_requests", all(db, "SELECT * FROM proof_requests WHERE user_id = ?", userId), userId),
+    ],
     certificates: tagged("certificates", all(db, "SELECT * FROM certificates WHERE user_id = ?", userId), userId),
     sync: tagged("sync_sources", all(db, "SELECT * FROM sync_sources WHERE user_id = ?", userId), userId),
     identity: [
@@ -223,6 +226,7 @@ const TABLE_ORDER = [
   "drafts",
   "acts",
   "disclosures",
+  "proof_requests",
   "certificates",
   "sync_sources",
   "self_identities",

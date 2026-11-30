@@ -1057,6 +1057,46 @@
   margin-bottom: var(--space-4);
 }
 
+/* A proof that answers an app's request: the question, who asked, when, and that the value was never shared. */
+.document-request {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0 0 var(--space-4);
+}
+
+.document-request > div {
+  min-width: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-line);
+}
+
+.document-request > .document-request-wide {
+  grid-column: 1 / -1;
+}
+
+.document-request dt {
+  margin-bottom: var(--space-1);
+  color: var(--color-text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.document-request dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .document-request {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Making or checking a proof: a fine bar and the stage in words. */
 .prove-progress {
   margin: var(--space-4) 0 0;
@@ -1087,6 +1127,67 @@
 
 .prove .notice {
   margin-top: var(--space-4);
+}
+
+/* Proof requests: each question an app asks is a card of its own, with the line that answers it and what the app gets. */
+.proof-requests {
+  display: grid;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proof-request {
+  min-width: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.proof-request > .eyebrow {
+  margin-bottom: var(--space-2);
+}
+
+.proof-request > .prove-preview-claim {
+  margin-bottom: var(--space-3);
+}
+
+.proof-request > .small {
+  max-width: 76ch;
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.proof-request > .small .faint {
+  margin-right: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.proof-request > .prove-form {
+  margin-top: var(--space-4);
+}
+
+.proof-request .form-actions {
+  flex-wrap: wrap;
+}
+
+.prove-requests > .settings-heading {
+  margin-top: var(--space-6);
+}
+
+@media (max-width: 640px) {
+  .proof-request {
+    padding: var(--space-4);
+  }
+
+  .proof-request .form-actions .button {
+    flex: 1 1 100%;
+  }
 }
 
 .prove .prove-hidden-line {

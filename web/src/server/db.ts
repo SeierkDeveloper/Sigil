@@ -575,6 +575,25 @@ CREATE TABLE IF NOT EXISTS disclosures (
 );
 CREATE INDEX IF NOT EXISTS disclosures_by_user ON disclosures (user_id, created_at);
 
+-- Proof requests: an app asks the owner a question answered with a proof. box
+-- is the request sealed under a key only the app and the owner's vault hold;
+-- answer is the proof sealed the same way for the app; entry_id is the answer's
+-- "disclose" log entry, and disclosure_id the proof kept with the owner's.
+CREATE TABLE IF NOT EXISTS proof_requests (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  app_id TEXT NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+  box TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('waiting', 'answered', 'denied')),
+  answer TEXT,
+  entry_id TEXT,
+  disclosure_id TEXT,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  decided_at TEXT
+);
+CREATE INDEX IF NOT EXISTS proof_requests_by_user ON proof_requests (user_id, state, created_at);
+
 -- Zero-knowledge proofs of membership: the tag of each epoch of a team space's
 -- key, Poseidon2 of a key derived from it, which a member sets when it is
 -- missing (an admin may set it again), and when the epoch began, written when a
@@ -1107,6 +1126,9 @@ function trackChanges(db: Db): void {
     // A step an app asks the owner about, or reports, shows in Work without a reload.
     ["acts", "INSERT", "NEW"],
     ["acts", "UPDATE OF state", "NEW"],
+    // A proof request an app sends shows under Proof without a reload.
+    ["proof_requests", "INSERT", "NEW"],
+    ["proof_requests", "UPDATE OF state", "NEW"],
   ];
   for (const [table, event, row] of watch) {
     const name = `changes_${table}_${event.split(" ")[0].toLowerCase()}`;

@@ -27,6 +27,7 @@ import {
   verifyIdentityStatement,
   verifyPack,
   type CertificateCheck,
+  type ProofRequestInfo,
 } from "@sigil/core";
 import { chainRoots, siteRoots, type ChainInfo } from "@/lib/roots";
 import { stageShare, stageText, zkChecker, type ZkProgress } from "@/zk/client";
@@ -44,6 +45,8 @@ interface Outcome {
   zeroKnowledge?: boolean;
   shown?: string[];
   hidden?: string[];
+  /** For a proof that answers an app's request: the question, who asked and when. */
+  request?: ProofRequestInfo | null;
 }
 
 type State = { kind: "idle" } | { kind: "loading"; progress?: ZkProgress | null } | { kind: "error"; reason: string } | { kind: "done"; outcome: Outcome; chain: boolean };
@@ -165,6 +168,7 @@ export async function checkDocument(text: string, onProgress?: (p: ZkProgress) =
           zeroKnowledge: r.zeroKnowledge,
           shown: r.shown,
           hidden: r.hidden,
+          request: r.request,
         },
       };
     }
@@ -188,6 +192,10 @@ export async function checkDocument(text: string, onProgress?: (p: ZkProgress) =
   } catch (err) {
     return { kind: "error", reason: (err as Error).message };
   }
+}
+
+function when(iso: string): string {
+  return new Date(iso).toISOString().replace("T", " ").slice(0, 16) + " UTC";
 }
 
 export function DocumentChecker() {
@@ -269,6 +277,34 @@ export function DocumentChecker() {
             <p className="document-headline" data-testid="document-headline">
               {state.outcome.headline}
             </p>
+          ) : null}
+          {state.outcome.request ? (
+            <dl className="document-request" data-testid="document-request">
+              <div>
+                <dt>The question</dt>
+                <dd>{state.outcome.request.question}</dd>
+              </div>
+              <div>
+                <dt>Who asked</dt>
+                <dd>{state.outcome.request.appName}</dd>
+              </div>
+              <div>
+                <dt>Asked</dt>
+                <dd>{when(state.outcome.request.askedAt)}</dd>
+              </div>
+              <div>
+                <dt>Answer by</dt>
+                <dd>{when(state.outcome.request.expiresAt)}</dd>
+              </div>
+              <div className="document-request-wide">
+                <dt>Why it asked</dt>
+                <dd>{state.outcome.request.purpose}</dd>
+              </div>
+              <div className="document-request-wide">
+                <dt>The answer</dt>
+                <dd>A proof. The value was never shared, with the app or with this page.</dd>
+              </div>
+            </dl>
           ) : null}
           {state.outcome.shown?.length || state.outcome.hidden?.length ? (
             <dl className="prove-parts document-parts" data-testid="document-parts">

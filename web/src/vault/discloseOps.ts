@@ -10,6 +10,16 @@
 
 import {
   AAD,
+  answerProofRequest,
+  openAppSecret,
+  openProofRequest,
+  proofRequestExpired,
+  proofRequestKey,
+  sealProofAnswer,
+  type ProofAnswerInput,
+  type ProofRequest,
+  type ZkDisclosure,
+  type ZkEngine,
   beforeClaim,
   commitFields,
   decryptJson,
@@ -36,7 +46,7 @@ import {
 } from "@sigil/core";
 import type { Api } from "./api";
 import { zkEngine, type ZkProgress } from "@/zk/client";
-import type { Unlocked } from "./ops";
+import type { AppView, Unlocked } from "./ops";
 
 export interface ServerDisclosure {
   id: string;
@@ -109,6 +119,26 @@ export async function proveHidden(api: Api, vault: Unlocked, request: ZkRequest,
   return { ...(await keep(api, vault, d)), ms };
 }
 
+/** The secret a member proves it holds, with the space's tag for it set on the site first when the site has none. */
+async function spaceSecret(api: Api, engine: ZkEngine, space: { id: string; epoch: number; raw: Uint8Array }): Promise<bigint> {
+  const secret = await spaceProofKey(space.raw, space.id, space.epoch);
+  const tag = "0x" + (await engine.hash([COMMIT_KIND.space, encodeSpace(space.id), secret])).toString(16).padStart(64, "0");
+  let site: string | null = null;
+  try {
+    site = (await api.get<{ tag: { tag: string } }>(`spaces/${encodeURIComponent(space.id)}/proof-tag/${space.epoch}`)).tag.tag;
+  } catch {
+    site = null;
+  }
+  if (site !== tag) {
+    try {
+      await api.put(`spaces/${space.id}/proof-tag`, { epoch: space.epoch, tag });
+    } catch (err) {
+      throw new Error(site ? `This site holds another tag for the space's key, so a proof would not check. ${(err as Error).message}` : (err as Error).message);
+    }
+  }
+  return secret;
+}
+
 /**
  * A zero-knowledge proof that this vault holds a team space's key as it is now,
  * without showing which member it is. The space's tag for this key is set first
@@ -118,17 +148,7 @@ export async function proveSpaceMember(api: Api, vault: Unlocked, space: { id: s
   const t0 = performance.now();
   const key = await vaultSigningKey(vault.raw);
   const engine = zkEngine(progress);
-  const secret = await spaceProofKey(space.raw, space.id, space.epoch);
-  const tag = "0x" + (await engine.hash([COMMIT_KIND.space, encodeSpace(space.id), secret])).toString(16).padStart(64, "0");
-  const res = await fetch(`/api/spaces/${encodeURIComponent(space.id)}/proof-tag/${space.epoch}`, { cache: "no-store", credentials: "same-origin" });
-  const site = res.ok ? ((await res.json()) as { tag: { tag: string } }).tag.tag : null;
-  if (site !== tag) {
-    try {
-      await api.put(`spaces/${space.id}/proof-tag`, { epoch: space.epoch, tag });
-    } catch (err) {
-      throw new Error(site ? `This site holds another tag for the space's key, so a proof would not check. ${(err as Error).message}` : (err as Error).message);
-    }
-  }
+  const secret = await spaceSecret(api, engine, space);
   const d = await makeZkDisclosure(engine, key, await siteBase(), { kind: "spaceMember", space: space.id, label: space.name, epoch: space.epoch, key: secret });
   const ms = Math.round(performance.now() - t0);
   return { ...(await keep(api, vault, d)), ms };
@@ -188,4 +208,127 @@ export async function remove(api: Api, id: string): Promise<void> {
 
 export function proofLink(origin: string, id: string): string {
   return `${origin.replace(/\/$/, "")}/verify?proof=${id}`;
+}
+
+// ---------------------------------------------------------------- proof requests: apps ask, the owner answers with a proof
+
+export type ProofRequestState = "waiting" | "answered" | "denied" | "expired";
+
+export interface ServerProofRequest {
+  id: string;
+  appId: string;
+  state: ProofRequestState;
+  box: string;
+  answer: string | null;
+  disclosureId: string | null;
+  expiresAt: string;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export interface ProofRequestView {
+  id: string;
+  appId: string;
+  /** The app's name as this vault knows it; null when the app is no longer connected. */
+  appName: string | null;
+  /** Whether the app can still be answered: connected and not revoked. */
+  appActive: boolean;
+  state: ProofRequestState;
+  expiresAt: string;
+  createdAt: string;
+  decidedAt: string | null;
+  disclosureId: string | null;
+  /** The request, opened on this device. Null when it could not be opened. */
+  request: ProofRequest | null;
+  /** Why it could not be opened, in words. */
+  problem: string | null;
+}
+
+/** Opens each request with the key this vault shares with the app that sent it. */
+export async function openProofRequests(vault: Unlocked, rows: ServerProofRequest[], apps: AppView[]): Promise<{ requests: ProofRequestView[]; unreadable: number }> {
+  let unreadable = 0;
+  const requests: ProofRequestView[] = [];
+  for (const r of rows) {
+    const app = apps.find((a) => a.id === r.appId) ?? null;
+    let request: ProofRequest | null = null;
+    let problem: string | null = null;
+    try {
+      if (!app) throw new Error("The app that asked is no longer connected.");
+      request = await openProofRequest(await proofRequestKey(await openAppSecret(vault.key, app)), app.id, r.id, r.box);
+      // The expiry the site enforces is the one the app sealed.
+      if (request.expiresAt !== r.expiresAt) {
+        request = null;
+        throw new Error("The expiry this site holds is not the one the app sealed, so it cannot be answered.");
+      }
+    } catch (err) {
+      problem = (err as Error).message || "This request could not be opened.";
+      if (app) unreadable++;
+    }
+    requests.push({
+      id: r.id,
+      appId: r.appId,
+      appName: app?.name ?? null,
+      appActive: !!app && !app.revokedAt,
+      state: r.state,
+      expiresAt: r.expiresAt,
+      createdAt: r.createdAt,
+      decidedAt: r.decidedAt,
+      disclosureId: r.disclosureId,
+      request,
+      problem,
+    });
+  }
+  return { requests, unreadable };
+}
+
+/** What answers a request, as the owner picked it: a line of a memory, or the team space asked about. */
+export type RequestAnswer = { field: string; value: string } | { space: { id: string; name: string; epoch: number; raw: Uint8Array } };
+
+/**
+ * Answers an app's request with a proof made in this browser. The line's value
+ * stays here; the proof names the request, goes to the app under the key only
+ * the app and this vault hold, and is kept under Proof like any other.
+ */
+export async function answerRequest(
+  api: Api,
+  vault: Unlocked,
+  apps: AppView[],
+  view: ProofRequestView,
+  answer: RequestAnswer,
+  progress?: (p: ZkProgress) => void,
+  /** The prover and the site's address and seal period: this browser's, unless given (the tests run the prover in Node). */
+  deps: { engine?: ZkEngine; base?: { origin: string; periodSeconds: number } } = {},
+): Promise<{ request: ProofRequestView; disclosure: DisclosureView }> {
+  const r = view.request;
+  if (!r || view.state !== "waiting") throw new Error("This request is not waiting for an answer.");
+  if (proofRequestExpired(r)) throw new Error("This request has expired. It can no longer be answered.");
+  const app = apps.find((a) => a.id === view.appId);
+  if (!app || app.revokedAt) throw new Error("The app that asked was disconnected. Its request can no longer be answered.");
+  const t0 = performance.now();
+  const key = await vaultSigningKey(vault.raw);
+  const engine = deps.engine ?? zkEngine(progress);
+  let input: ProofAnswerInput;
+  if ("space" in answer) {
+    if (r.question.kind !== "member" || answer.space.id !== r.question.space) throw new Error("That is not the space the app asked about.");
+    input = { space: { label: answer.space.name, epoch: answer.space.epoch, key: await spaceSecret(api, engine, answer.space) } };
+  } else input = answer;
+  const d: ZkDisclosure = await answerProofRequest(engine, key, deps.base ?? (await siteBase()), r, app.name, input);
+  const ms = Math.round(performance.now() - t0);
+  const id = randomId();
+  const box = await encryptJson(vault.key, d, AAD.disclosure(id));
+  const sealedForApp = await sealProofAnswer(await proofRequestKey(await openAppSecret(vault.key, app)), app.id, view.id, d);
+  const out = await api.post<{ request: ServerProofRequest }>(`proof-requests/${view.id}/answer`, { disclosure: { id, hash: disclosureHash(d), box }, answer: sealedForApp });
+  return {
+    request: { ...view, state: out.request.state, decidedAt: out.request.decidedAt, disclosureId: id },
+    disclosure: { id, published: false, createdAt: out.request.decidedAt ?? new Date().toISOString(), proof: d, ms },
+  };
+}
+
+export async function denyRequest(api: Api, view: ProofRequestView): Promise<ProofRequestView> {
+  const out = await api.post<{ request: ServerProofRequest }>(`proof-requests/${view.id}/deny`, {});
+  return { ...view, state: out.request.state, decidedAt: out.request.decidedAt };
+}
+
+export async function removeRequest(api: Api, id: string): Promise<void> {
+  await api.del(`proof-requests/${id}`);
 }
