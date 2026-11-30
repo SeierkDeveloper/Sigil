@@ -10,6 +10,21 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-11-30",
+    title: "The art on the site now grows with Sigil",
+    area: "Site",
+    summary:
+      "The engravings across the site fill with light from Sigil's real numbers. The roots light up with every vault made and every token burned, the far mountains with every hourly seal, and the seal, the rings, the sapling, the acorn and the sprig each with their own count.",
+    items: [
+      "Each piece starts as a faint print, and the lit part spreads from where the art grows: the roots from the trunk, the mountains from left to right, the seal and the rings from the centre, the sapling and the acorn from the ground up, the sprig from the stem",
+      "Homepage roots follow the vaults made and the share of the token's supply burned. The far mountains and the seal on the Seals page follow the hourly seals",
+      "The seal on the Kept page follows the teams verified, the rings on the Roadmap the stages built, the sapling on How it works the vaults, the acorn on Import the memories kept, and the sprig on Apps the apps connected",
+      "The light rises fast at first and slows down, so early growth shows and no piece is ever quite full",
+      "The numbers are the same public counts the site already shows, read live, and anyone can read them at /api/growth",
+      "On the homepage the oak fades away as you scroll, so the roots and the mountains stand on a clear ground, and on a phone the roots and the mountains now fit the screen",
+    ],
+  },
+  {
     date: "2026-11-29",
     title: "Your AI self in Telegram",
     area: "Telegram",

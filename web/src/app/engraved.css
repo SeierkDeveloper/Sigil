@@ -388,11 +388,12 @@ h1,
   .section-art {
     margin-top: var(--space-7);
   }
-  /* on a phone the roots are drawn larger and run off both sides */
+  /* on a phone the whole root system shows, edge to edge */
   .section-art-roots {
-    width: 150vw;
+    width: 100vw;
     max-width: none;
-    margin-left: calc(-25vw - var(--gutter));
+    margin-left: calc(-1 * var(--gutter));
+    margin-top: var(--space-6);
   }
 }
 
@@ -422,9 +423,10 @@ h1,
 }
 
 @media (max-width: 640px) {
+  /* a little wider than the screen, every peak in view, with room before the words */
   .cta-band-art {
-    width: 900px;
-    margin: 0 0 -24px calc(50% - 450px);
+    width: 124vw;
+    margin: 0 0 var(--space-6) -12vw;
   }
 }
 
@@ -469,4 +471,45 @@ h1,
   .guide-art {
     display: none;
   }
+}
+
+/* ------------------------------------------------------------------ art lit by real numbers */
+
+/*
+  A piece with data-fill has a lit copy over itself (Engraving.tsx). Once the numbers are read
+  (data-lit, GrowthLights.tsx) the piece steps back to a faint print and the lit copy shows
+  through a mask, from where the art grows, as far as the number reaches.
+*/
+.engraving[data-fill] .engraving-window {
+  position: relative;
+}
+
+.engraving .engraving-lit {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+}
+
+.engraving[data-fill] > .engraving-window > img:not(.engraving-lit) {
+  transition: opacity 900ms ease;
+}
+
+.engraving[data-lit] > .engraving-window > img:not(.engraving-lit) {
+  opacity: 0.2;
+}
+
+.engraving[data-lit][data-dots] > .engraving-window > img:not(.engraving-lit) {
+  opacity: 0.28;
+}
+
+.engraving[data-lit] .engraving-lit {
+  opacity: 1;
+  -webkit-mask-image: var(--fill-mask);
+  mask-image: var(--fill-mask);
+  filter: brightness(1.25);
+}
+
+.engraving[data-lit][data-dots] .engraving-lit {
+  filter: none;
 }

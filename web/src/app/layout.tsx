@@ -4,6 +4,7 @@ import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { Backdrop } from "@/components/backdrop/Backdrop";
 import { Motion, MOTION_BOOT } from "@/components/backdrop/Motion";
+import { GrowthLights } from "@/components/art/GrowthLights";
 import { site } from "@/lib/site";
 import { InstallWorker } from "@/components/InstallWorker";
 import "./globals.css";
@@ -93,6 +94,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </main>
         <Footer />
         <Motion />
+        <GrowthLights />
         <InstallWorker />
       </body>
     </html>

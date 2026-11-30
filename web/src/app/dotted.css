@@ -246,18 +246,22 @@ body:has(.emergency-page) .backdrop-sky {
   }
 }
 
-/* Past the first screen the art steps back to about a third so the sections read clearly over it (where the browser can tie it to scrolling, with no script). */
+/*
+  Over the first screen of scrolling the oak fades away, so the roots and the far range further
+  down stand on a clear ground (where the browser can tie it to scrolling, with no script;
+  GrowthLights.tsx does the same for the others). It comes back on the way up.
+*/
 @supports (animation-timeline: scroll()) {
   .hero-art-still,
   .hero-art-live,
   .hero-art-sky {
     animation: hero-art-recede linear both;
     animation-timeline: scroll(root);
-    animation-range: 0 100vh;
+    animation-range: 5vh 85vh;
   }
 }
 @keyframes hero-art-recede {
   to {
-    opacity: 0.3;
+    opacity: 0;
   }
 }
