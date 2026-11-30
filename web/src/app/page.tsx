@@ -386,7 +386,7 @@ export default function Home() {
           </div>
         </div>
         <div className="container">
-          <Engraving name="roots" grow="down" className="section-art section-art-roots" />
+          <Engraving name="roots" grow="down" className="section-art section-art-roots" fill={{ key: "roots", from: "50% 0%" }} />
         </div>
       </section>
 
@@ -733,7 +733,7 @@ export default function Home() {
 
       <section className="section cta-band">
         <span className="cta-band-sky" aria-hidden="true" />
-        <Engraving name="range" className="cta-band-art" />
+        <Engraving name="range" className="cta-band-art" fill={{ key: "range", from: "left" }} />
         <div className="container container-narrow">
           <h2 className="section-title">Start with what you already told your AI apps</h2>
           <p className="section-lead">Create a vault, import your history, and connect your first app in a few minutes.</p>

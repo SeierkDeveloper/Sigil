@@ -183,6 +183,7 @@ import { immuneRounds } from "./immune";
 import { telegramRoutes } from "./telegram/routes";
 import { frozenAt, notifyAgent } from "./telegram/features";
 import { getClaim, getRecord, getToken, isAddress, lookupToken } from "./kept";
+import { readGrowth } from "./growth";
 import { addPromises, adminState, approveClaim, approvePromise, createClaim, hideToken, keptTick, rejectClaim, rejectPromise, revokeToken, runClaimCheck } from "./keptflow";
 import { promiseView, promisesFor, tokenScore } from "./keptchain";
 import { KEPT_FILE } from "./keptproof";
@@ -428,6 +429,12 @@ route("POST", "ready-self/ask", async (ctx) => {
 route("GET", "stats", (ctx) => {
   rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
   return json(publicStats(ctx.db));
+});
+
+// How far each piece of the site's art is lit, and the public numbers behind it (lib/growth.ts).
+route("GET", "growth", async (ctx) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  return json(await readGrowth(ctx.db));
 });
 
 route("GET", "seals", (ctx) => {
