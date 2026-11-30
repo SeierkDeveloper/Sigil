@@ -4,9 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   describeDisclosure,
+  describeProofQuestion,
   disclosureParts,
   draftZkClaim,
   describeZkClaim,
+  proofQuestionParts,
+  proofRequestExpired,
+  zkRequestFor,
+  type ProofQuestion,
   fieldDate,
   fieldNumber,
   memoryFields,
@@ -49,6 +54,7 @@ export function ProofTab() {
   };
 
   const s = cert?.body.summary;
+  const asking = data.proofRequests.filter((r) => r.state === "waiting" && r.request && !proofRequestExpired(r.request)).length;
 
   return (
     <div className="proof">
@@ -57,6 +63,11 @@ export function ProofTab() {
         <p className="small muted">A certificate that this vault has a long, continuous sealed history, without a word of what is in it.</p>
       </div>
       {error ? <Notice kind="error">{error}</Notice> : null}
+      {asking ? (
+        <Notice>
+          {asking === 1 ? "An app asks you a question" : `${asking} apps ask you a question`}, to be answered with a proof. <a href="#requests">See the request</a>.
+        </Notice>
+      ) : null}
 
       <div className="proof-facts">
         <div className="proof-fact">
@@ -229,6 +240,7 @@ export function ProofTab() {
       ) : null}
 
       <ProveSection />
+      <RequestsSection />
     </div>
   );
 }
@@ -725,5 +737,268 @@ function ProveSection() {
         </ul>
       ) : null}
     </section>
+  );
+}
+
+// ---------------------------------------------------------------- apps ask, the owner answers with a proof
+
+const STATE_WORDS: Record<string, string> = {
+  answered: "Answered with a proof",
+  denied: "You said no",
+  expired: "Expired before you answered",
+};
+
+/** Questions apps asked through the connector or the SDK, answered with a proof made here, or refused. */
+function RequestsSection() {
+  const { api, data, update } = useVault();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const expired = (r: disclose.ProofRequestView) => r.state === "expired" || (r.state === "waiting" && !!r.request && proofRequestExpired(r.request));
+  const open = data.proofRequests.filter((r) => r.state === "waiting" && !expired(r));
+  const done = data.proofRequests.filter((r) => r.state !== "waiting" || expired(r));
+
+  return (
+    <section className="subpanel plate prove prove-requests" aria-labelledby="requests-title" id="requests">
+      <PlateHead
+        number="03"
+        id="requests-title"
+        title="Proof requests"
+        lead="Apps ask a question, and you answer with a proof made on this device, never the value. Or you say no. Every question and every answer is in your read log."
+      />
+      {error ? <Notice kind="error">{error}</Notice> : null}
+      {open.length === 0 ? (
+        <Quiet>No app is waiting for an answer. An app you connected asks with the request_proof tool of the connector, or with the Sigil SDK in a web page.</Quiet>
+      ) : (
+        <ul className="proof-requests">
+          {open.map((r) => (
+            <RequestCard key={r.id} view={r} />
+          ))}
+        </ul>
+      )}
+      {done.length ? (
+        <>
+          <h3 className="settings-heading">Answered, refused and expired</h3>
+          <ul className="list">
+            {done.map((r) => {
+              const state = expired(r) ? "expired" : r.state;
+              return (
+                <li key={r.id} className="list-row" data-testid="proof-request-done" data-state={state}>
+                  <div className="list-row-main">
+                    <p className="list-row-title">{r.request ? describeProofQuestion(r.request.question) : "A request that could not be opened"}</p>
+                    <p className="list-row-meta">
+                      {r.appName ?? "An app no longer connected"}. {STATE_WORDS[state] ?? ""}
+                      {r.decidedAt ? ` on ${formatDateTime(r.decidedAt)}` : state === "expired" ? ` on ${formatDateTime(r.expiresAt)}` : ""}.
+                      {state === "answered" ? " The proof is kept in your list of proofs above." : ""}
+                    </p>
+                  </div>
+                  <div className="list-row-actions">
+                    <button
+                      type="button"
+                      className="button button-small button-ghost"
+                      disabled={!!busy}
+                      onClick={async () => {
+                        setBusy(r.id);
+                        setError(null);
+                        try {
+                          await disclose.removeRequest(api, r.id);
+                          update((d) => ({ ...d, proofRequests: d.proofRequests.filter((x) => x.id !== r.id) }));
+                        } catch (err) {
+                          setError(errorText(err));
+                        } finally {
+                          setBusy(null);
+                        }
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+/** The lines of memories that could answer a question: dates for a date or an age, numbers for a number, any line for a list. */
+function answeringLines(q: ProofQuestion, fields: { f: { name: string; value: string }; i: number }[]) {
+  if (q.kind === "age" || q.kind === "date") return fields.filter((x) => x.f.name !== "Written" && fieldDate(x.f.value));
+  if (q.kind === "number") return fields.filter((x) => x.f.name !== "Written" && x.f.name !== "Title" && fieldNumber(x.f.value));
+  return fields.filter((x) => x.f.name !== "Written");
+}
+
+function RequestCard({ view }: { view: disclose.ProofRequestView }) {
+  const { api, vault, data, update } = useVault();
+  const q = view.request?.question ?? null;
+  const memories = useMemo(() => data.memories.filter((m) => m.source.kind !== "brief" && m.source.kind !== "profile" && m.source.kind !== "style").slice(0, 300), [data.memories]);
+  // A memory with a line of the name the app suggests is picked first.
+  const hinted = useMemo(() => {
+    if (!q || q.kind === "member" || !q.field) return "";
+    const want = q.field.toLowerCase();
+    return memories.find((m) => answeringLines(q, memoryFields(m).map((f, i) => ({ f, i }))).some((x) => x.f.name.toLowerCase() === want))?.id ?? "";
+  }, [q, memories]);
+  const [memoryId, setMemoryId] = useState(hinted);
+  const memory = memories.find((m) => m.id === memoryId) ?? null;
+  const lines = memory && q && q.kind !== "member" ? answeringLines(q, memoryFields(memory).map((f, i) => ({ f, i }))) : [];
+  const [line, setLine] = useState<number | null>(null);
+  const chosen = lines.find((x) => x.i === line) ?? (q && q.kind !== "member" && q.field ? lines.find((x) => x.f.name.toLowerCase() === q.field!.toLowerCase()) : undefined) ?? lines[0] ?? null;
+  const space = q?.kind === "member" ? data.spaces.find((s) => s.id === q.space && s.me.acceptedAt && s.folder) : undefined;
+  const [busy, setBusy] = useState<string | null>(null);
+  const [progress, setProgress] = useState<ZkProgress | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  let preview: string | null = null;
+  if (q && q.kind !== "member" && chosen) {
+    try {
+      preview = describeZkClaim(draftZkClaim(zkRequestFor(q, { field: chosen.f.name, value: chosen.f.value }, today())));
+    } catch {
+      preview = null;
+    }
+  } else if (q?.kind === "member" && space) preview = `Member of the team space ${space.name}`;
+  const parts = q ? proofQuestionParts(q) : null;
+
+  const run = async (name: string, fn: () => Promise<void>) => {
+    setBusy(name);
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(null);
+      setProgress(null);
+    }
+  };
+
+  const answer = () =>
+    run("answer", async () => {
+      if (!q) throw new Error("This request could not be opened.");
+      let input: disclose.RequestAnswer;
+      if (q.kind === "member") {
+        if (!space?.folder) throw new Error("This vault is not in the team space the app asks about.");
+        input = { space: { id: space.id, name: space.name, epoch: space.epoch, raw: space.folder.raw } };
+      } else {
+        if (!chosen) throw new Error("Choose a memory and the line that answers the question.");
+        input = { field: chosen.f.name, value: chosen.f.value };
+      }
+      const out = await disclose.answerRequest(api, vault, data.apps, view, input, setProgress);
+      update((d) => ({ ...d, proofRequests: d.proofRequests.map((x) => (x.id === view.id ? out.request : x)), disclosures: [out.disclosure, ...d.disclosures] }));
+    });
+
+  const deny = () =>
+    run("deny", async () => {
+      const next = await disclose.denyRequest(api, view);
+      update((d) => ({ ...d, proofRequests: d.proofRequests.map((x) => (x.id === view.id ? next : x)) }));
+    });
+
+  const id = view.id.slice(0, 12);
+  return (
+    <li className="proof-request" data-testid="proof-request" data-state={view.state}>
+      <p className="eyebrow">{view.appName ?? "An app no longer connected"} asks</p>
+      <p className="prove-preview-claim" data-testid="request-question">
+        {q ? describeProofQuestion(q) : "A request that could not be opened"}
+      </p>
+      {view.request ? (
+        <p className="small" data-testid="request-purpose">
+          <span className="faint">Why it asks</span> {view.request.purpose}
+        </p>
+      ) : (
+        <p className="small muted">{view.problem}</p>
+      )}
+      <p className="small faint">
+        Asked {formatDateTime(view.createdAt)}. It can be answered until {formatDateTime(view.expiresAt)}.
+      </p>
+
+      {q && q.kind !== "member" ? (
+        <div className="grid grid-2 prove-form">
+          <div className="field">
+            <label className="field-label" htmlFor={`req-memory-${id}`}>
+              Memory
+            </label>
+            <select
+              id={`req-memory-${id}`}
+              className="select"
+              value={memoryId}
+              onChange={(e) => {
+                setMemoryId(e.target.value);
+                setLine(null);
+              }}
+            >
+              <option value="">Choose a memory</option>
+              {memories.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor={`req-line-${id}`}>
+              Line
+            </label>
+            <select id={`req-line-${id}`} className="select" value={chosen?.i ?? ""} onChange={(e) => setLine(Number(e.target.value))} disabled={!memory}>
+              {lines.map(({ f, i }) => (
+                <option key={i} value={i}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+            {memory && lines.length === 0 ? (
+              <span className="field-hint">{q.kind === "number" ? "This memory has no line with a number." : q.kind === "oneOf" ? "This memory has no line to prove." : "This memory has no line with a date."}</span>
+            ) : null}
+          </div>
+        </div>
+      ) : q?.kind === "member" ? (
+        space ? (
+          <p className="small">
+            The team space it asks about is <strong>{space.name}</strong>.
+          </p>
+        ) : (
+          <Quiet>This vault is not in the team space the app asks about, so it cannot be answered here.</Quiet>
+        )
+      ) : null}
+
+      {parts ? (
+        <div className="prove-preview" data-testid="request-preview">
+          <p className="eyebrow">{preview ? "The proof will say" : "What the app gets"}</p>
+          {preview ? <p className="prove-preview-claim">{preview}</p> : null}
+          <dl className="prove-parts">
+            <div>
+              <dt>The app sees</dt>
+              {parts.shown.map((x) => (
+                <dd key={x}>{x}</dd>
+              ))}
+            </div>
+            <div>
+              <dt>Stays with you</dt>
+              {parts.hidden.map((x) => (
+                <dd key={x}>{x}</dd>
+              ))}
+            </div>
+          </dl>
+        </div>
+      ) : null}
+
+      {error ? <Notice kind="error">{error}</Notice> : null}
+      <div className="form-actions">
+        <button type="button" className="button button-primary" disabled={!!busy || !q || !view.appActive || (q.kind === "member" ? !space : !chosen)} onClick={() => void answer()}>
+          <SealIcon /> {busy === "answer" ? "Proving" : "Answer with a proof"}
+        </button>
+        <button type="button" className="button button-ghost" disabled={!!busy} onClick={() => void deny()}>
+          {busy === "deny" ? "Saying no" : "Say no"}
+        </button>
+      </div>
+      {!view.appActive ? <p className="small muted">The app that asked was disconnected, so it can only be refused.</p> : null}
+      {busy === "answer" ? (
+        <div className="prove-progress" role="status" aria-live="polite">
+          <div className="prove-progress-track" aria-hidden="true">
+            <span style={{ width: `${Math.round(stageShare(progress) * 100)}%` }} />
+          </div>
+          <p className="small">{stageText(progress)}</p>
+        </div>
+      ) : null}
+    </li>
   );
 }

@@ -207,7 +207,12 @@ export function LogTab() {
       if (step === "lesson-deleted") return "You deleted a note under How I write";
       return "A step of your AI self's work";
     }
-    if (e.kind === "disclose") return "A proof of a fact was made: its signed statement is sealed with this hour";
+    if (e.kind === "disclose") {
+      if (step.startsWith("asked-")) return "Asked you a question, to be answered with a proof under Proof";
+      if (step.startsWith("answered-")) return "Received your answer to its question: a proof, never the value";
+      if (step.startsWith("denied-")) return "You said no to its question for a proof";
+      return "A proof of a fact was made: its signed statement is sealed with this hour";
+    }
     if (e.kind === "emergency") {
       if (step === "opened") return "Your emergency card was opened";
       if (step === "published") return "Your emergency card was published";

@@ -349,6 +349,7 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
 
   const activeApps = data.apps.filter((a) => !a.revokedAt).length;
   const waitingRequests = data.access.filter((r) => r.state === "pending").length;
+  const proofAsks = data.proofRequests.filter((r) => r.state === "waiting" && r.request).length;
 
   // What waits for the owner, per section: shown on the tab, and summed on More for sections not in the row.
   const waiting: Partial<Record<TabId, { n: number; label: string }>> = {
@@ -361,6 +362,7 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
     agreements: { n: data.agreements.filter((a) => a.role === "to" && a.state === "proposed").length, label: "An agreement waits for your signature" },
     shared: { n: data.spaces.filter((s) => s.kind !== "team" && !s.me.acceptedAt).length, label: "A shared memory waits for you to accept it" },
     meet: { n: data.meets.filter((m) => m.role === "invitee" && m.state === "invited").length, label: "An invite is waiting" },
+    proof: { n: proofAsks, label: proofAsks === 1 ? "An app asks for a proof" : `${proofAsks} apps ask for a proof` },
   };
   const badge = (id: TabId) => {
     const w = waiting[id];

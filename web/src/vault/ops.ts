@@ -92,7 +92,7 @@ import { openDrafts, openWork, type DraftView, type ServerDraft } from "./workOp
 import { openLimits } from "./limitsOps";
 import { openTelegramSettings } from "./telegramOps";
 import { openActs, type ActView, type ServerAct } from "./actingOps";
-import { openDisclosures, type DisclosureView, type ServerDisclosure } from "./discloseOps";
+import { openDisclosures, openProofRequests, type DisclosureView, type ProofRequestView, type ServerDisclosure, type ServerProofRequest } from "./discloseOps";
 import { openEmergency, type EmergencyView, type ServerEmergency } from "./emergencyOps";
 import { openAgreements, type AgreementView, type ServerAgreement } from "./agreementOps";
 import { openFollows, type PackRow } from "./packOps";
@@ -254,6 +254,8 @@ export interface VaultData {
   acts: ActView[];
   /** Proofs of a fact, opened on this device. */
   disclosures: DisclosureView[];
+  /** Questions apps asked, to be answered with a proof, opened on this device. */
+  proofRequests: ProofRequestView[];
   /** The emergency card and who opened it. */
   emergency: EmergencyView;
   /** Agreements with other vaults, opened on this device. */
@@ -365,6 +367,7 @@ export interface ServerVault {
   drafts?: ServerDraft[];
   acts?: ServerAct[];
   disclosures?: ServerDisclosure[];
+  proofRequests?: ServerProofRequest[];
   holder?: HolderView;
   emergency?: ServerEmergency;
   agreements?: ServerAgreement[];
@@ -714,6 +717,8 @@ export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api |
   unreadable += acted.unreadable;
   const disclosed = await openDisclosures(vault, data.disclosures ?? []);
   unreadable += disclosed.unreadable;
+  const asked = await openProofRequests(vault, data.proofRequests ?? [], apps);
+  unreadable += asked.unreadable;
   const em = await openEmergency(vault, data.emergency);
   unreadable += em.unreadable;
   const agreed = await openAgreements(vault, box, data.agreements ?? []);
@@ -743,6 +748,7 @@ export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api |
     drafts: drafted.drafts,
     acts: acted.acts,
     disclosures: disclosed.disclosures,
+    proofRequests: asked.requests,
     emergency: em.emergency,
     agreements: agreed.agreements,
     holder: data.holder ?? null,

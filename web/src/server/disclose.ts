@@ -37,15 +37,19 @@ export function listDisclosures(db: Db, userId: string): DisclosureRow[] {
 
 /** Writes the statement's hash into the log. The proof is complete once that hour is sealed. */
 export function createDisclosure(db: Db, userId: string, input: { id: string; hash: string; box: string }): DisclosureRow {
-  return tx(db, () => {
-    if (!getSignKey(db, userId)) throw new HttpError(409, "This vault has no signing key yet. Reload the vault.", "no_sign_key");
-    if (db.prepare("SELECT 1 FROM disclosures WHERE id = ?").get(input.id)) throw new HttpError(409, "A proof with this id already exists.");
-    const n = db.prepare("SELECT COUNT(*) AS n FROM disclosures WHERE user_id = ?").get(userId) as Row;
-    if (Number(n.n) >= MAX_DISCLOSURES) throw new HttpError(400, `A vault keeps up to ${MAX_DISCLOSURES} proofs. Delete an older one first.`);
-    const entry = logRead(db, { appId: DISCLOSE_APP, userId }, "disclose", input.hash, 1);
-    db.prepare("INSERT INTO disclosures (id, user_id, entry_id, box, created_at) VALUES (?, ?, ?, ?, ?)").run(input.id, userId, entry.id, input.box, now());
-    return { id: input.id, box: input.box, published: false, createdAt: now() };
-  });
+  const { entryId: _entry, ...row } = tx(db, () => insertDisclosure(db, userId, input));
+  return row;
+}
+
+/** The same, inside a transaction the caller holds (an answer to an app's request). Returns the row and its log entry's id. */
+export function insertDisclosure(db: Db, userId: string, input: { id: string; hash: string; box: string }): DisclosureRow & { entryId: string } {
+  if (!getSignKey(db, userId)) throw new HttpError(409, "This vault has no signing key yet. Reload the vault.", "no_sign_key");
+  if (db.prepare("SELECT 1 FROM disclosures WHERE id = ?").get(input.id)) throw new HttpError(409, "A proof with this id already exists.");
+  const n = db.prepare("SELECT COUNT(*) AS n FROM disclosures WHERE user_id = ?").get(userId) as Row;
+  if (Number(n.n) >= MAX_DISCLOSURES) throw new HttpError(400, `A vault keeps up to ${MAX_DISCLOSURES} proofs. Delete an older one first.`);
+  const entry = logRead(db, { appId: DISCLOSE_APP, userId }, "disclose", input.hash, 1);
+  db.prepare("INSERT INTO disclosures (id, user_id, entry_id, box, created_at) VALUES (?, ?, ?, ?, ?)").run(input.id, userId, entry.id, input.box, now());
+  return { id: input.id, box: input.box, published: false, createdAt: now(), entryId: entry.id };
 }
 
 /** The sealed "disclose" entry with its proof, or null while its hour is not over. */

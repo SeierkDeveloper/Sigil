@@ -169,6 +169,7 @@ import { createDraft, deleteDraft, listDrafts, logLesson, updateDraft } from "./
 import { addReceipt, deleteReceipt, listReceipts } from "./receipts";
 import { actAppIds, actForApp, actingForApp, aloneSince, createAct, createActForApp, decideAct, deleteAct, finishAct, finishActForApp, listActs, setActApp } from "./acting";
 import { createDisclosure, deleteDisclosure, disclosureAnchor, listDisclosures, MAX_PROOF_BYTES, publishDisclosure, publishedDisclosure, spaceJoinEntry, unpublishDisclosure, updateDisclosureBox } from "./disclose";
+import { answerProofRequest, createProofRequest, deleteProofRequest, denyProofRequest, listProofRequests, proofRequestForApp } from "./proofrequests";
 import { cardOpens, openPublicCard, ownerCard, putCard, revokeCard } from "./emergency";
 import { agreementSeal, declineAgreement, listAgreements, peerSigningKey, proposeAgreement, removeAgreement, signAgreementRow } from "./agreements";
 import { deletePack, listPacks, logFollow, packVersions, publicPack, publishPack } from "./packs";
@@ -679,6 +680,7 @@ route("GET", "vault", (ctx) => {
     drafts: listDrafts(ctx.db, userId),
     acts: listActs(ctx.db, userId),
     disclosures: listDisclosures(ctx.db, userId),
+    proofRequests: listProofRequests(ctx.db, userId),
     holder: holderStatus(ctx.db, userId),
     emergency: { card: ownerCard(ctx.db, userId), opens: cardOpens(ctx.db, userId) },
     agreements: listAgreements(ctx.db, userId),
@@ -1890,6 +1892,40 @@ route("DELETE", "disclosures/:id", (ctx, [disclosureId]) => {
   return json({ ok: true });
 });
 
+// ---- proof requests: an app asks a question, the owner answers with a proof or says no
+
+const proofAnswerShape = z.object({ disclosure: z.object({ id, hash: hex32, box: envelope(MAX_PROOF_BYTES * 2) }), answer: envelope(MAX_PROOF_BYTES * 2) });
+
+route("GET", "proof-requests", (ctx) => json({ requests: listProofRequests(ctx.db, userOf(ctx)) }));
+
+route("POST", "proof-requests/:id/answer", async (ctx, [requestId]) => {
+  const userId = userOf(ctx);
+  rateLimit(`disclose:${userId}`, 30, 60_000);
+  const body = parse(proofAnswerShape, await readJson(ctx.req, MAX_PROOF_BYTES * 4 + 8 * KB));
+  return json({ request: answerProofRequest(ctx.db, userId, requestId, body) });
+});
+
+route("POST", "proof-requests/:id/deny", (ctx, [requestId]) => json({ request: denyProofRequest(ctx.db, userOf(ctx), requestId) }));
+
+route("DELETE", "proof-requests/:id", (ctx, [requestId]) => {
+  deleteProofRequest(ctx.db, userOf(ctx), requestId);
+  return json({ ok: true });
+});
+
+// An app asks: the request is sealed for the owner's vault; the server keeps its expiry and state.
+route("POST", "connector/v1/proof-requests", async (ctx) => {
+  const auth = appOf(ctx);
+  rateLimit(`proof-asks:${auth.appId}`, 20, 60_000);
+  const body = parse(z.object({ id, box: envelope(16 * KB), expiresAt: z.string().max(40) }), await readJson(ctx.req, 20 * KB));
+  const r = createProofRequest(ctx.db, auth, body);
+  return json({ appId: auth.appId, request: { id: r.id, state: r.state, expiresAt: r.expiresAt, createdAt: r.createdAt } }, 201);
+});
+
+route("GET", "connector/v1/proof-requests/:id", (ctx, [requestId]) => {
+  const auth = appOf(ctx);
+  return json({ appId: auth.appId, request: proofRequestForApp(ctx.db, auth, requestId) });
+});
+
 // A shared proof, by its link. It holds the one claim and its evidence.
 route("GET", "proofs/:id", (ctx, [proofId]) => {
   rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
@@ -2497,7 +2533,8 @@ function match(pattern: string, path: string[]): string[] | null {
 export async function handleApi(req: Request, path: string[], db: Db = getDb()): Promise<Response> {
   const ctx: Ctx = { req, db, method: req.method.toUpperCase(), path, url: new URL(req.url) };
   // Bearer-only routes: connectors, capture keys and node-to-node calls never use a cookie, so any origin may call them.
-  if (path[0] === "connector" || path[0] === "pass" || (path[0] === "capture" && path[1] === "v1") || (path[0] === "nodes" && path[1] === "moves" && path.length >= 3 && ctx.method !== "DELETE")) {
+  // The published roots are public and read without a cookie: an app checking a proof in its own page reads them too.
+  if (path[0] === "connector" || path[0] === "pass" || (path[0] === "seals" && path[1] === "roots" && path.length === 2) || (path[0] === "capture" && path[1] === "v1") || (path[0] === "nodes" && path[1] === "moves" && path.length >= 3 && ctx.method !== "DELETE")) {
     if (ctx.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
     return withCors(await dispatch(ctx));
   }
