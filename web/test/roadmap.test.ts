@@ -38,23 +38,25 @@ describe("the roadmap", () => {
     expect(stages.slice(4).every((s) => s.horizon === "later" || s.horizon === "vision")).toBe(true);
   });
 
-  it("shows stage 04, Proofs that show nothing, in progress with its first two parts live", () => {
+  it("shows stage 04, Proofs that show nothing, in progress with four parts live and privacy scores left", () => {
     const proofs = stages[3];
     expect(proofs).toMatchObject({ title: "Proofs that show nothing", horizon: "now" });
     expect(proofs.done).toBeUndefined();
-    expect(proofs.built).toHaveLength(2);
+    expect(proofs.built).toHaveLength(4);
     expect(proofs.built![0]).toContain("zero-knowledge proof made in your browser");
     expect(proofs.built![0]).toContain("(live 28 Nov)");
     expect(proofs.built![1]).toMatch(/^Apps ask a question and receive a proof as the answer, never the data/);
     expect(proofs.built![1]).toContain("(live 30 Nov)");
-    // What is not built stays on the list: history length with the hours hidden, a continuous human, and privacy scores.
-    expect(proofs.items).toEqual([
-      "History length, proved without revealing the first sealed hour",
-      "Proof of a real, continuous human from years of sealed history, with no biometrics and no document scan",
-      "Privacy scores shared between owners as proofs, so you learn how an app behaves without anyone sharing a log",
-    ]);
-    expect(proofs.items.join("\n")).not.toContain("Apps ask a question");
-    expect(JSON.stringify(stages)).not.toContain("Age, membership, history length and any field");
+    expect(proofs.built![2]).toMatch(/^History length, proved without revealing the first sealed hour: /);
+    expect(proofs.built![2]).toContain("(live 1 Dec)");
+    expect(proofs.built![3]).toMatch(/^A continuous life from years of sealed history, with no biometrics and no document scan: /);
+    expect(proofs.built![3]).toContain("never your first");
+    expect(proofs.built![3]).toContain("(live 1 Dec)");
+    // What is not built stays on the list: privacy scores.
+    expect(proofs.items).toEqual(["Privacy scores shared between owners as proofs, so you learn how an app behaves without anyone sharing a log"]);
+    const text = proofs.built!.join("\n");
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|zero-knowledge proof of (your )?history/i);
+    expect(text).not.toMatch(/[\u2013\u2014]/);
   });
 
   it("shows the done mark as an engraved SVG, not a symbol", () => {
@@ -65,8 +67,25 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with the second part of stage 04, apps that ask for a proof, in the site's words, claiming only what it does", () => {
+  it("leads with the third and fourth parts of stage 04, sealed history without the first hour, claiming only what it does", () => {
     const r = releases[0];
+    expect(r).toMatchObject({ date: "2026-12-01", area: "Proof", title: "Your sealed history, proved without your first hour" });
+    const text = [r.title, r.summary, ...r.items].join("\n");
+    expect(text).toContain("third and fourth parts of stage 04");
+    expect(text).toContain("the latest one, so nothing says how much further back you go");
+    expect(text).toContain("These are not zero-knowledge proofs");
+    expect(text).toContain("It shows the vault was kept, not who kept it");
+    expect(text).toContain("request_proof tool of the connector (0.9.0)");
+    expect(text).toContain("SDK (0.3.0)");
+    expect(text).toContain("Open standard 1.10.0");
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|gone forever|%/i);
+    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+    expect(text).not.toContain("$" + "SIGIL");
+    expect(r.title).not.toContain(":");
+  });
+
+  it("keeps the second part of stage 04, apps that ask for a proof, in the site's words, claiming only what it does", () => {
+    const r = releases.find((x) => x.title === "Apps ask, you answer with a proof")!;
     expect(r).toMatchObject({ date: "2026-11-30", area: "Proof", title: "Apps ask, you answer with a proof" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("second part of stage 04");

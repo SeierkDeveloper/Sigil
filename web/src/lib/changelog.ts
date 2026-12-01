@@ -10,6 +10,23 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-01",
+    title: "Your sealed history, proved without your first hour",
+    area: "Proof",
+    summary:
+      "You can now prove how far back your vault's sealed history goes, and that you kept your vault month after month with no long gap, without showing the first hour it was sealed or anything in it. Apps can ask you both. These are the third and fourth parts of stage 04 of the roadmap, Proofs that show nothing.",
+    items: [
+      "Under Proof, a new group, From your sealed history: History length proves your history goes back at least the days, months or years you choose, and A continuous life proves you kept the vault for a number of months, active in enough of them, never more than a gap you choose without a sealed hour",
+      "History length shows one sealed hour from on or before that day, the latest one, so nothing says how much further back you go. A continuous life shows the fewest hours that make the chain from before the day to now, and never your first unless your history starts just before the day",
+      "Each hour shown carries the presence your vault signed while it was open and its proof up to that hour's seal. The checker counts the gaps and the months from them itself",
+      "There are no biometrics and no document scan: the proof rests on the hours your vault was open, sealed as they passed. It shows the vault was kept, not who kept it",
+      "These are not zero-knowledge proofs: the hours they rest on are listed in them, each saying only that your vault was open then. Before you make one, the vault shows what anyone checking will see and what stays hidden",
+      "Where the seals are anchored, the verify page also reads from SigilSeal on chain when the earliest hour was sealed, and checks it is on or before the day",
+      "Apps ask with the request_proof tool of the connector (0.9.0) or with the SDK (0.3.0), with the kinds history and continuity. You answer from your sealed history with no memory to pick, or say no, and the proof answers that one request alone",
+      "Open standard 1.10.0 describes version 3 of proofs of a fact, the two new questions and what a checker confirms, with a new test vector",
+    ],
+  },
+  {
     date: "2026-11-30",
     title: "Apps ask, you answer with a proof",
     area: "Proof",
