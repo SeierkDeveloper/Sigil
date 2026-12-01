@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeFunctionData, encodeFunctionResult, parseAbi, type Hex } from "viem";
-import { chainRoots, siteRoots } from "../src/lib/roots";
+import { chainRoots, chainSealTimes, siteRoots } from "../src/lib/roots";
 
 const ABI = parseAbi(["function sealOf(uint64 hour) view returns ((bytes32 root, uint32 leaves, uint64 sealedAt))"]);
 const ROOT = ("0x" + "ab".repeat(32)) as Hex;
@@ -44,6 +44,22 @@ describe("roots on chain", () => {
     expect(roots.size).toBe(75);
     expect(roots.get(490_000)).toBe(ROOT);
     expect(roots.has(490_001)).toBe(false);
+  });
+
+  it("reads when each hour was sealed on chain, for a proof of sealed history", async () => {
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      const batch = JSON.parse(String(init.body)) as { id: number; params: [{ data: Hex }] }[];
+      return new Response(
+        JSON.stringify(
+          batch.map((b) => {
+            const hour = Number(decodeFunctionData({ abi: ABI, data: b.params[0].data }).args[0] as bigint);
+            return { jsonrpc: "2.0", id: b.id, result: encodeFunctionResult({ abi: ABI, functionName: "sealOf", result: { root: hour === 7 ? ZERO : ROOT, leaves: 1, sealedAt: BigInt(hour * 3600 + 120) } }) };
+          }),
+        ),
+      );
+    });
+    const times = await chainSealTimes({ contract: "0x" + "12".repeat(20), rpcUrl: "https://rpc.example.org" })([5, 7]);
+    expect([...times]).toEqual([[5, (5 * 3600 + 120) * 1000]]);
   });
 
   it("reports an address that does not answer", async () => {

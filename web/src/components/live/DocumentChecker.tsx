@@ -29,7 +29,7 @@ import {
   type CertificateCheck,
   type ProofRequestInfo,
 } from "@sigil/core";
-import { chainRoots, siteRoots, type ChainInfo } from "@/lib/roots";
+import { chainRoots, chainSealTimes, siteRoots, type ChainInfo } from "@/lib/roots";
 import { stageShare, stageText, zkChecker, type ZkProgress } from "@/zk/client";
 
 interface Outcome {
@@ -47,6 +47,8 @@ interface Outcome {
   hidden?: string[];
   /** For a proof that answers an app's request: the question, who asked and when. */
   request?: ProofRequestInfo | null;
+  /** For a proof of sealed history: it shows the hours it rests on, not a value. */
+  history?: boolean;
 }
 
 type State = { kind: "idle" } | { kind: "loading"; progress?: ZkProgress | null } | { kind: "error"; reason: string } | { kind: "done"; outcome: Outcome; chain: boolean };
@@ -153,14 +155,14 @@ export async function checkDocument(text: string, onProgress?: (p: ZkProgress) =
       const d = parseDisclosure(text);
       const same = d.statement.origin === window.location.origin;
       const zk = d.version === 2 ? zkChecker(onProgress) : undefined;
-      const r = await verifyDisclosure(d, { published: same ? siteRoots() : undefined, onChain, zk, spaceTag: same ? spaceTag : undefined });
+      const r = await verifyDisclosure(d, { published: same ? siteRoots() : undefined, onChain, onChainTimes: chain ? chainSealTimes(chain) : undefined, zk, spaceTag: same ? spaceTag : undefined });
       if (!same) r.checks.push({ name: "published", ok: false, detail: `This proof was made on ${d.statement.origin}. Check it on that site to compare its roots with the seals it publishes.` });
       return {
         kind: "done",
         chain: !!chain,
         outcome: {
           ok: r.ok && same,
-          kind: r.zeroKnowledge ? "A zero-knowledge proof of a fact" : "A proof of a fact",
+          kind: d.version === 3 ? "A proof of sealed history" : r.zeroKnowledge ? "A zero-knowledge proof of a fact" : "A proof of a fact",
           headline: r.claim,
           attestedBy: r.attestedBy,
           checks: r.checks,
@@ -169,6 +171,7 @@ export async function checkDocument(text: string, onProgress?: (p: ZkProgress) =
           shown: r.shown,
           hidden: r.hidden,
           request: r.request,
+          history: d.version === 3,
         },
       };
     }
@@ -302,7 +305,11 @@ export function DocumentChecker() {
               </div>
               <div className="document-request-wide">
                 <dt>The answer</dt>
-                <dd>A proof. The value was never shared, with the app or with this page.</dd>
+                <dd>
+                  {state.outcome.history
+                    ? "A proof from sealed history. Only the hours listed were shown, never the first, and nothing in the vault."
+                    : "A proof. The value was never shared, with the app or with this page."}
+                </dd>
               </div>
             </dl>
           ) : null}
