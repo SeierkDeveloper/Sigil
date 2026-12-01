@@ -4,7 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   describeDisclosure,
+  describeHistoryParams,
   describeProofQuestion,
+  historyParamsProblem,
+  historyParts,
+  HISTORY_UNITS,
+  type HistoryParams,
+  type HistoryUnit,
   disclosureParts,
   draftZkClaim,
   describeZkClaim,
@@ -247,7 +253,7 @@ export function ProofTab() {
 
 // ---------------------------------------------------------------- proving one fact
 
-type Mode = "date" | "number" | "oneOf" | "space" | "field" | "history";
+type Mode = "date" | "number" | "oneOf" | "space" | "field" | "length" | "continuity";
 type DateRule = "age" | "before" | "after";
 type NumberRule = "atLeast" | "atMost" | "between";
 
@@ -260,8 +266,22 @@ const HIDDEN_MODES: { id: Mode; label: string; lead: string }[] = [
 
 const SHOWN_MODES: { id: Mode; label: string; lead: string }[] = [
   { id: "field", label: "One field", lead: "One line of one memory, such as Nationality: ..., shown with nothing else from the memory." },
-  { id: "history", label: "Sealed history", lead: "How many months this vault has a sealed history, checked in full by anyone from two sealed hours, which it shows." },
 ];
+
+const HISTORY_MODES: { id: Mode; label: string; lead: string }[] = [
+  {
+    id: "length",
+    label: "History length",
+    lead: "That this vault has sealed history going back at least as long as you choose. One sealed hour from before that day is shown: the latest one, never your first.",
+  },
+  {
+    id: "continuity",
+    label: "A continuous life",
+    lead: "That you kept this vault through the months you choose, active in enough of them, with no long gap. A short chain of sealed hours is shown, never more than the gap apart, and never your first.",
+  },
+];
+
+const UNIT_WORDS: Record<HistoryUnit, string> = { days: "Days", months: "Months", years: "Years" };
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -284,6 +304,11 @@ function ProveSection() {
   const [high, setHigh] = useState("");
   const [list, setList] = useState("");
   const [spaceId, setSpaceId] = useState("");
+  const [amount, setAmount] = useState(2);
+  const [unit, setUnit] = useState<HistoryUnit>("years");
+  const [kept, setKept] = useState(24);
+  const [active, setActive] = useState(20);
+  const [gap, setGap] = useState(45);
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState<ZkProgress | null>(null);
   const [elapsed, setElapsed] = useState(0);
@@ -312,7 +337,10 @@ function ProveSection() {
     .map((o) => o.trim())
     .filter(Boolean);
   const hidden = mode === "date" || mode === "number" || mode === "oneOf" || mode === "space";
-  const lead = [...HIDDEN_MODES, ...SHOWN_MODES].find((m) => m.id === mode)!.lead;
+  const lead = [...HIDDEN_MODES, ...SHOWN_MODES, ...HISTORY_MODES].find((m) => m.id === mode)!.lead;
+  const historyClaim: HistoryParams | null =
+    mode === "length" ? { kind: "history", amount, unit } : mode === "continuity" ? { kind: "continuity", months: kept, activeMonths: active, maxGapDays: gap } : null;
+  const historyProblem = historyClaim ? historyParamsProblem(historyClaim) : null;
 
   // A proof is complete once its hour is sealed: look again now and then while one waits.
   useEffect(() => {
@@ -366,7 +394,7 @@ function ProveSection() {
   } else if (mode === "space") {
     const sp = spaces.find((x) => x.id === spaceId);
     if (sp) preview = { text: `Member of the team space ${sp.name}`, ...zkClaimParts({ kind: "spaceMember", space: sp.id, label: sp.name, epoch: sp.epoch, tag: "" }) };
-  }
+  } else if (historyClaim && !historyProblem) preview = { text: describeHistoryParams(historyClaim), ...historyParts(historyClaim) };
 
   const make = async () => {
     setBusy("make");
@@ -376,7 +404,7 @@ function ProveSection() {
     setElapsed(0);
     try {
       let view: disclose.DisclosureView;
-      if (mode === "history") view = await disclose.proveHistory(api, vault);
+      if (historyClaim) view = await disclose.proveSealedHistory(api, vault, historyClaim);
       else if (mode === "space") {
         const s = spaces.find((x) => x.id === spaceId);
         if (!s?.folder) throw new Error("Choose a team space.");
@@ -425,7 +453,7 @@ function ProveSection() {
 
   const ready =
     !busy &&
-    (mode === "history" ||
+    ((!!historyClaim && !historyProblem) ||
       (mode === "space" && !!spaceId) ||
       (mode === "field" && !!memory) ||
       ((mode === "date" || mode === "number" || mode === "oneOf") && !!memory && fields.length > 0 && !!preview));
@@ -442,6 +470,10 @@ function ProveSection() {
         <strong>Shown as written</strong> <span className="faint">Signed and sealed</span>
       </p>
       {kinds(SHOWN_MODES, "Prove by showing it")}
+      <p className="prove-group">
+        <strong>From your sealed history</strong> <span className="faint">A few sealed hours are shown, never the first</span>
+      </p>
+      {kinds(HISTORY_MODES, "Prove from your sealed history")}
       <p className="small muted prove-lead">{lead}</p>
 
       {mode === "field" || mode === "date" || mode === "number" || mode === "oneOf" ? (
@@ -579,6 +611,58 @@ function ProveSection() {
         </div>
       ) : null}
 
+      {mode === "length" ? (
+        <div className="grid grid-2 prove-form">
+          <div className="field">
+            <label className="field-label" htmlFor="prove-amount">
+              At least
+            </label>
+            <input id="prove-amount" className="input" type="number" min={1} value={amount} onChange={(e) => setAmount(Math.max(1, Math.floor(Number(e.target.value) || 1)))} />
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="prove-unit">
+              Counted in
+            </label>
+            <select id="prove-unit" className="select" value={unit} onChange={(e) => setUnit(e.target.value as HistoryUnit)}>
+              {HISTORY_UNITS.map((u) => (
+                <option key={u} value={u}>
+                  {UNIT_WORDS[u]}
+                </option>
+              ))}
+            </select>
+          </div>
+          {historyProblem ? <span className="field-hint prove-wide">{historyProblem}</span> : null}
+        </div>
+      ) : null}
+
+      {mode === "continuity" ? (
+        <div className="grid grid-2 prove-form">
+          <div className="field">
+            <label className="field-label" htmlFor="prove-kept">
+              Kept for at least, in months
+            </label>
+            <input id="prove-kept" className="input" type="number" min={1} value={kept} onChange={(e) => setKept(Math.max(1, Math.floor(Number(e.target.value) || 1)))} />
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="prove-active">
+              Months with activity, at least
+            </label>
+            <input id="prove-active" className="input" type="number" min={1} value={active} onChange={(e) => setActive(Math.max(1, Math.floor(Number(e.target.value) || 1)))} />
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="prove-gap">
+              Longest gap, in days
+            </label>
+            <input id="prove-gap" className="input" type="number" min={1} value={gap} onChange={(e) => setGap(Math.max(1, Math.floor(Number(e.target.value) || 1)))} />
+          </div>
+          <div className="field">
+            <span className="field-label">Sealed so far</span>
+            <p className="small prove-sealed">{plural(data.presence.sealed, "hour")} with your vault open</p>
+          </div>
+          {historyProblem ? <span className="field-hint prove-wide">{historyProblem}</span> : null}
+        </div>
+      ) : null}
+
       {mode === "space" ? (
         spaces.length ? (
           <div className="field prove-form">
@@ -645,7 +729,8 @@ function ProveSection() {
       <p className="small faint">
         Who stands behind each claim: for a date, a number or a list, the comparison is computed in a zero-knowledge proof on this device and checked by anyone who opens it,
         but the value is what your memory says, committed and signed by your vault: nobody else has checked that it is true. A team space rests on this site&apos;s
-        record of the space&apos;s key, sealed history on the site&apos;s seals, and one field is shown as you wrote it.
+        record of the space&apos;s key, and one field is shown as you wrote it. Sealed history rests on the site&apos;s seals, and on SigilSeal on chain where they are
+        anchored: it is not a zero-knowledge proof, so the few hours it rests on are in the proof, each saying only that your vault was open then.
       </p>
 
       {data.disclosures.length ? (
@@ -653,10 +738,11 @@ function ProveSection() {
           {data.disclosures.map((d) => {
             const sealed = !!d.proof?.anchor;
             const zk = d.proof?.version === 2;
-            const parts = d.proof && zk ? disclosureParts(d.proof) : null;
+            const fromHistory = d.proof?.version === 3;
+            const parts = d.proof && (zk || fromHistory) ? disclosureParts(d.proof) : null;
             const link = links[d.id] ?? (d.published ? disclose.proofLink(origin, d.id) : null);
             return (
-              <li key={d.id} className="list-row" data-testid="proof-row" data-sealed={sealed ? "true" : "false"} data-zk={zk ? "true" : "false"}>
+              <li key={d.id} className="list-row" data-testid="proof-row" data-sealed={sealed ? "true" : "false"} data-zk={zk ? "true" : "false"} data-history={fromHistory ? "true" : "false"}>
                 <div className="list-row-main">
                   <p className="list-row-title">
                     <SealIcon /> {d.proof ? describeDisclosure(d.proof) : "A proof that could not be opened"}
@@ -665,6 +751,7 @@ function ProveSection() {
                     {zk ? "Zero-knowledge proof. " : ""}
                     {sealed ? "Sealed" : "Waiting for the seal of this hour"}. Made {formatDateTime(d.createdAt)}.
                   </p>
+                  {parts && fromHistory ? <p className="list-row-meta prove-hidden-line">Shown: {parts.shown.join(". ")}.</p> : null}
                   {parts ? <p className="list-row-meta prove-hidden-line">Hidden: {parts.hidden.join(". ")}.</p> : null}
                   {link ? (
                     <code className="mono small" data-testid="proof-link">
@@ -834,23 +921,26 @@ function RequestCard({ view }: { view: disclose.ProofRequestView }) {
   const q = view.request?.question ?? null;
   const memories = useMemo(() => data.memories.filter((m) => m.source.kind !== "brief" && m.source.kind !== "profile" && m.source.kind !== "style").slice(0, 300), [data.memories]);
   // A memory with a line of the name the app suggests is picked first.
+  const fromHistory = q?.kind === "history" || q?.kind === "continuity";
   const hinted = useMemo(() => {
-    if (!q || q.kind === "member" || !q.field) return "";
+    if (!q || q.kind === "member" || q.kind === "history" || q.kind === "continuity" || !q.field) return "";
     const want = q.field.toLowerCase();
     return memories.find((m) => answeringLines(q, memoryFields(m).map((f, i) => ({ f, i }))).some((x) => x.f.name.toLowerCase() === want))?.id ?? "";
   }, [q, memories]);
   const [memoryId, setMemoryId] = useState(hinted);
   const memory = memories.find((m) => m.id === memoryId) ?? null;
-  const lines = memory && q && q.kind !== "member" ? answeringLines(q, memoryFields(memory).map((f, i) => ({ f, i }))) : [];
+  const lines = memory && q && q.kind !== "member" && !fromHistory ? answeringLines(q, memoryFields(memory).map((f, i) => ({ f, i }))) : [];
   const [line, setLine] = useState<number | null>(null);
-  const chosen = lines.find((x) => x.i === line) ?? (q && q.kind !== "member" && q.field ? lines.find((x) => x.f.name.toLowerCase() === q.field!.toLowerCase()) : undefined) ?? lines[0] ?? null;
+  const hint = q && "field" in q ? q.field : null;
+  const chosen = lines.find((x) => x.i === line) ?? (hint ? lines.find((x) => x.f.name.toLowerCase() === hint.toLowerCase()) : undefined) ?? lines[0] ?? null;
   const space = q?.kind === "member" ? data.spaces.find((s) => s.id === q.space && s.me.acceptedAt && s.folder) : undefined;
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState<ZkProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   let preview: string | null = null;
-  if (q && q.kind !== "member" && chosen) {
+  if (q && (q.kind === "history" || q.kind === "continuity")) preview = describeHistoryParams(q);
+  else if (q && q.kind !== "member" && chosen) {
     try {
       preview = describeZkClaim(draftZkClaim(zkRequestFor(q, { field: chosen.f.name, value: chosen.f.value }, today())));
     } catch {
@@ -876,7 +966,8 @@ function RequestCard({ view }: { view: disclose.ProofRequestView }) {
     run("answer", async () => {
       if (!q) throw new Error("This request could not be opened.");
       let input: disclose.RequestAnswer;
-      if (q.kind === "member") {
+      if (q.kind === "history" || q.kind === "continuity") input = { history: true };
+      else if (q.kind === "member") {
         if (!space?.folder) throw new Error("This vault is not in the team space the app asks about.");
         input = { space: { id: space.id, name: space.name, epoch: space.epoch, raw: space.folder.raw } };
       } else {
@@ -911,7 +1002,11 @@ function RequestCard({ view }: { view: disclose.ProofRequestView }) {
         Asked {formatDateTime(view.createdAt)}. It can be answered until {formatDateTime(view.expiresAt)}.
       </p>
 
-      {q && q.kind !== "member" ? (
+      {fromHistory ? (
+        <p className="small" data-testid="request-history">
+          Answered from your sealed history: {plural(data.presence.sealed, "hour")} sealed so far. Only the hours the proof needs are shown, never your first.
+        </p>
+      ) : q && q.kind !== "member" ? (
         <div className="grid grid-2 prove-form">
           <div className="field">
             <label className="field-label" htmlFor={`req-memory-${id}`}>
@@ -983,15 +1078,20 @@ function RequestCard({ view }: { view: disclose.ProofRequestView }) {
 
       {error ? <Notice kind="error">{error}</Notice> : null}
       <div className="form-actions">
-        <button type="button" className="button button-primary" disabled={!!busy || !q || !view.appActive || (q.kind === "member" ? !space : !chosen)} onClick={() => void answer()}>
-          <SealIcon /> {busy === "answer" ? "Proving" : "Answer with a proof"}
+        <button
+          type="button"
+          className="button button-primary"
+          disabled={!!busy || !q || !view.appActive || (fromHistory ? data.presence.sealed === 0 : q.kind === "member" ? !space : !chosen)}
+          onClick={() => void answer()}
+        >
+          <SealIcon /> {busy === "answer" ? (fromHistory ? "Signing" : "Proving") : "Answer with a proof"}
         </button>
         <button type="button" className="button button-ghost" disabled={!!busy} onClick={() => void deny()}>
           {busy === "deny" ? "Saying no" : "Say no"}
         </button>
       </div>
       {!view.appActive ? <p className="small muted">The app that asked was disconnected, so it can only be refused.</p> : null}
-      {busy === "answer" ? (
+      {busy === "answer" && !fromHistory ? (
         <div className="prove-progress" role="status" aria-live="polite">
           <div className="prove-progress-track" aria-hidden="true">
             <span style={{ width: `${Math.round(stageShare(progress) * 100)}%` }} />

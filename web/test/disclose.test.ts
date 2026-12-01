@@ -96,27 +96,63 @@ describe("a proof of one field", () => {
 });
 
 describe("a proof of sealed history", () => {
-  it("rests on the first and the latest sealed presence", async () => {
-    const o = await signedUp(h);
+  /** Presence signed and sealed about every `every` days for `days` days back, as if the vault had been open then. */
+  async function lived(o: Awaited<ReturnType<typeof signedUp>>, days: number, every: number) {
     const key = await vaultSigningKey(o.vault.raw);
     const userId = String((h.db.prepare("SELECT user_id FROM sign_keys WHERE public_key = ?").get(key.publicKey) as { user_id: string }).user_id);
-    for (const ago of [24 * 100, 24 * 50, 3]) {
-      const at = new Date(Date.now() - ago * 3600_000);
+    const sigs: string[] = [];
+    for (let ago = days; ago >= 1; ago -= every) {
+      const at = new Date(Date.now() - ago * 86_400_000);
       const hour = hourOf(at.getTime());
-      recordPresence(h.db, userId, ORIGIN, hour, signPresence(key, ORIGIN, hour, 3600), at);
+      const sig = signPresence(key, ORIGIN, hour, 3600);
+      recordPresence(h.db, userId, ORIGIN, hour, sig, at);
+      sigs.push(sig);
     }
     sealPending(h.db);
-    let view = await disclose.proveHistory(o.b.api, o.vault);
+    return sigs;
+  }
+
+  it("shows how far back it goes with one sealed hour, never the first, and checks in another browser", async () => {
+    const o = await signedUp(h);
+    const sigs = await lived(o, 900, 7);
+    let view = await disclose.proveSealedHistory(o.b.api, o.vault, { kind: "history", amount: 2, unit: "years" });
+    expect(view.proof?.version).toBe(3);
     sealNow();
     view = await disclose.complete(o.b.api, o.vault, view);
-    const r = await verifyDisclosure(view.proof!, { published: published(o.b.api) });
-    expect(r.ok).toBe(true);
-    expect(r.claim).toBe("At least 3 months of sealed history");
+    await disclose.publish(o.b.api, view);
+    const text = await (await h.raw("GET", `proofs/${view.id}`)).text();
+    // One presence statement of the vault is in the proof, and it is not the first.
+    const shown = sigs.filter((s) => text.includes(s));
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).not.toBe(sigs[0]);
+    const r = await verifyDisclosure(parseDisclosure(text), { published: published(h.browser().api) });
+    expect(r.checks.filter((c) => !c.ok)).toEqual([]);
+    expect(r.claim).toBe("Sealed history going back at least 2 years");
+    expect(r.zeroKnowledge).toBe(false);
   });
 
-  it("is refused while there is not enough history", async () => {
+  it("shows a continuous history with a short chain of sealed hours", async () => {
     const o = await signedUp(h);
-    await expect(disclose.proveHistory(o.b.api, o.vault)).rejects.toThrow(/not enough sealed presence/);
+    const sigs = await lived(o, 800, 5);
+    let view = await disclose.proveSealedHistory(o.b.api, o.vault, { kind: "continuity", months: 24, activeMonths: 20, maxGapDays: 45 });
+    sealNow();
+    view = await disclose.complete(o.b.api, o.vault, view);
+    const text = JSON.stringify(view.proof);
+    const shown = sigs.filter((s) => text.includes(s)).length;
+    expect(shown).toBeGreaterThanOrEqual(20);
+    expect(shown).toBeLessThan(sigs.length / 3);
+    expect(text).not.toContain(sigs[0]);
+    const r = await verifyDisclosure(view.proof!, { published: published(o.b.api) });
+    expect(r.checks.filter((c) => !c.ok)).toEqual([]);
+    expect(r.claim).toBe("Kept for at least 24 months: active in at least 20 months, never more than 45 days without a sealed hour");
+  });
+
+  it("is refused while the history is too short, or has a long gap", async () => {
+    const o = await signedUp(h);
+    await expect(disclose.proveSealedHistory(o.b.api, o.vault, { kind: "history", amount: 1, unit: "months" })).rejects.toThrow(/no sealed presence yet/);
+    await lived(o, 200, 60);
+    await expect(disclose.proveSealedHistory(o.b.api, o.vault, { kind: "history", amount: 1, unit: "years" })).rejects.toThrow(/does not reach back 1 year yet/);
+    await expect(disclose.proveSealedHistory(o.b.api, o.vault, { kind: "continuity", months: 6, activeMonths: 4, maxGapDays: 30 })).rejects.toThrow(/gap of more than 30 days/);
   });
 });
 
