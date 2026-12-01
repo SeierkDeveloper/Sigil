@@ -11,14 +11,18 @@
 // With the same key, the app can ask the person one question and receive a
 // proof as the answer, never the data: whether they are at least an age,
 // whether a number of theirs is above a bound, whether a line of theirs is one
-// of a list, or whether they belong to a team space. They answer in their vault
-// with a proof made on their device, or say no.
+// of a list, whether they belong to a team space, or (since 0.3) whether their
+// vault has sealed history going back a time, or was kept through months with
+// no long gap. They answer in their vault with a proof made on their device, or
+// say no.
 
 import {
   parseAppKey,
   VaultClient,
   type FolderInfo,
   type FullMemory,
+  type AnswerDisclosure,
+  type HistoryDisclosure,
   type ProofAnswerResult,
   type ProofQuestion,
   type ProofRequest,
@@ -30,7 +34,7 @@ import {
   type ZkDisclosure,
 } from "@sigil/core";
 
-export type { FolderInfo, FullMemory, ProofAnswerResult, ProofQuestion, ProofRequest, ProofRequestState, ProofRequestStatus, ProposalDraft, SearchResult, ZkChecker, ZkDisclosure };
+export type { AnswerDisclosure, FolderInfo, FullMemory, HistoryDisclosure, ProofAnswerResult, ProofQuestion, ProofRequest, ProofRequestState, ProofRequestStatus, ProposalDraft, SearchResult, ZkChecker, ZkDisclosure };
 
 /** A question as an app writes it: the kinds a proof can answer. Numbers may be written with thousands separators. */
 export type ProofQuestionInput =
@@ -38,7 +42,11 @@ export type ProofQuestionInput =
   | { kind: "date"; before?: string; after?: string; field?: string }
   | { kind: "number"; min?: string | number; max?: string | number; field?: string }
   | { kind: "oneOf"; options: string[]; field?: string }
-  | { kind: "member"; space: string };
+  | { kind: "member"; space: string }
+  /** Sealed history going back at least this long. The answer shows one sealed hour from before then, never the first. */
+  | { kind: "history"; amount: number; unit: "days" | "months" | "years" }
+  /** Kept for at least `months`, active in at least `activeMonths` calendar months, never more than `maxGapDays` without a sealed hour. */
+  | { kind: "continuity"; months: number; activeMonths: number; maxGapDays: number };
 
 export interface RequestProofOptions {
   question: ProofQuestionInput;
@@ -197,9 +205,10 @@ export class SigilClient {
    * signature, and its seal against the roots their Sigil site publishes. Pass
    * a checker of UltraHonk proofs (for example one built on @aztec/bb.js) to
    * check the zero-knowledge proof itself; without one that check fails, and the
-   * proof can be checked on their site's verify page.
+   * proof can be checked on their site's verify page. An answer about sealed
+   * history has no zero-knowledge part and is checked here in full.
    */
-  checkProof(proof: ZkDisclosure, request: ProofRequest, opts: { zk?: ZkChecker } = {}): Promise<ProofAnswerResult> {
+  checkProof(proof: AnswerDisclosure, request: ProofRequest, opts: { zk?: ZkChecker } = {}): Promise<ProofAnswerResult> {
     return this.client.proofs.check(proof, request, opts);
   }
 }

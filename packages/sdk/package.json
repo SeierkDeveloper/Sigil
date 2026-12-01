@@ -1,6 +1,6 @@
 {
   "name": "@sigil/sdk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Sign in with Sigil: let people give your web app read access to chosen folders of their Sigil vault, decrypted in their browser, and ask them for proofs instead of their data.",
   "type": "module",
   "license": "MIT",

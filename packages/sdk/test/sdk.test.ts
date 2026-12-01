@@ -174,6 +174,63 @@ describe("proof requests", () => {
   }, 60_000);
 });
 
+describe("a question about sealed history", () => {
+  it("is answered with a few sealed hours, never the first, and checked in the page in full", async () => {
+    vi.useRealTimers();
+    const { answerHistoryRequest, fromHex32, hex32, merkleProof, merkleRoot, openProofRequest, presenceLeaf, proofRequestKey, randomBytes, sealProofAnswer, signPresence, toHex, vaultSigningKey } = await import("@sigil/core");
+    const vaultKey = await importKey(newVaultKey());
+    const app = await createApp(vaultKey, { name: "Forum (forum.example)", kind: "web" }, []);
+    const key = await proofRequestKey(await secretOf(app.appKey));
+    const signing = await vaultSigningKey(Uint8Array.from({ length: 32 }, (_, i) => i + 5));
+    // The vault was open about every ten days for three years, each hour sealed among others.
+    const now = Math.floor(Date.now() / 3_600_000);
+    const hours = [];
+    for (let h = now - 3 * 365 * 24; h < now - 24; h += 10 * 24) {
+      const entry = { id: `presence-${h}`, at: new Date(h * 3_600_000 + 1000).toISOString(), salt: toHex(randomBytes(32)), sig: signPresence(signing, VAULT, h, 3600) };
+      const leaves = [hex32(randomBytes(32)), presenceLeaf(entry)].map(fromHex32);
+      hours.push({ hour: h, entry, index: 1, proof: merkleProof(leaves, 1).map(hex32), root: hex32(merkleRoot(leaves)) });
+    }
+    const roots = new Map(hours.map((h) => [h.hour, h.root]));
+    const stored = new Map<string, { box: string; expiresAt: string; answer: string | null }>();
+    const fetcher: Fetcher = async (input, init = {}) => {
+      const url = new URL(input);
+      if (url.pathname === "/api/seals/roots") {
+        const asked = (JSON.parse(String(init.body)) as { hours: number[] }).hours;
+        return Response.json({ roots: Object.fromEntries(asked.filter((h) => roots.has(h)).map((h) => [h, roots.get(h)])) });
+      }
+      if (init.method === "POST" && url.pathname.endsWith("/proof-requests")) {
+        const b = JSON.parse(String(init.body)) as { id: string; box: string; expiresAt: string };
+        stored.set(b.id, { box: b.box, expiresAt: b.expiresAt, answer: null });
+        return Response.json({ request: { id: b.id, state: "waiting" } }, { status: 201 });
+      }
+      const m = /\/proof-requests\/([^/]+)$/.exec(url.pathname);
+      if (m && stored.has(m[1])) {
+        const r = stored.get(m[1])!;
+        return Response.json({ request: { id: m[1], state: r.answer ? "answered" : "waiting", box: r.box, answer: r.answer, anchor: null, expiresAt: r.expiresAt, createdAt: "", decidedAt: null } });
+      }
+      return new Response("", { status: 404 });
+    };
+    const client = new SigilClient({ vault: VAULT, appKey: app.appKey, fetch: fetcher });
+    const asked = await client.requestProof({ question: { kind: "continuity", months: 24, activeMonths: 20, maxGapDays: 45 }, purpose: "Long-kept accounts only" });
+    expect(asked.question).toEqual({ kind: "continuity", months: 24, activeMonths: 20, maxGapDays: 45 });
+
+    const opened = await openProofRequest(key, asked.app, asked.id, stored.get(asked.id)!.box);
+    const proof = answerHistoryRequest(signing, { origin: VAULT, periodSeconds: 3600 }, opened, "Forum", { hours });
+    stored.get(asked.id)!.answer = await sealProofAnswer(key, asked.app, asked.id, proof);
+
+    const status = await client.proofAnswer(asked.id);
+    expect(status.proof?.version).toBe(3);
+    const text = JSON.stringify(status.proof);
+    expect(text).not.toContain(hours[0].entry.sig);
+    const checked = await client.checkProof(status.proof!, asked);
+    // Every hour shown checks against the site's roots; only the seal of the statement itself is still to come.
+    expect(checked.checks.filter((c) => !c.ok).map((c) => c.name)).toEqual(["anchor"]);
+    expect(checked.pendingSeal).toBe(true);
+    expect(checked.zeroKnowledge).toBe(false);
+    expect(checked.claim).toBe("Kept for at least 24 months: active in at least 20 months, never more than 45 days without a sealed hour");
+  });
+});
+
 async function secretOf(appKey: string) {
   const { parseAppKey } = await import("@sigil/core");
   return parseAppKey(appKey).secret;

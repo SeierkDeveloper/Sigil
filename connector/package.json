@@ -1,6 +1,6 @@
 {
   "name": "sigil-connector",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Lets Claude, ChatGPT, Cursor and other MCP clients search and read your Sigil vault, suggest memories to its inbox, ask your AI self before they send mail, answer invites or negotiate for you, and ask you for proofs instead of your data, with the permissions you grant. Decrypts and encrypts on your machine.",
   "keywords": [
     "mcp",

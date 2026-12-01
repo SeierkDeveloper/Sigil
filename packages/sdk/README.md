@@ -21,7 +21,7 @@ With the same key, ask the person one question and receive a proof as the answer
 
 ```js
 const request = await sigil.requestProof({
-  question: { kind: "age", years: 18, field: "Date of birth" },   // or date, number, oneOf, member
+  question: { kind: "age", years: 18, field: "Date of birth" },   // or date, number, oneOf, member, history, continuity
   purpose: "Our service is for adults only",
   expiresInMinutes: 60 * 24,
 });
@@ -32,6 +32,15 @@ if (state === "answered") {
   // result.ok once the hour it was made in is sealed; result.pendingSeal before that.
 }
 ```
+
+A question can also be about the person's sealed history, answered from the hours their vault was open, which Sigil seals hourly:
+
+```js
+await sigil.requestProof({ question: { kind: "history", amount: 2, unit: "years" }, purpose: "Long-standing members only" });
+await sigil.requestProof({ question: { kind: "continuity", months: 24, activeMonths: 20, maxGapDays: 45 }, purpose: "One account per person" });
+```
+
+The answer shows a few sealed hours in which their vault was open, each with its signed presence and its proof, and never the first: one hour from before the day for `history`, a short chain never more than the gap apart for `continuity`. It is not a zero-knowledge proof, so `checkProof` checks it in full in your page, with no checker to pass.
 
 The request is sealed in the page under a key from your app key that only your app and their vault hold. They see who asks, the question and your purpose under Proof in their vault, and answer with a proof made on their device, or say no. The proof names your request (your app, its id, its nonce, the question), so it answers that request alone. `checkProof` confirms that, the vault's signature, the expiry and the seal against the roots their Sigil site publishes. Pass a checker built on `@aztec/bb.js` to check the zero-knowledge proof itself in your page; without one that check fails, and the proof can be pasted on their site's verify page.
 
