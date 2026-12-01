@@ -2,7 +2,7 @@
 // the hour, and a certificate built on the device that anyone can check
 // against the published seals without seeing anything in the vault.
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseCertificate, signPresence, vaultSigningKey, verifyCertificate } from "@sigil/core";
 import { count, dumpDb, harness, signedUp, type Harness } from "./helpers";
 import * as ops from "../src/vault/ops";
@@ -113,5 +113,44 @@ describe("a life certificate", () => {
   it("says plainly when there is nothing sealed yet", async () => {
     const owner = await signedUp(h);
     await expect(life.makeCertificate(owner.b.api, owner.vault)).rejects.toThrow("no sealed presence");
+  });
+});
+
+describe("sealed presence for a proof of history", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("comes with when each hour was put on chain, where the site anchors its seals", async () => {
+    const owner = await signedUp(h);
+    await history(owner, [30, 20]);
+    const first = owner.b.api.get<{ hours: { hour: number }[]; anchored: Record<string, string> }>("proof/presence");
+    const r = await first;
+    expect(r.hours).toHaveLength(2);
+    expect(r.anchored).toEqual({});
+    h.db.prepare("UPDATE seals SET anchor_tx = ?, anchored_at = ? WHERE hour = ?").run("0x" + "ab".repeat(32), "2026-11-30T10:00:00.000Z", r.hours[0].hour);
+    expect((await owner.b.api.get<{ anchored: Record<string, string> }>("proof/presence")).anchored).toEqual({ [String(r.hours[0].hour)]: "2026-11-30T10:00:00.000Z" });
+  });
+
+  it("can be written for past periods only on a node run for tests, signed by the vault, never into a sealed hour", async () => {
+    const owner = await signedUp(h);
+    const key = await vaultSigningKey(owner.vault.raw);
+    const hour = hourOf(Date.now()) - 24 * 400;
+    const item = { hour, sig: signPresence(key, ORIGIN, hour, 3600) };
+    // Not on a normal node.
+    await expect(owner.b.api.post("dev/presence", { items: [item] })).rejects.toMatchObject({ status: 404 });
+
+    vi.stubEnv("SIGIL_DEV_TOOLS", "on");
+    const other = await vaultSigningKey(new Uint8Array(32).fill(4));
+    await expect(owner.b.api.post("dev/presence", { items: [{ hour, sig: signPresence(other, ORIGIN, hour, 3600) }] })).rejects.toMatchObject({ code: "bad_signature" });
+    const now = hourOf(Date.now());
+    await expect(owner.b.api.post("dev/presence", { items: [{ hour: now, sig: signPresence(key, ORIGIN, now, 3600) }] })).rejects.toMatchObject({ status: 400 });
+    expect(await owner.b.api.post("dev/presence", { items: [item] })).toEqual({ recorded: 1 });
+    // Sealed at once; a sealed period is never written again, and nothing of the request is kept.
+    expect(count(h.db, "SELECT COUNT(*) AS n FROM seals WHERE hour = ?", hour)).toBe(1);
+    await expect(owner.b.api.post("dev/presence", { items: [{ hour: hour + 1, sig: signPresence(key, ORIGIN, hour + 1, 3600) }, item] })).rejects.toMatchObject({ code: "sealed" });
+    expect(count(h.db, "SELECT COUNT(*) AS n FROM read_log WHERE kind = 'presence' AND hour = ?", hour + 1)).toBe(0);
+    const p = await owner.b.api.get<{ hours: { hour: number }[] }>("proof/presence");
+    expect(p.hours.map((x) => x.hour)).toEqual([hour]);
   });
 });

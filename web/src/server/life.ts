@@ -56,6 +56,44 @@ export function presenceCounts(db: Db, userId: string) {
 
 export const MAX_CERT_HOURS = 20_000;
 
+/** When the seals of these hours were put on chain, as this site recorded it, for the vault to pick hours on chain before a day. */
+export function presenceAnchors(db: Db, hours: number[]): Record<string, string> {
+  const q = db.prepare("SELECT anchored_at FROM seals WHERE hour = ? AND anchored_at IS NOT NULL");
+  const out: Record<string, string> = {};
+  for (const h of hours) {
+    const r = q.get(h) as Row | undefined;
+    if (r) out[String(h)] = String(r.anchored_at);
+  }
+  return out;
+}
+
+/**
+ * Only on a node run for tests (SIGIL_DEV_TOOLS=on with local seals, never a
+ * hosted node): presence the vault signed for past periods that have no seal
+ * yet, written into those periods and sealed, so a browser test can prove
+ * years of history in minutes. Each statement is checked against the vault's
+ * signing key, as in recordPresence.
+ */
+export function backfillPresence(db: Db, userId: string, origin: string, items: { hour: number; sig: string }[], now = Date.now()): { recorded: number } {
+  const recorded = tx(db, () => {
+    const key = getSignKey(db, userId);
+    if (!key) throw new HttpError(400, "This vault has no signing key yet. Reload the vault.", "no_sign_key");
+    const current = hourOf(now);
+    let n = 0;
+    for (const { hour, sig } of items) {
+      if (hour >= current) throw new HttpError(400, "Only periods that are over can be written.", "invalid");
+      if (db.prepare("SELECT 1 FROM seals WHERE hour = ?").get(hour)) throw new HttpError(409, "That period is sealed already.", "sealed");
+      if (!verifyPresence(key, origin, hour, serverConfig.sealSeconds, sig)) throw new HttpError(400, "The signature does not check out.", "bad_signature");
+      if (presenceIn(db, userId, hour)) continue;
+      logRead(db, { appId: PRESENCE_APP, userId }, "presence", sig, 1, new Date(hour * serverConfig.sealSeconds * 1000 + Math.floor((serverConfig.sealSeconds * 1000) / 2)));
+      n++;
+    }
+    return n;
+  });
+  sealPending(db, now);
+  return { recorded };
+}
+
 /** Every sealed presence hour of this vault with the proof up to that hour's root, for a certificate made on the device. */
 export function presenceProofs(db: Db, userId: string): CertificateHour[] {
   sealPending(db);
