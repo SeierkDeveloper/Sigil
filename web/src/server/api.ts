@@ -173,7 +173,7 @@ import { answerProofRequest, createProofRequest, deleteProofRequest, denyProofRe
 import { cardOpens, openPublicCard, ownerCard, putCard, revokeCard } from "./emergency";
 import { agreementSeal, declineAgreement, listAgreements, peerSigningKey, proposeAgreement, removeAgreement, signAgreementRow } from "./agreements";
 import { deletePack, listPacks, logFollow, packVersions, publicPack, publishPack } from "./packs";
-import { deleteCertificate, getCertificate, listCertificates, MAX_CERT_BYTES, MAX_CERT_HOURS, presenceCounts, presenceProofs, presenceTask, publishCertificate, recordPresence, rootsFor, setSignKey } from "./life";
+import { backfillPresence, deleteCertificate, getCertificate, listCertificates, MAX_CERT_BYTES, MAX_CERT_HOURS, presenceAnchors, presenceCounts, presenceProofs, presenceTask, publishCertificate, recordPresence, rootsFor, setSignKey } from "./life";
 import { bundleBody, importBundle } from "./bundles";
 import { appBackup, backupAppIds, listRuns, recordAppRun, recordRun, setBackupApp } from "./backups";
 import { assertNotMoved, cancelMove, fetchMove, fetchRemote, finishMove, health, notifyOldNode, recordArrival, remoteOrigin, sendMove, startMove, vaultNodes } from "./nodes";
@@ -1372,7 +1372,16 @@ route("POST", "presence", async (ctx) => {
 route("GET", "proof/presence", (ctx) => {
   const userId = userOf(ctx);
   rateLimit(`presence-proofs:${userId}`, 10, 60_000);
-  return json({ origin: siteOrigin(ctx.req), periodSeconds: serverConfig.sealSeconds, hours: presenceProofs(ctx.db, userId) });
+  const hours = presenceProofs(ctx.db, userId);
+  return json({ origin: siteOrigin(ctx.req), periodSeconds: serverConfig.sealSeconds, hours, anchored: presenceAnchors(ctx.db, hours.map((h) => h.hour)) });
+});
+
+// Only on a node run for tests, with local seals: presence for past periods, so a browser test can prove years of history.
+route("POST", "dev/presence", async (ctx) => {
+  if (process.env.SIGIL_DEV_TOOLS !== "on" || anchorStatus().mode !== "local") throw new HttpError(404, "Not found.", "not_found");
+  const userId = userOf(ctx);
+  const body = parse(z.object({ items: z.array(z.object({ hour: z.number().int().min(0), sig: z.string().regex(/^[A-Za-z0-9_-]{86}$/) })).min(1).max(5000) }), await readJson(ctx.req, 1 * MB));
+  return json(backfillPresence(ctx.db, userId, siteOrigin(ctx.req), body.items));
 });
 
 route("POST", "certificates", async (ctx) => {
