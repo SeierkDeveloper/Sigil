@@ -6,12 +6,14 @@
 // another app.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { describeProofQuestion, encryptJson, importKey, randomBytes, type ZkDisclosure } from "@sigil/core";
+import { describeProofQuestion, encryptJson, importKey, randomBytes, signPresence, vaultSigningKey, type ZkDisclosure } from "@sigil/core";
 import { closeBb, hash, nodeZk, prove } from "../../packages/core/test/fixtures/zk";
 import { count, dumpDb, harness, readerFor, signedUp, ORIGIN, type Harness } from "./helpers";
 import * as ops from "../src/vault/ops";
 import * as disclose from "../src/vault/discloseOps";
 import { sealPending } from "../src/server/seal";
+import { recordPresence } from "../src/server/life";
+import { hourOf } from "../src/server/store";
 
 let h: Harness;
 beforeEach(() => {
@@ -96,6 +98,41 @@ describe("a proof request", () => {
     ({ data } = await requestView(o, asked.id));
     expect(data.proofRequests).toEqual([]);
     expect(data.disclosures).toHaveLength(1);
+  }, 60_000);
+
+  it("about sealed history is answered from the vault's sealed presence, with a few hours and never the first", async () => {
+    const { o, claude } = await setup();
+    // The vault was open about every five days for two and a half years, each hour sealed once it was over.
+    const key = await vaultSigningKey(o.vault.raw);
+    const userId = String((h.db.prepare("SELECT user_id FROM sign_keys WHERE public_key = ?").get(key.publicKey) as { user_id: string }).user_id);
+    const sigs: string[] = [];
+    for (let ago = 900; ago >= 1; ago -= 5) {
+      const at = new Date(Date.now() - ago * 86_400_000);
+      const hour = hourOf(at.getTime());
+      sigs.push(signPresence(key, ORIGIN, hour, 3600));
+      recordPresence(h.db, userId, ORIGIN, hour, sigs[sigs.length - 1], at);
+    }
+    sealPending(h.db);
+    const asked = await claude.proofs.ask({ question: { kind: "continuity", months: 24, activeMonths: 20, maxGapDays: 45 }, purpose: "One account per person" });
+    const { data, view } = await requestView(o, asked.id);
+    expect(describeProofQuestion(view.request!.question)).toBe("Has the owner kept their vault for at least 24 months, active in at least 20 different months, never more than 45 days without a sealed hour?");
+    const out = await disclose.answerRequest(o.b.api, o.vault, data.apps, view, { history: true });
+    expect(out.disclosure.proof?.version).toBe(3);
+    sealPending(h.db, Date.now() + 2 * 3600_000);
+    const status = await claude.proofs.status(asked.id);
+    const checked = await claude.proofs.check(status.proof!, asked);
+    expect(checked.checks.filter((c) => !c.ok)).toEqual([]);
+    expect(checked.claim).toBe("Kept for at least 24 months: active in at least 20 months, never more than 45 days without a sealed hour");
+    const text = JSON.stringify(status.proof);
+    expect(text).not.toContain(sigs[0]);
+    expect(sigs.filter((sig) => text.includes(sig)).length).toBeLessThan(sigs.length / 3);
+
+    // A line of a memory does not answer it, and a question it cannot meet is refused on the device.
+    const more = await claude.proofs.ask({ question: { kind: "history", amount: 5, unit: "years" }, purpose: "Founding members only" });
+    const next = await requestView(o, more.id);
+    await expect(disclose.answerRequest(o.b.api, o.vault, next.data.apps, next.view, { field: "Born", value: BORN }, undefined, deps)).rejects.toThrow(/sealed presence, not a line/);
+    await expect(disclose.answerRequest(o.b.api, o.vault, next.data.apps, next.view, { history: true })).rejects.toThrow(/does not reach back 5 years yet/);
+    expect((await claude.proofs.status(more.id)).state).toBe("waiting");
   }, 60_000);
 
   it("is refused by the owner: the app learns no, and the refusal is in the read log", async () => {

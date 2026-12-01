@@ -556,3 +556,15 @@
   margin-top: 2px;
   font-weight: 400;
 }
+
+/* Proofs from sealed history: how many hours are sealed so far, read-only, the height of the inputs beside it. */
+.prove .prove-sealed {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+}
