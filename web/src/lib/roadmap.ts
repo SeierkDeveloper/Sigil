@@ -65,12 +65,10 @@ export const stages: Stage[] = [
     built: [
       "Age, membership and any field of a memory, proved without revealing the value: a date or an age, a number, one of a list and a team space, each a zero-knowledge proof made in your browser and checked by anyone (live 28 Nov)",
       "Apps ask a question and receive a proof as the answer, never the data: you see who asks, what and why, answer in your browser or say no, and the proof answers that one request alone (live 30 Nov)",
+      "History length, proved without revealing the first sealed hour: one sealed hour from before the day is shown, the latest one, so nothing says how much further back your history goes (live 1 Dec)",
+      "A continuous life from years of sealed history, with no biometrics and no document scan: a short chain of sealed hours, never more than the gap apart and never your first, shows you kept your vault month after month (live 1 Dec)",
     ],
-    items: [
-      "History length, proved without revealing the first sealed hour",
-      "Proof of a real, continuous human from years of sealed history, with no biometrics and no document scan",
-      "Privacy scores shared between owners as proofs, so you learn how an app behaves without anyone sharing a log",
-    ],
+    items: ["Privacy scores shared between owners as proofs, so you learn how an app behaves without anyone sharing a log"],
   },
   {
     title: "The network of selves",
