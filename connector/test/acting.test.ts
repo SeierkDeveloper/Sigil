@@ -51,7 +51,7 @@ describe("the tools for acting", () => {
     expect(tools.find((t) => t.name === "get_thresholds")?.annotations?.readOnlyHint).toBe(true);
     expect(tools.find((t) => t.name === "check_action")?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(client.getInstructions()).toContain("call check_action");
-    expect(CONNECTOR_VERSION).toBe("0.8.0");
+    expect(CONNECTOR_VERSION).toBe("0.9.0");
     const pkg = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../package.json"), "utf8")) as { version: string };
     expect(pkg.version).toBe(CONNECTOR_VERSION);
   });

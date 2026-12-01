@@ -29,7 +29,7 @@ import type { ActingTools, CheckResult, NegotiateResult, StatusResult } from "./
 import type { OwnerAnswer } from "./telegram";
 import type { ProofTools } from "./proofs";
 
-export const CONNECTOR_VERSION = "0.8.0";
+export const CONNECTOR_VERSION = "0.9.0";
 
 /** What the server needs from a reader. VaultReader implements it; tests pass a stub. */
 export interface Reader {
@@ -65,7 +65,7 @@ const INSTRUCTIONS = [
   "Folders the user protected (health, money, legal) are never searched or read without the user's yes for that read: naming one asks the user in their Sigil inbox, and the same call works once they say yes.",
   "Before you send mail, answer a calendar invite or make an offer for the user with tools of your own, call check_action (or negotiate for a price, a time or terms) and follow its answer: act only on allowed, wait on needs-approval, never act on refused. After acting, call report_action with the step id so a signed receipt is kept.",
   "When you need the user's decision and they are not in this conversation, ask_owner asks them in their Telegram and waits for the answer.",
-  "To learn one fact about the user without seeing their data (that they are over an age, that a number such as an income is above a bound, that a line such as a country is one of a list, or that they belong to a team space), request_proof asks them in their Sigil vault; they answer with a proof or say no.",
+  "To learn one fact about the user without seeing their data (that they are over an age, that a number such as an income is above a bound, that a line such as a country is one of a list, that they belong to a team space, or that their vault has a long or continuous sealed history), request_proof asks them in their Sigil vault; they answer with a proof or say no.",
 ].join(" ");
 
 const AGENT_INSTRUCTIONS = [
@@ -281,6 +281,7 @@ export function formatProofStatus(s: ProofRequestStatus, check: (ProofAnswerResu
   if (!s.proof || !check) return "The answer is missing.";
   const failing = check.checks.filter((c) => !c.ok);
   const zkFailing = failing.filter((c) => c.name === "proof");
+  // A version 3 proof has no zero-knowledge part: every check counts.
   // An answer made this hour has no seal yet; that is not a failure, it comes later.
   const awaitingSeal = !s.proof.anchor;
   const otherFailing = failing.filter((c) => c.name !== "proof" && !(awaitingSeal && c.name === "anchor"));
@@ -291,9 +292,15 @@ export function formatProofStatus(s: ProofRequestStatus, check: (ProofAnswerResu
     return lines.join("\n");
   }
   lines.push(`The user answered ${q} with a proof: ${check.claim}.`);
-  lines.push("It answers this request and no other: this app, this request and its nonce, this question, made before the request expired. The value itself was never shared, with you or anyone.");
-  if (!check.zkChecked) lines.push(`The zero-knowledge proof itself was not checked on this machine, because Barretenberg (@aztec/bb.js) is not installed next to the connector. Anyone can check it at ${site.replace(/\/$/, "")}/verify by pasting the proof below.`);
-  else lines.push("The zero-knowledge proof was checked here, against the circuit's own verification key.");
+  if (s.proof.version === 3) {
+    const hours = check.shown[0] ? ` It shows ${check.shown[0].charAt(0).toLowerCase()}${check.shown[0].slice(1)}.` : "";
+    lines.push(`It answers this request and no other: this app, this request and its nonce, this question, made before the request expired.${hours} It does not show the first sealed hour, the other hours, or anything in the vault.`);
+    lines.push("Each hour shown was checked here: the vault's signed presence in that hour and its proof up to the hour's seal. This is not a zero-knowledge proof, so there is no circuit to check.");
+  } else {
+    lines.push("It answers this request and no other: this app, this request and its nonce, this question, made before the request expired. The value itself was never shared, with you or anyone.");
+    if (!check.zkChecked) lines.push(`The zero-knowledge proof itself was not checked on this machine, because Barretenberg (@aztec/bb.js) is not installed next to the connector. Anyone can check it at ${site.replace(/\/$/, "")}/verify by pasting the proof below.`);
+    else lines.push("The zero-knowledge proof was checked here, against the circuit's own verification key.");
+  }
   if (awaitingSeal) lines.push(`Its seal comes once the hour it was made in is over: call request_proof with id ${s.request.id} again after that to check the seal too.`);
   else lines.push("Its seal was checked against the roots the site publishes.");
   lines.push(`\nThe proof, to keep or to show (anyone can check it at ${site.replace(/\/$/, "")}/verify):\n${JSON.stringify(s.proof)}`);
@@ -471,7 +478,7 @@ const KINDS = ["scheduling", "question", "thanks", "money", "legal", "other"] as
 const threadShape = z.array(z.object({ from: z.string().max(200), text: z.string().max(8000) })).max(30);
 const refShape = z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,30}$/), z.string().max(300));
 
-const KINDS_OF_QUESTION = ["age", "date", "number", "oneOf", "member"] as const;
+const KINDS_OF_QUESTION = ["age", "date", "number", "oneOf", "member", "history", "continuity"] as const;
 
 function registerProofTools(server: McpServer, proofs: ProofTools): void {
   server.registerTool(
@@ -479,7 +486,7 @@ function registerProofTools(server: McpServer, proofs: ProofTools): void {
     {
       title: "Ask the user for a proof",
       description:
-        "Asks the user one question and gets a proof as the answer, never the data: whether they are at least an age (kind age, years), whether a date of theirs is before or after a day (kind date, before and after as YYYY-MM-DD), whether a number of theirs is at least or at most a bound (kind number, min and max), whether a line of theirs is one of a list (kind oneOf, options), or whether they belong to a team space (kind member, space). Say why in purpose: the user reads it. The question waits in their Sigil vault until they answer with a proof made on their device, say no, or it expires. With id, returns the answer to a request made before, checked here: the proof answers only that request, of this app.",
+        "Asks the user one question and gets a proof as the answer, never the data: whether they are at least an age (kind age, years), whether a date of theirs is before or after a day (kind date, before and after as YYYY-MM-DD), whether a number of theirs is at least or at most a bound (kind number, min and max), whether a line of theirs is one of a list (kind oneOf, options), whether they belong to a team space (kind member, space), whether their vault has sealed history going back at least a time (kind history, amount and unit), or whether they kept it through a span of months with no long gap (kind continuity, months, active_months and max_gap_days). A history or continuity answer shows a few sealed hours in which the vault was open, never the first, and nothing in the vault. Say why in purpose: the user reads it. The question waits in their Sigil vault until they answer with a proof made on their device, say no, or it expires. With id, returns the answer to a request made before, checked here: the proof answers only that request, of this app.",
       inputSchema: {
         id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional().describe("A request id from before: returns its answer instead of asking again."),
         kind: z.enum(KINDS_OF_QUESTION).optional().describe("age, date, number, oneOf or member."),
@@ -491,6 +498,11 @@ function registerProofTools(server: McpServer, proofs: ProofTools): void {
         max: z.string().max(40).optional().describe("For number: at most this number."),
         options: z.array(z.string().min(1).max(120)).min(1).max(32).optional().describe("For oneOf: the list, up to 32 entries."),
         space: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional().describe("For member: the team space's id."),
+        amount: z.number().int().min(1).max(3650).optional().describe("For history: at least this many days, months or years of sealed history."),
+        unit: z.enum(["days", "months", "years"]).optional().describe("For history: days, months or years."),
+        months: z.number().int().min(1).max(600).optional().describe("For continuity: kept for at least this many months."),
+        active_months: z.number().int().min(1).max(601).optional().describe("For continuity: with sealed activity in at least this many different calendar months."),
+        max_gap_days: z.number().int().min(1).max(365).optional().describe("For continuity: never more than this many days without a sealed hour, up to now."),
         purpose: z.string().max(300).optional().describe("Why you ask, in plain words, for the user to read. Required when asking."),
         expires_in_minutes: z.number().int().min(1).max(10_080).optional().describe("How long the user has to answer (default 1440, one day; at most seven days)."),
         wait_seconds: z.number().int().min(0).max(300).optional().describe("How long to wait for the answer now (default 0)."),
@@ -503,7 +515,12 @@ function registerProofTools(server: McpServer, proofs: ProofTools): void {
           if (!a.kind) throw new Error("Give the kind of question, or the id of a request made before.");
           if (!a.purpose?.trim()) throw new Error("Say why you ask, in purpose: the user reads it before deciding.");
           const asked = await proofs.ask({
-            question: { kind: a.kind, field: a.field, years: a.years, before: a.before, after: a.after, min: a.min, max: a.max, options: a.options, space: a.space },
+            question:
+              a.kind === "history"
+                ? { kind: a.kind, amount: a.amount, unit: a.unit }
+                : a.kind === "continuity"
+                  ? { kind: a.kind, months: a.months, activeMonths: a.active_months, maxGapDays: a.max_gap_days }
+                  : { kind: a.kind, field: a.field, years: a.years, before: a.before, after: a.after, min: a.min, max: a.max, options: a.options, space: a.space },
             purpose: a.purpose,
             expiresInSeconds: (a.expires_in_minutes ?? 1440) * 60,
           });

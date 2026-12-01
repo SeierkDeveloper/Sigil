@@ -8,9 +8,11 @@
 // and, once its hour is sealed, its seal against the roots the site publishes.
 // The zero-knowledge proof itself is checked here when Barretenberg
 // (@aztec/bb.js) is installed next to the connector; otherwise the answer says
-// so, and the proof can be checked on the site's verify page.
+// so, and the proof can be checked on the site's verify page. An answer about
+// sealed history (since 0.9) is checked here in full: each hour it shows, its
+// signed presence and its proof up to the hour's seal.
 
-import { initVerifierSrs, verifyCircuit, type BbApi, type ProofAnswerResult, type ProofRequest, type ProofRequestStatus, type ZkChecker, type ZkDisclosure } from "@sigil/core";
+import { initVerifierSrs, verifyCircuit, type AnswerDisclosure, type BbApi, type ProofAnswerResult, type ProofRequest, type ProofRequestStatus, type ZkChecker } from "@sigil/core";
 import type { VaultReader } from "./reader";
 
 export interface AskInput {
@@ -23,7 +25,7 @@ export interface AskInput {
 export interface ProofTools {
   ask(input: AskInput): Promise<ProofRequest>;
   status(id: string): Promise<ProofRequestStatus>;
-  check(proof: ZkDisclosure, request: ProofRequest): Promise<ProofAnswerResult & { zkChecked: boolean }>;
+  check(proof: AnswerDisclosure, request: ProofRequest): Promise<ProofAnswerResult & { zkChecked: boolean }>;
   /** The site the vault is on, for its verify page. */
   readonly site: string;
 }
@@ -71,8 +73,9 @@ export class ProofAsker implements ProofTools {
     return this.reader.proofs.status(id);
   }
 
-  async check(proof: ZkDisclosure, request: ProofRequest): Promise<ProofAnswerResult & { zkChecked: boolean }> {
-    const zk = await this.zk();
+  async check(proof: AnswerDisclosure, request: ProofRequest): Promise<ProofAnswerResult & { zkChecked: boolean }> {
+    // An answer about sealed history (version 3) has no zero-knowledge part to check.
+    const zk = proof.version === 2 ? await this.zk() : null;
     const r = await this.reader.proofs.check(proof, request, { zk: zk ?? undefined });
     return { ...r, zkChecked: !!zk };
   }

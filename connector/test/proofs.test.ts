@@ -6,10 +6,28 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { answerProofRequest, checkProofAnswer, newProofRequest, vaultSigningKey, type ProofRequest, type ProofRequestStatus, type ZkDisclosure } from "@sigil/core";
+import {
+  answerHistoryRequest,
+  answerProofRequest,
+  checkProofAnswer,
+  fromHex32,
+  hex32,
+  merkleProof,
+  merkleRoot,
+  newProofRequest,
+  presenceLeaf,
+  randomBytes,
+  signPresence,
+  toHex,
+  vaultSigningKey,
+  type CertificateHour,
+  type ProofRequest,
+  type ProofRequestStatus,
+  type ZkDisclosure,
+} from "@sigil/core";
 import { closeBb, hash, prove } from "../../packages/core/test/fixtures/zk";
 import { createServer, formatAsked, formatProofStatus, type Reader } from "../src/server";
-import { bbChecker, type ProofTools } from "../src/proofs";
+import { bbChecker, ProofAsker, type ProofTools } from "../src/proofs";
 
 afterAll(closeBb);
 
@@ -111,6 +129,50 @@ describe("request_proof", () => {
     const wrong = formatProofStatus({ state: "answered", request: other, proof, decidedAt: null }, { ...(await checkProofAnswer(proof, other, { zk: { verify: async () => true } })), zkChecked: true }, SITE);
     expect(wrong).toMatch(/^The user's answer to .* does not check, so do not rely on it:\n- This proof answers another request, not this one\./);
     expect(wrong).not.toContain(JSON.stringify(proof));
+  });
+});
+
+describe("request_proof about sealed history", () => {
+  it("asks how far back the vault's history goes, or whether it was kept without a long gap", async () => {
+    const proofs = stub("waiting");
+    const client = await connect(proofs);
+    await client.callTool({ name: "request_proof", arguments: { kind: "history", amount: 2, unit: "years", purpose: "Long-standing members only" } });
+    await client.callTool({ name: "request_proof", arguments: { kind: "continuity", months: 24, active_months: 20, max_gap_days: 45, purpose: "One account per person" } });
+    expect(proofs.asked).toEqual([
+      { question: { kind: "history", amount: 2, unit: "years" }, purpose: "Long-standing members only", expiresInSeconds: 86_400 },
+      { question: { kind: "continuity", months: 24, activeMonths: 20, maxGapDays: 45 }, purpose: "One account per person", expiresInSeconds: 86_400 },
+    ]);
+    const { tools } = await client.listTools();
+    expect(tools.find((t) => t.name === "request_proof")?.description).toContain("never the first");
+    expect(client.getInstructions()).toContain("a long or continuous sealed history");
+  });
+
+  it("returns the answer checked in full: the hours it shows, never the first, and no circuit to check", async () => {
+    const r = newProofRequest({ app: "app-0000001", question: { kind: "history", amount: 1, unit: "years" }, purpose: "Long-standing members only" });
+    const key = await vaultSigningKey(Uint8Array.from({ length: 32 }, (_, i) => i + 7));
+    const now = Math.floor(Date.now() / 3_600_000);
+    const hours: CertificateHour[] = [];
+    for (let h = now - 600 * 24; h < now - 24; h += 30 * 24) {
+      const entry = { id: `presence-${h}`, at: new Date(h * 3_600_000 + 1000).toISOString(), salt: toHex(randomBytes(32)), sig: signPresence(key, SITE, h, 3600) };
+      const leaves = [hex32(randomBytes(32)), presenceLeaf(entry)].map(fromHex32);
+      hours.push({ hour: h, entry, index: 1, proof: merkleProof(leaves, 1).map(hex32), root: hex32(merkleRoot(leaves)) });
+    }
+    const proof = answerHistoryRequest(key, { origin: SITE, periodSeconds: 3600 }, r, "Claude", { hours });
+    const published = async (asked: number[]) => new Map(hours.filter((h) => asked.includes(h.hour)).map((h) => [h.hour, h.root]));
+    const check = { ...(await checkProofAnswer(proof, r, { published })), zkChecked: false };
+    const out = formatProofStatus({ state: "answered", request: r, proof, decidedAt: null }, check, SITE);
+    expect(out).toContain(`The user answered "Does the owner's vault have sealed history going back at least 1 year?" with a proof: Sealed history going back at least 1 year.`);
+    expect(out).toContain("It shows one sealed hour from on or before the day 1 year back");
+    expect(out).toContain("It does not show the first sealed hour, the other hours, or anything in the vault.");
+    expect(out).toContain("This is not a zero-knowledge proof");
+    expect(out).not.toContain("Barretenberg");
+    expect(out).toContain("Its seal comes once the hour it was made in is over");
+    expect(out).not.toContain(hours[0].entry.sig);
+    // The connector's own check needs no Barretenberg for it.
+    let loaded = false;
+    const asker = new ProofAsker({ proofs: { check: async (p: unknown, req: unknown) => checkProofAnswer(p as typeof proof, req as ProofRequest, { published }) } } as never, async () => ((loaded = true), null));
+    expect((await asker.check(proof, r)).zkChecked).toBe(false);
+    expect(loaded).toBe(false);
   });
 });
 
