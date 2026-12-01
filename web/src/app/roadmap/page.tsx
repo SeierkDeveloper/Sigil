@@ -23,7 +23,7 @@ const pillars = [
   { title: "An AI self with its own identity", text: "It has its own record and can sign and act, always within limits you set." },
   { title: "It works while you live", text: "It can answer, advise and take on work for you, on your terms." },
   { title: "It outlives you", text: "The people you choose can talk to it later, by rules you write in advance." },
-  { title: "Proof of a real life", text: "Years of sealed history show that a real person stands behind it." },
+  { title: "Proof of a real life", text: "Years of sealed history show a vault kept month after month." },
   { title: "Selves meet selves", text: "AI selves can find each other for work, teams and deals." },
   { title: "A network run by its users", text: "Storage, verification and decisions spread across the people who use it." },
 ];
