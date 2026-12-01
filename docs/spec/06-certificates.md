@@ -19,3 +19,5 @@ A checker must confirm, on its own:
 5. the roots are those the site publishes, and those on chain when the seals are anchored.
 
 It proves that whoever held the vault's signing key signed in each of those periods and that the site sealed it then. It does not prove who that is, that it is one person, or anything about what is in the vault.
+
+A certificate lists every sealed period. Since 1.10 a vault can also prove how far back its history goes, or that it was kept without a long gap, with a few of those periods and never the first (part 8, version 3).

@@ -10,6 +10,12 @@ import { fixtureStatements } from "./zkfixtures";
 import { hash as zkHash } from "./zk";
 import {
   appProofKey,
+  checkHistoryEvidence,
+  historyStatementHash,
+  historyStatementMessage,
+  makeHistoryDisclosure,
+  presenceLeaf,
+  type CertificateHour,
   claimAnswersQuestion,
   cleanProofQuestion,
   describeProofQuestion,
@@ -298,6 +304,40 @@ export async function deterministic() {
     ...(await versionOneSix(vault)),
     ...(await versionOneEight(secret)),
     ...(await versionOneNine(secret, signing)),
+    ...versionOneTen(signing),
+  };
+}
+
+/**
+ * 1.10: sealed history without the first sealed hour. Presence every 20 days for
+ * three years, each in a seal of its own with two other leaves; a history claim
+ * of 2 years and a continuity claim of 24 months, 20 active months and a 45-day
+ * gap, made at a fixed time, with their canonical statements, hashes and
+ * signatures, and the hours each one shows.
+ */
+function versionOneTen(signing: Awaited<ReturnType<typeof vaultSigningKey>>) {
+  const origin = "https://vault.example";
+  const issuedAt = "2026-12-01T12:00:00.000Z";
+  const now = Date.parse(issuedAt) / 3_600_000;
+  const hours: CertificateHour[] = [];
+  for (let i = 0, h = now - 3 * 365 * 24; h < now - 24; i++, h += 20 * 24) {
+    const entry = { id: `presence-${String(i).padStart(4, "0")}`, at: new Date(h * 3_600_000 + 60_000).toISOString(), salt: (i % 256).toString(16).padStart(2, "0").repeat(32), sig: signPresence(signing, origin, h, 3600) };
+    const leaves = [leafHash(`other-${i}-a`), leafHash(`other-${i}-b`), fromHex(presenceLeaf(entry).slice(2))];
+    hours.push({ hour: h, entry, index: 2, proof: merkleProof(leaves, 2).map(hex32), root: hex32(merkleRoot(leaves)) });
+  }
+  const make = (params: Parameters<typeof makeHistoryDisclosure>[2]) => {
+    const d = makeHistoryDisclosure(signing, { origin, periodSeconds: 3600, issuedAt }, params, { hours });
+    if (checkHistoryEvidence(d.statement).problem) throw new Error("The fixture's history does not hold.");
+    const c = d.statement.claim;
+    const shown = c.kind === "history" ? [c.witness.hour] : c.witnesses.map((w) => w.hour);
+    return { message: new TextDecoder().decode(historyStatementMessage(d.statement)), hash: historyStatementHash(d.statement), signature: d.signature, since: c.since, hoursShown: shown };
+  };
+  return {
+    historyStatement: {
+      firstSealedHour: hours[0].hour,
+      history: make({ kind: "history", amount: 2, unit: "years" }),
+      continuity: make({ kind: "continuity", months: 24, activeMonths: 20, maxGapDays: 45 }),
+    },
   };
 }
 

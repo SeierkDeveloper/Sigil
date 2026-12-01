@@ -1,11 +1,12 @@
 # 8. Proofs of a fact
 
-A vault can prove one claim without showing anything else. There are two versions, and a checker must accept both:
+A vault can prove one claim without showing anything else. There are three versions, and a checker must accept each:
 
 - **Version 1, selective disclosure**: a statement signed by the vault's Ed25519 signing key (part 5), with its evidence, and the statement's hash sealed in the hour it was made. It is not a zero-knowledge proof: where a claim is the owner's own statement, it says so.
 - **Version 2, zero-knowledge proofs** (since 1.7): the same signed and sealed statement, holding a commitment to one hidden value, and a zero-knowledge proof that the committed value meets the claim. The comparison is computed in the proof and checked by the checker; the value never leaves the owner's device.
+- **Version 3, sealed history without the first hour** (since 1.10): how far back a vault's sealed history goes, and that it was kept through a span of months with no long gap, each shown by the fewest sealed presence hours the claim needs and never by the first sealed hour. It is not a zero-knowledge proof: the hours it rests on are listed in it.
 
-Since 1.9 an app can ask the owner a question and receive a version 2 proof as the answer, bound to that one request (proof requests, below).
+Since 1.9 an app can ask the owner a question and receive a version 2 proof as the answer, bound to that one request (proof requests, below); since 1.10 a question about sealed history, answered with a version 3 proof.
 
 ## Fields of a memory
 
@@ -116,6 +117,44 @@ Solidity verifiers for the three circuits are in `contracts/src/zk` (generated b
 | One of a list | The field's name and the list | Which entry it is, the memory and every other line of it |
 | A team space | The space's id and the owner's label for it | Which member is proving, when it joined, the space's key, name and memories |
 
+## Version 3: sealed history without the first hour (since 1.10)
+
+While the vault is open it signs one presence statement per seal period, and each is sealed in that period's root (parts 5 and 6). Version 1's `history` claim showed the first sealed period and a latest one. Version 3 proves two claims without the first period:
+
+| Kind | What it holds | What a checker confirms |
+| --- | --- | --- |
+| `history` | `amount` and `unit` (`days` 1 to 3650, `months` 1 to 600 or `years` 1 to 50), `since`, and one `witness` | The witness's period ended no later than `since` |
+| `continuity` | `months` (1 to 600), `activeMonths` (1 to `months` + 1), `maxGapDays` (1 to 365), `since`, and `witnesses`, in order of their periods, each once | The first witness's period ended no later than `since`; between the end of one witness's period and the start of the next there are no more than `maxGapDays` days; the last witness's period ended no more than `maxGapDays` days before `issuedAt`; the witnesses fall in at least `activeMonths` calendar months (UTC) |
+
+A witness is a sealed presence period exactly as a certificate lists it (part 6): the period, the entry (`id`, `at`, `salt`, `sig`), its index in the seal, the proof and the root. `since` is counted back from `issuedAt` (UTC): `amount` days of 24 hours, or that many calendar months (a year is twelve), keeping the time of day and the day of the month, or the month's last day where the month is shorter. For `continuity`, `since` is `months` calendar months back. The claim holds at most 160 witnesses; a `continuity` claim is refused when 2 * ceil((31 * `months` + `maxGapDays`) / `maxGapDays`) + 2 is more than 160.
+
+The vault picks the witnesses from its own sealed presence: for `history` the latest period sealed, and put on chain where the site anchors its seals, no later than `since`; for `continuity` that period, then each time the latest period within `maxGapDays` of the one before, until one is within `maxGapDays` of `issuedAt`, then the latest period of each calendar month still missing until there are `activeMonths`. So the first sealed period is shown only when the history starts just before `since`, and nothing says how much further back it goes. `GET /api/proof/presence` gives the vault every sealed presence period with its proof and, since 1.10, `anchored`: when the site put each period's seal on chain.
+
+```json
+{ "format": "sigil-disclosure", "version": 3,
+  "statement": { "origin": "...", "periodSeconds": 3600, "signingKey": "...", "issuedAt": "...",
+                 "claim": { "kind": "history", "amount": 2, "unit": "years", "since": "...", "witness": { "hour", "entry", "index", "proof", "root" } } },
+  "signature": "<base64url>",
+  "anchor": { "id", "appId": "vault", "kind": "disclose", "memoryId": "<statement hash>", ... } }
+```
+
+The signature is Ed25519 over `sigil-disclosure-v3`, a newline and the statement as canonical JSON; the statement hash is hex32 of SHA-256 over the same bytes, sealed as a `disclose` entry as in version 1. The `historyStatement` vector shows presence every 20 days for three years, the first sealed period, and a `history` and a `continuity` statement made from it at a fixed time, with their messages, hashes, signatures, `since` and the periods each one shows.
+
+A checker must confirm, on its own:
+
+1. the statement is signed by the key it names;
+2. the claim is well formed and `since` is the one its length gives from `issuedAt`;
+3. every witness's presence statement is signed by that key, for that period and origin, its time falls in that period, its entry hashes to its leaf (part 4, kind `presence`, appId `vault`, count 1) and the proof leads to its root;
+4. the witnesses hold the claim, as in the table above;
+5. the anchor, as in step 3 of version 1, and sealed no more than one hour after `issuedAt`, so that the statement cannot be dated earlier than it was made;
+6. every root (of the witnesses and of the anchor) is one the site publishes, and the one on chain when the seals are anchored;
+7. when the seals are anchored, the first witness's seal was put on chain (`sealedAt` of SigilSeal's `sealOf`) no later than `since`.
+
+| Claim | Shown | Hidden |
+| --- | --- | --- |
+| `history` | One sealed period no later than `since`, in which the vault was open: the latest such period | The first sealed period, how far back the history goes, every other period and how many there are, everything in the vault |
+| `continuity` | The witnesses: a short chain of sealed periods, no more than the gap apart, each showing that the vault was open in it | The first sealed period (unless the history starts just before `since`), how far back the history goes, every other period and how many there are, everything in the vault |
+
 ## Proof requests (since 1.9)
 
 An app can ask the owner one question and receive a proof as the answer, never the value. The app holds an app key (part 2); the owner's vault holds the same app's secret. Both derive the proof key, HKDF(secret, `sigil:wrap:proof`), which the server never holds.
@@ -131,8 +170,10 @@ A question is one of five kinds, each answered by one of the circuits above. It 
 | `number` | `field`, `min`, `max` (plain decimals as in a claim, either may be null, not both) | `range` of type `number` with the same `min` and `max` |
 | `oneOf` | `field`, `options` (1 to 32 texts, trimmed, spaces collapsed, none twice after normalising) | `oneOf` with the same `options` in the same order |
 | `member` | `space` (a team space's id) | `spaceMember` of that space |
+| `history` (since 1.10) | `amount`, `unit` (`days`, `months` or `years`, within the bounds of a version 3 claim) | A version 3 `history` claim with the same `amount` and `unit`, and `since` counted from `issuedAt` |
+| `continuity` (since 1.10) | `months`, `activeMonths`, `maxGapDays` (within the bounds of a version 3 claim) | A version 3 `continuity` claim with the same three numbers, and `since` counted from `issuedAt` |
 
-`field` is the app's hint of which line answers it (up to 40 characters), such as `Date of birth`; the owner picks the line, and the claim carries the name of the line picked.
+`field` is the app's hint of which line answers it (up to 40 characters), such as `Date of birth`; the owner picks the line, and the claim carries the name of the line picked. A `history` or `continuity` question has no `field`: it is answered from the vault's sealed presence.
 
 ### The request
 
@@ -146,7 +187,7 @@ The app sends it as an envelope under the proof key with the AAD `sigil:proof-re
 
 ### The answer
 
-The owner answers with a version 2 proof whose statement carries, beside the claim, the request it answers:
+The owner answers with a version 2 proof (a version 3 proof for `history` and `continuity`) whose statement carries, beside the claim, the request it answers:
 
 ```json
 "request": { "id", "app", "appName", "question", "purpose", "nonce", "askedAt", "expiresAt" }
@@ -164,8 +205,8 @@ The app that asked must further confirm that `request.app` is its own id and tha
 
 ### What the app learns
 
-The answer to its question and nothing else: the claim (the name of the line the owner picked, and the bound, the list or the space it asked about), signed by the owner's vault and sealed with the hour. A refusal tells it only that the owner said no. The owner's read log holds every question (`asked-<id>`), answer (`answered-<id>`) and refusal (`denied-<id>`) under the app's id (part 4).
+The answer to its question and nothing else: the claim (the name of the line the owner picked, and the bound, the list or the space it asked about), signed by the owner's vault and sealed with the hour. For `history` and `continuity`, the sealed periods the proof shows, each saying only that the vault was open in it. A refusal tells it only that the owner said no. The owner's read log holds every question (`asked-<id>`), answer (`answered-<id>`) and refusal (`denied-<id>`) under the app's id (part 4).
 
 ## Limits
 
-A proof says nothing about who holds the vault. A `field`, `before`, `range` or `oneOf` claim is only as true as what the owner wrote in their own vault: Sigil does not check a passport. In version 2 the comparison is computed and checked, but the hidden value is still the owner's own statement, committed and signed by the vault and sealed with the hour. A `spaceMember` proof rests on the site's record of the space's tag. Sealed history (`history`) is still proved by version 1, which shows the first and a latest sealed hour: proving it with the hours hidden would mean checking Ed25519 signatures and SHA-256 seals inside a circuit, which is not part of this version.
+A proof says nothing about who holds the vault. A `field`, `before`, `range` or `oneOf` claim is only as true as what the owner wrote in their own vault: Sigil does not check a passport. In version 2 the comparison is computed and checked, but the hidden value is still the owner's own statement, committed and signed by the vault and sealed with the hour. A `spaceMember` proof rests on the site's record of the space's tag. Sealed history is proved by version 3 without the first sealed hour, but not with every hour hidden: the periods it rests on are listed, each with its presence statement. Hiding them too would mean checking Ed25519 signatures and SHA-256 seals inside a circuit, far larger than the setup of version 2, so it is not part of this version. While a site's seals are not anchored, when a period was sealed rests on the site's word; once they are, on the chain's. A long sealed history shows that whoever held the vault's key kept coming back to it; it does not show who that is, or that it is one person.
