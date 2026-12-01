@@ -384,7 +384,8 @@ export default function Security() {
               </li>
               <li>
                 <strong>A proof of a field or an age is your own word.</strong> A zero-knowledge proof computes the comparison for whoever checks it, but the
-                value is what you wrote, signed and sealed, not checked by anyone else: Sigil does not read a passport. Sealed history is checked in full, and a
+                value is what you wrote, signed and sealed, not checked by anyone else: Sigil does not read a passport. Sealed history is checked in full from the
+                few hours it shows, and a
                 team space against this site&apos;s record of the space&apos;s key.
               </li>
               <li>

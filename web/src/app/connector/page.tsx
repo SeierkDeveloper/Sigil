@@ -156,9 +156,10 @@ After you sent it, call report_action with this id.`,
   {
     name: "request_proof",
     title: "Ask the user for a proof",
-    text: "Asks you one question and gets a proof as the answer, never the value: whether you are at least an age, whether a date or a number of yours is past a bound, whether a line of yours is one of a list, or whether you belong to a team space. It waits under Proof in your vault until you answer or say no. The answer is checked on your computer: it answers this request of this app alone.",
+    text: "Asks you one question and gets a proof as the answer, never the value: whether you are at least an age, whether a date or a number of yours is past a bound, whether a line of yours is one of a list, whether you belong to a team space, or how far back and how steadily your sealed history goes. It waits under Proof in your vault until you answer or say no. The answer is checked on your computer: it answers this request of this app alone.",
     args: [
       ["kind", "age, date, number, oneOf or member, with years, before and after, min and max, options, or space."],
+      ["history, continuity", "Since 0.9.0. history with amount and unit (days, months or years); continuity with months, active_months and max_gap_days. The answer shows a few sealed hours, never your first."],
       ["purpose", "Why the app asks, in plain words. You read it before deciding."],
       ["field, expires_in_minutes", "Optional. Which line answers it, as a hint; how long you have to answer (one day by default, at most seven)."],
       ["id, wait_seconds", "Instead of a question: a request made before, to get your answer, waiting up to that long."],

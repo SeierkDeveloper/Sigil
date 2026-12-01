@@ -315,7 +315,7 @@ const notCovered = [
   {
     threat: "Taking a proof of a field or an age as checked fact",
     answer:
-      "A zero-knowledge proof shows that the value the vault committed to meets the claim, computed by whoever checks it, but the value is still the vault's own statement, signed and sealed: nobody checked the passport. A proof of a team space rests on this site's record of the space's key; proofs of sealed history are checked in full against the seals.",
+      "A zero-knowledge proof shows that the value the vault committed to meets the claim, computed by whoever checks it, but the value is still the vault's own statement, signed and sealed: nobody checked the passport. A proof of a team space rests on this site's record of the space's key; proofs of sealed history are checked in full against the seals, and show the few sealed hours they rest on (never the first), each saying only that the vault was open then.",
   },
   {
     threat: "An app replays a proof you gave it, or shows it to another app",
