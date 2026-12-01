@@ -21,6 +21,11 @@
 //   member    the vault joined a team space at a time: the sealed log entry of the
 //             join, with its proof. The space's name is the owner's own label.
 //
+// Version 3 (history.ts, since 1.10) proves sealed history without the first
+// sealed hour: how far back it goes, and that it was kept through a span of
+// months without a long gap. It shows the few hours it rests on; this file
+// signs, checks and answers requests with it like the other versions.
+//
 // Leaves of a memory's fields:  leaf = SHA-256(0x00 || "sigil-field-v1" \n name \n value \n salt)
 // Statement hash, the "disclose" entry's memory id:
 //   hex32(SHA-256("sigil-disclosure-v1" \n canonical JSON of the statement))
@@ -57,6 +62,24 @@ import {
   type ZkSecret,
   type ZkStatement,
 } from "./zk";
+import {
+  checkHistoryEvidence,
+  historyParams,
+  describeHistoryClaim,
+  historyAttestedBy,
+  historyClaimFor,
+  historyClaimParts,
+  historyParamsProblem,
+  historyStatementHash,
+  historyStatementMessage,
+  HISTORY_SEAL_WINDOW_MS,
+  pickWitnesses,
+  signHistoryStatement,
+  type AnchoredTimes,
+  type HistoryParams,
+  type HistoryStatement,
+  type SealTimeSource,
+} from "./history";
 import {
   bindingProblem,
   claimAnswersQuestion,
@@ -193,10 +216,28 @@ export interface ZkDisclosure {
   anchor: SealedEntry | null;
 }
 
-export type AnyDisclosure = Disclosure | ZkDisclosure;
+/** Version 3: sealed history shown by a few sealed hours, never the first (history.ts). Not a zero-knowledge proof. */
+export interface HistoryDisclosure {
+  format: typeof DISCLOSURE_FORMAT;
+  version: 3;
+  statement: HistoryStatement;
+  /** Ed25519 by the signing key over "sigil-disclosure-v3", a newline and the statement, base64url. */
+  signature: string;
+  /** The "disclose" entry with the statement's hash, once its hour is sealed. */
+  anchor: SealedEntry | null;
+}
+
+export type AnyDisclosure = Disclosure | ZkDisclosure | HistoryDisclosure;
+
+/** A proof that can answer an app's request: version 2, or version 3 for a question about sealed history. */
+export type AnswerDisclosure = ZkDisclosure | HistoryDisclosure;
 
 export function isZkDisclosure(d: AnyDisclosure): d is ZkDisclosure {
   return d.version === 2;
+}
+
+export function isHistoryDisclosure(d: AnyDisclosure): d is HistoryDisclosure {
+  return d.version === 3;
 }
 
 export function statementMessage(s: DisclosureStatement): Uint8Array {
@@ -241,10 +282,12 @@ export function claimParts(c: Claim): { shown: string[]; hidden: string[] } {
 
 /** Any proof's claim in one plain sentence. */
 export function describeDisclosure(d: AnyDisclosure): string {
+  if (isHistoryDisclosure(d)) return describeHistoryClaim(d.statement.claim);
   return isZkDisclosure(d) ? describeZkClaim(d.statement.claim) : describeClaim(d.statement.claim);
 }
 
 export function disclosureParts(d: AnyDisclosure): { shown: string[]; hidden: string[] } {
+  if (isHistoryDisclosure(d)) return historyClaimParts(d.statement.claim);
   return isZkDisclosure(d) ? zkClaimParts(d.statement.claim) : claimParts(d.statement.claim);
 }
 
@@ -267,6 +310,7 @@ export function signZkDisclosure(key: SigningKey, statement: ZkStatement, proof:
 
 /** The hash a proof's "disclose" entry carries, for either version. */
 export function disclosureHash(d: AnyDisclosure): string {
+  if (isHistoryDisclosure(d)) return historyStatementHash(d.statement);
   return isZkDisclosure(d) ? zkStatementHash(d.statement) : statementHash(d.statement);
 }
 
@@ -306,7 +350,7 @@ export function parseDisclosure(text: string): AnyDisclosure {
     throw new Error("This is not a proof: it is not valid JSON.");
   }
   const d = v as AnyDisclosure;
-  if (!d || d.format !== DISCLOSURE_FORMAT || (d.version !== 1 && d.version !== 2) || !d.statement || typeof d.signature !== "string" || !d.statement.claim) throw new Error("This is not a Sigil proof of a fact.");
+  if (!d || d.format !== DISCLOSURE_FORMAT || (d.version !== 1 && d.version !== 2 && d.version !== 3) || !d.statement || typeof d.signature !== "string" || !d.statement.claim) throw new Error("This is not a Sigil proof of a fact.");
   if (d.version === 2 && (!d.proof || d.proof.system !== ZK_PROOF_SYSTEM || typeof d.proof.bytes !== "string" || typeof d.proof.circuit !== "string")) throw new Error("This proof of a fact has no zero-knowledge proof in a form this checker knows.");
   return d;
 }
@@ -372,6 +416,8 @@ export interface SpaceTagRecord {
 export interface DisclosureVerifyOptions {
   published?: RootSource;
   onChain?: RootSource;
+  /** Since 1.10: when each hour was sealed on chain, for a history proof's earliest hour. */
+  onChainTimes?: SealTimeSource;
   /** The checker of version 2 proofs. "skip" leaves the proof itself unchecked (a site storing a proof its owner shares). */
   zk?: ZkChecker | "skip";
   /** The site's record of a team space's tag, for a membership proof. */
@@ -385,7 +431,7 @@ function formatTime(iso: string): string {
 }
 
 /** The request a statement names: well formed, answered by the claim, made before it expired. */
-function requestCheck(s: ZkStatement, anchor: SealedEntry | null): { ok: boolean; detail: string } {
+function requestCheck(s: ZkStatement | HistoryStatement, anchor: SealedEntry | null, kept = "The value was never shared."): { ok: boolean; detail: string } {
   const b = s.request!;
   const problem = bindingProblem(b);
   if (problem) return { ok: false, detail: `The request this proof answers is not well formed: ${problem}` };
@@ -397,12 +443,12 @@ function requestCheck(s: ZkStatement, anchor: SealedEntry | null): { ok: boolean
   if (anchor && Date.parse(anchor.at) > end + PROOF_CLOCK_SKEW_MS) return { ok: false, detail: `The proof was sealed after the request expired at ${formatTime(b.expiresAt)}.` };
   return {
     ok: true,
-    detail: `It answers the question ${b.appName} asked on ${formatTime(b.askedAt)}, and was made before the request expired at ${formatTime(b.expiresAt)}. The value was never shared.`,
+    detail: `It answers the question ${b.appName} asked on ${formatTime(b.askedAt)}, and was made before the request expired at ${formatTime(b.expiresAt)}. ${kept}`,
   };
 }
 
 /** Whether the proof answers exactly the request the checker expects: the same id, app, nonce and question. */
-function expectCheck(s: ZkStatement, want: NonNullable<DisclosureVerifyOptions["expect"]>): { ok: boolean; detail: string } {
+function expectCheck(s: ZkStatement | HistoryStatement, want: NonNullable<DisclosureVerifyOptions["expect"]>): { ok: boolean; detail: string } {
   const b = s.request;
   if (!b) return { ok: false, detail: "This proof answers no request: it was not made for this one." };
   if (b.app !== want.app) return { ok: false, detail: "This proof was made for another app." };
@@ -556,8 +602,78 @@ async function verifyZkDisclosure(d: ZkDisclosure, opts: DisclosureVerifyOptions
   return { ok: checks.every((x) => x.ok), claim: sigOk && !problem ? describeZkClaim(c) : null, attestedBy: problem ? "" : zkAttestedBy(c), checks, zeroKnowledge: true, ...parts, request };
 }
 
+/**
+ * Checks a version 3 proof: the signature, every hour it shows (the presence
+ * signed by the same key and its proof), that together they hold the claim, the
+ * chain's time of the earliest hour when the chain is asked, the request it
+ * answers, the seal of the statement (within the hour it was signed) and every
+ * root against the site's and the chain's.
+ */
+async function verifyHistoryDisclosure(d: HistoryDisclosure, opts: DisclosureVerifyOptions): Promise<DisclosureResult> {
+  const checks: CertificateCheck[] = [];
+  const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
+  const s = d.statement;
+  const period = Number(s.periodSeconds);
+  let sigOk = false;
+  try {
+    sigOk = isSigningKey(s.signingKey) && ed25519.verify(fromBase64Url(d.signature), historyStatementMessage(s), fromBase64Url(s.signingKey));
+  } catch {
+    sigOk = false;
+  }
+  add("signature", sigOk, sigOk ? `Signed by the vault key ${signingFingerprint(s.signingKey)}.` : "The statement is not signed by the key it names, or it was changed after signing.");
+
+  const evidence = checkHistoryEvidence(s);
+  add("claim", !evidence.problem, evidence.detail);
+
+  if (!evidence.problem && evidence.earliest !== null && opts.onChainTimes) {
+    const hour = evidence.earliest;
+    let at: number | undefined;
+    let failed: string | null = null;
+    try {
+      at = (await opts.onChainTimes([hour])).get(hour);
+    } catch (err) {
+      failed = (err as Error).message;
+    }
+    const since = Date.parse(s.claim.since);
+    add(
+      "chain-time",
+      at !== undefined && at <= since,
+      failed !== null
+        ? `The chain could not be read: ${failed}`
+        : at === undefined
+          ? "The earliest hour shown is not on chain, so when it was sealed rests on this site's word."
+          : at <= since
+            ? `The earliest hour shown was put on chain on ${formatTime(new Date(at).toISOString())}, on or before ${formatTime(s.claim.since)}.`
+            : `The earliest hour shown was put on chain on ${formatTime(new Date(at).toISOString())}, after ${formatTime(s.claim.since)}: the chain does not show it was sealed that early.`,
+    );
+  }
+
+  let request: ProofRequestInfo | null = null;
+  if (s.request !== undefined) {
+    const r = requestCheck(s, d.anchor, "Only the sealed hours listed were shown, and nothing in the vault.");
+    add("request", r.ok, r.detail);
+    if (!bindingProblem(s.request)) request = requestInfo(s.request);
+  }
+  if (opts.expect) {
+    const e = expectCheck(s, opts.expect);
+    add("for", e.ok, e.detail);
+  }
+
+  const anchor = anchorCheck(d.anchor, historyStatementHash(s), s.issuedAt, period);
+  // The history is counted back from when the proof was made, so it must be sealed when it says it was made.
+  const late = anchor.ok && d.anchor && Date.parse(d.anchor.at) > Date.parse(s.issuedAt) + HISTORY_SEAL_WINDOW_MS;
+  add("anchor", anchor.ok && !late, late ? "The statement was sealed more than an hour after the time it gives, so it may be dated earlier than it was made." : anchor.detail);
+  const roots = [...evidence.roots, ...(anchor.ok && d.anchor ? [{ hour: d.anchor.hour, root: d.anchor.root }] : [])];
+  await compareRoots(checks, roots, opts);
+
+  const known = !!s.claim && (s.claim.kind === "history" || s.claim.kind === "continuity") && !historyParamsProblem(historyParams(s.claim));
+  const parts = known ? historyClaimParts(s.claim) : { shown: [], hidden: [] };
+  return { ok: checks.every((x) => x.ok), claim: sigOk && known ? describeHistoryClaim(s.claim) : null, attestedBy: known ? historyAttestedBy() : "", checks, zeroKnowledge: false, ...parts, request };
+}
+
 /** Checks a proof on this device. Lookups of published and on-chain roots, and the checker of zero-knowledge proofs, are passed in. */
 export async function verifyDisclosure(d: AnyDisclosure, opts: DisclosureVerifyOptions = {}): Promise<DisclosureResult> {
+  if (isHistoryDisclosure(d)) return verifyHistoryDisclosure(d, opts);
   if (isZkDisclosure(d)) return verifyZkDisclosure(d, opts);
   const checks: CertificateCheck[] = [];
   const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
@@ -722,6 +838,7 @@ export type ProofAnswerInput = { field: string; value: string } | { space: { lab
 
 /** The claim a request asks for, made from the line the owner picked: for showing it in words before the proof is made. */
 export function zkRequestFor(question: ProofQuestion, input: ProofAnswerInput, day: string): ZkRequest {
+  if (question.kind === "history" || question.kind === "continuity") throw new Error("A question about sealed history is answered from the vault's sealed presence, not a line of a memory.");
   if (question.kind === "member") {
     if (!("space" in input)) throw new Error("A membership question is answered with the space's key.");
     return { kind: "spaceMember", space: question.space, label: input.space.label, epoch: input.space.epoch, key: input.space.key };
@@ -755,6 +872,58 @@ export async function answerProofRequest(
   if (proofRequestExpired(request, now)) throw new Error("This request has expired. It can no longer be answered.");
   const issuedAt = new Date(now).toISOString();
   return makeZkDisclosure(engine, key, { origin: base.origin, periodSeconds: base.periodSeconds, issuedAt, answers: requestBinding(request, appName) }, zkRequestFor(request.question, input, issuedAt.slice(0, 10)));
+}
+
+// ---------------------------------------------------------------- version 3: sealed history
+
+/** The vault's sealed presence, as the site hands it to the owner's device: every hour with its proof, and when each seal was put on chain. */
+export interface PresenceHistory {
+  hours: CertificateHour[];
+  anchored?: AnchoredTimes;
+}
+
+/**
+ * Makes a version 3 proof on this device: picks the fewest sealed hours that
+ * show the claim (history.ts), checks them, and signs the statement. Refuses a
+ * claim the vault's history does not hold. The caller writes the statement's
+ * hash into the log (disclosureHash), as for every proof.
+ */
+export function makeHistoryDisclosure(
+  key: SigningKey,
+  base: { origin: string; periodSeconds: number; issuedAt?: string; answers?: ProofRequestBinding },
+  params: HistoryParams,
+  presence: PresenceHistory,
+): HistoryDisclosure {
+  const problem = historyParamsProblem(params);
+  if (problem) throw new Error(problem);
+  const issuedAt = base.issuedAt ?? new Date().toISOString();
+  const witnesses = pickWitnesses(params, presence.hours, issuedAt, base.periodSeconds, presence.anchored);
+  const statement: HistoryStatement = { origin: base.origin.replace(/\/$/, ""), periodSeconds: base.periodSeconds, signingKey: key.publicKey, issuedAt, claim: historyClaimFor(params, witnesses, issuedAt) };
+  const evidence = checkHistoryEvidence(statement);
+  if (evidence.problem) throw new Error(`The sealed hours from this site do not hold: ${evidence.problem}`);
+  if (base.answers) {
+    const answers = claimAnswersQuestion(base.answers.question, statement.claim, issuedAt);
+    if (answers) throw new Error(answers);
+    statement.request = base.answers;
+  }
+  return { format: DISCLOSURE_FORMAT, version: 3, statement, signature: signHistoryStatement(key, statement), anchor: null };
+}
+
+/** Answers an app's question about sealed history with a version 3 proof that names the request. Refuses an expired request. */
+export function answerHistoryRequest(
+  key: SigningKey,
+  base: { origin: string; periodSeconds: number; now?: number },
+  request: ProofRequest,
+  appName: string,
+  presence: PresenceHistory,
+): HistoryDisclosure {
+  const problem = proofRequestProblem(request);
+  if (problem) throw new Error(problem);
+  const q = request.question;
+  if (q.kind !== "history" && q.kind !== "continuity") throw new Error("This question is not about sealed history.");
+  const now = base.now ?? Date.now();
+  if (proofRequestExpired(request, now)) throw new Error("This request has expired. It can no longer be answered.");
+  return makeHistoryDisclosure(key, { origin: base.origin, periodSeconds: base.periodSeconds, issuedAt: new Date(now).toISOString(), answers: requestBinding(request, appName) }, q, presence);
 }
 
 /** What the app learns from checking an answer. */

@@ -8,6 +8,11 @@
 // the app's id, the request's id, its expiry and its state, and nothing of the
 // question.
 //
+// Since 1.10 an app may also ask about the vault's sealed history: how far back
+// it goes (history) and whether it was kept through a span of months without a
+// long gap (continuity). Those are answered with a version 3 proof (history.ts),
+// which shows a few sealed hours and never the first one.
+//
 // The owner reads the question in the vault, picks the memory and the line that
 // answer it and makes the proof on their device, or says no. The answer is a
 // version 2 proof of a fact whose signed statement names the request: its id,
@@ -20,6 +25,7 @@ import { decryptJson, encryptJson, importKey, randomBytes, randomId } from "./cr
 import { toHex } from "./encoding";
 import { AAD, appProofKey } from "./keys";
 import { addDays, ageBound, isDay, isDecimal, listWords, longDay, longNumber, MAX_OPTION_LENGTH, normalizeDecimal, normalizeText, ONE_OF_SIZE, encodeNumber, type ZkClaim } from "./zk";
+import { HISTORY_UNITS, historyParams, historyParamsProblem, historyParts, sinceFor, type HistoryClaim, type HistoryParams, type HistoryUnit } from "./history";
 
 export const PROOF_REQUEST_VERSION = 1;
 /** An app may give the owner from one minute to seven days to answer. */
@@ -37,7 +43,9 @@ export type ProofQuestion =
   | { kind: "date"; field: string | null; before: string | null; after: string | null }
   | { kind: "number"; field: string | null; min: string | null; max: string | null }
   | { kind: "oneOf"; field: string | null; options: string[] }
-  | { kind: "member"; space: string };
+  | { kind: "member"; space: string }
+  | { kind: "history"; amount: number; unit: HistoryUnit }
+  | { kind: "continuity"; months: number; activeMonths: number; maxGapDays: number };
 
 export type ProofQuestionKind = ProofQuestion["kind"];
 
@@ -133,7 +141,22 @@ export function cleanProofQuestion(input: unknown): ProofQuestion {
     if (typeof q.space !== "string" || !ID.test(q.space)) throw new Error("A membership question needs the id of the team space.");
     return { kind: "member", space: q.space };
   }
-  throw new Error("The question's kind must be age, date, number, oneOf or member.");
+  if (q.kind === "history") {
+    const raw = typeof q.unit === "string" ? q.unit.trim().toLowerCase() : "";
+    const unit = (HISTORY_UNITS as readonly string[]).includes(raw) ? (raw as HistoryUnit) : (HISTORY_UNITS as readonly string[]).includes(`${raw}s`) ? (`${raw}s` as HistoryUnit) : null;
+    if (!unit) throw new Error("A history question needs a unit: days, months or years.");
+    const out: HistoryParams = { kind: "history", amount: Number(q.amount), unit };
+    const problem = historyParamsProblem(out);
+    if (problem) throw new Error(problem);
+    return out;
+  }
+  if (q.kind === "continuity") {
+    const out: HistoryParams = { kind: "continuity", months: Number(q.months), activeMonths: Number(q.activeMonths), maxGapDays: Number(q.maxGapDays) };
+    const problem = historyParamsProblem(out);
+    if (problem) throw new Error(problem);
+    return out;
+  }
+  throw new Error("The question's kind must be age, date, number, oneOf, member, history or continuity.");
 }
 
 function sameJson(a: unknown, b: unknown): boolean {
@@ -153,6 +176,9 @@ export function isCleanProofQuestion(q: unknown): q is ProofQuestion {
 
 /** The question in plain words, as the owner and a checker read it. */
 export function describeProofQuestion(q: ProofQuestion): string {
+  if (q.kind === "history") return `Does the owner's vault have sealed history going back at least ${q.amount} ${q.amount === 1 ? q.unit.slice(0, -1) : q.unit}?`;
+  if (q.kind === "continuity")
+    return `Has the owner kept their vault for at least ${q.months} ${q.months === 1 ? "month" : "months"}, active in at least ${q.activeMonths} different ${q.activeMonths === 1 ? "month" : "months"}, never more than ${q.maxGapDays} ${q.maxGapDays === 1 ? "day" : "days"} without a sealed hour?`;
   if (q.kind === "age") return `Is the owner at least ${q.years} ${q.years === 1 ? "year" : "years"} old?`;
   if (q.kind === "member") return "Is the owner a member of a team space?";
   if (q.kind === "date") {
@@ -171,6 +197,7 @@ export function describeProofQuestion(q: ProofQuestion): string {
 
 /** What answering with a proof shows the app, and what stays with the owner. */
 export function proofQuestionParts(q: ProofQuestion): { shown: string[]; hidden: string[] } {
+  if (q.kind === "history" || q.kind === "continuity") return historyParts(q);
   if (q.kind === "member")
     return {
       shown: ["That this vault held the space's key when the proof was made", "The space's id and your name for it"],
@@ -254,7 +281,19 @@ export function bindingProblem(b: unknown): string | null {
  * the same list, the same space. An age is counted on the day the proof was
  * signed. Returns what differs, or null.
  */
-export function claimAnswersQuestion(q: ProofQuestion, c: ZkClaim, issuedAt: string): string | null {
+export function claimAnswersQuestion(q: ProofQuestion, c: ZkClaim | HistoryClaim, issuedAt: string): string | null {
+  if (q.kind === "history" || q.kind === "continuity") {
+    if (!c || c.kind !== q.kind) return "The proof is not about the sealed history asked about.";
+    if (!sameJson(historyParams(c), q)) return q.kind === "history" ? "The proof's length of history is not the one asked about." : "The proof's months, active months or gap are not the ones asked about.";
+    let since: string;
+    try {
+      since = sinceFor(q, issuedAt);
+    } catch {
+      return "The time the proof was made is not well formed.";
+    }
+    return c.since === since ? null : "The proof's history is not counted back from the day it was made.";
+  }
+  if (c.kind === "history" || c.kind === "continuity") return "The proof is about sealed history, not what the question asks.";
   const day = issuedAt.slice(0, 10);
   if (q.kind === "member") return c.kind === "spaceMember" && c.space === q.space ? null : "The proof is not about the team space asked about.";
   if (q.kind === "oneOf") return c.kind === "oneOf" && sameJson(c.options, q.options) ? null : "The proof's list is not the list asked about.";

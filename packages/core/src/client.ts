@@ -11,7 +11,7 @@ import { randomId, importKey } from "./crypto";
 import { cleanProposal, sealProposal, type ProposalDraft, type ProposalVia } from "./inbox";
 import { appKeys, parseAppKey } from "./keys";
 import { search } from "./search";
-import { checkProofAnswer, type DisclosureVerifyOptions, type ProofAnswerResult, type ZkChecker, type ZkDisclosure } from "./disclose";
+import { checkProofAnswer, type AnswerDisclosure, type DisclosureVerifyOptions, type ProofAnswerResult, type ZkChecker } from "./disclose";
 import type { RootSource } from "./life";
 import { newProofRequest, openProofAnswer, openProofRequest, proofRequestKey, sealProofRequest, type ProofRequest } from "./proofrequest";
 import { redactMemory } from "./protect";
@@ -366,8 +366,8 @@ export interface ProofRequestStatus {
   state: ProofRequestState;
   /** The request as this app made it, opened here. */
   request: ProofRequest;
-  /** The answer, once there is one: a proof of a fact that names this request. Its anchor comes once its hour is sealed. */
-  proof: ZkDisclosure | null;
+  /** The answer, once there is one: a proof of a fact that names this request (version 3 for a question about sealed history). Its anchor comes once its hour is sealed. */
+  proof: AnswerDisclosure | null;
   decidedAt: string | null;
 }
 
@@ -376,7 +376,7 @@ interface WireProofRequest {
   state: ProofRequestState;
   box: string;
   answer: string | null;
-  anchor: ZkDisclosure["anchor"];
+  anchor: AnswerDisclosure["anchor"];
   expiresAt: string;
   createdAt: string;
   decidedAt: string | null;
@@ -420,18 +420,20 @@ export class ProofRequests {
     const { request: w } = await this.client.call<{ request: WireProofRequest }>("GET", `proof-requests/${encodeURIComponent(id)}`);
     const key = await proofRequestKey(this.client.secret);
     const request = await openProofRequest(key, this.client.appId, id, w.box);
-    let proof: ZkDisclosure | null = null;
-    if (w.state === "answered" && w.answer) proof = { ...(await openProofAnswer<ZkDisclosure>(key, this.client.appId, id, w.answer)), anchor: w.anchor ?? null };
+    let proof: AnswerDisclosure | null = null;
+    if (w.state === "answered" && w.answer) proof = { ...(await openProofAnswer<AnswerDisclosure>(key, this.client.appId, id, w.answer)), anchor: w.anchor ?? null };
     return { state: w.state, request, proof, decidedAt: w.decidedAt };
   }
 
   /**
    * Checks an answer against this app's request: that it answers exactly that
    * request, its signature, its seal against the site's published roots and,
-   * with a checker for UltraHonk proofs, the zero-knowledge proof itself.
+   * with a checker for UltraHonk proofs, the zero-knowledge proof itself. An
+   * answer about sealed history has no zero-knowledge part: its hours are checked
+   * here, and with onChainTimes, when its earliest hour was put on chain.
    */
-  check(proof: ZkDisclosure, request: ProofRequest, opts: { zk?: ZkChecker; onChain?: DisclosureVerifyOptions["onChain"] } = {}): Promise<ProofAnswerResult> {
-    return checkProofAnswer(proof, request, { published: publishedRoots(this.client.baseUrl, this.client.fetcher), onChain: opts.onChain, zk: opts.zk });
+  check(proof: AnswerDisclosure, request: ProofRequest, opts: { zk?: ZkChecker; onChain?: DisclosureVerifyOptions["onChain"]; onChainTimes?: DisclosureVerifyOptions["onChainTimes"] } = {}): Promise<ProofAnswerResult> {
+    return checkProofAnswer(proof, request, { published: publishedRoots(this.client.baseUrl, this.client.fetcher), onChain: opts.onChain, onChainTimes: opts.onChainTimes, zk: opts.zk });
   }
 }
 

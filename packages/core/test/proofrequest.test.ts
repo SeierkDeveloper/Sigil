@@ -92,7 +92,7 @@ describe("a question", () => {
     expect(() => cleanProofQuestion({ kind: "oneOf", options: ["A", "a"] })).toThrow(/twice/);
     expect(() => cleanProofQuestion({ kind: "oneOf", options: Array.from({ length: 33 }, (_, i) => `x${i}`) })).toThrow(/from 1 to 32/);
     expect(() => cleanProofQuestion({ kind: "member", space: "short" })).toThrow(/id of the team space/);
-    expect(() => cleanProofQuestion({ kind: "income" })).toThrow(/age, date, number, oneOf or member/);
+    expect(() => cleanProofQuestion({ kind: "income" })).toThrow(/age, date, number, oneOf, member, history or continuity/);
   });
 
   it("reads in plain words", () => {
