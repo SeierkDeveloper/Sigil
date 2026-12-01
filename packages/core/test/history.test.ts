@@ -196,6 +196,9 @@ describe("a history length", () => {
     expect(failed(tooLate)).toEqual(["chain-time"]);
     const missing = await verifyDisclosure(d, { published: onChain, onChainTimes: async () => new Map() });
     expect(failed(missing)).toEqual(["chain-time"]);
+    // Seals from then that went on chain only later: the vault says so, rather than make a proof the chain does not hold.
+    const late = new Map(hours.map((h) => [h.hour, since + 86_400_000]));
+    await expect(made({ kind: "history", amount: 2, unit: "years" }, hours, late)).rejects.toThrow(/put on chain later than that day/);
   });
 
   it("must be sealed within the hour it was signed, so it cannot be dated earlier than it was made", async () => {
