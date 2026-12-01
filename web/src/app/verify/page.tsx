@@ -9,7 +9,7 @@ import { DocumentChecker } from "@/components/live/DocumentChecker";
 
 export const metadata: Metadata = {
   title: "Verify",
-  description: "Check a Sigil seal, a read-log entry, a life certificate, a proof of a fact (zero-knowledge proofs included), a sealed agreement, an identity statement, a knowledge pack or a receipt of an AI self: in your browser, or with a few lines of your own code.",
+  description: "Check a Sigil seal, a read-log entry, a life certificate, a proof of a fact (zero-knowledge proofs included), a proof of sealed history, a sealed agreement, an identity statement, a knowledge pack or a receipt of an AI self: in your browser, or with a few lines of your own code.",
 };
 
 const rules = `leaf  = SHA-256( 0x00 || data )
@@ -137,8 +137,13 @@ export default function VerifyPage() {
                 <li>
                   <strong>A proof of a fact.</strong> One claim, signed by the vault&apos;s key, and the statement sealed in the hour it was made. A date, an age, a number,
                   one of a list or a team space comes with a zero-knowledge proof: this page checks it, so the comparison is computed here while the value stays hidden. A
-                  single field is shown as written, and sealed history is checked in full from two sealed hours. A proof an app asked for also shows the question, who
-                  asked, when and why, and is checked to answer that question and to have been made before the request expired.
+                  single field is shown as written. A proof an app asked for also shows the question, who asked, when and why, and is checked to answer that question
+                  and to have been made before the request expired.
+                </li>
+                <li>
+                  <strong>A proof of sealed history.</strong> How far back a vault&apos;s history goes, or that it was kept month after month with no long gap, shown by a
+                  few sealed hours and never the first. Each hour&apos;s signed presence and proof are checked here, the gaps and months are counted again, and where the
+                  seals are anchored, SigilSeal on chain is read for when the earliest hour was sealed. It lists the hours it rests on: it is not a zero-knowledge proof.
                 </li>
                 <li>
                   <strong>A sealed agreement.</strong> The text and both parties hash to the fingerprint both vaults signed, and the fingerprint is in the seal of the hour it was

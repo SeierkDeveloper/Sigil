@@ -357,7 +357,8 @@ export default function Docs() {
                       <code>request_proof</code>
                     </td>
                     <td>
-                      Asks you one question, such as whether you are at least 18 or an income is at least a number, with a <code>purpose</code> you read. It
+                      Asks you one question, such as whether you are at least 18, an income is at least a number or your sealed history goes back two years,
+                      with a <code>purpose</code> you read. It
                       waits under Proof until you answer with a proof or say no. With an <code>id</code>, your answer, checked on the app&apos;s side.
                     </td>
                     <td>That the app asked, and that you answered or said no.</td>
@@ -1281,8 +1282,8 @@ if (r.rank >= 2) {
               Under <strong>Proof</strong>, Prove a fact makes one claim, signed by your vault and sealed with the hour, that shows nothing else. Four kinds keep the value
               hidden with a zero-knowledge proof made in your browser: that a date in a memory is before or after a day, or more than a number of years ago (an age);
               that a number in a memory is at least, at most or between numbers you choose; that a line of a memory is one of a list you write, without showing which;
-              and that your vault is a member of a team space now, without showing which member or since when. Two kinds show what they prove: one field of a memory
-              (a line such as Nationality: ...), and how many months of sealed history the vault has, from its first and a latest sealed hour.
+              and that your vault is a member of a team space now, without showing which member or since when. One kind shows what it proves: one field of a memory
+              (a line such as Nationality: ...).
             </p>
             <p>
               Making a proof loads the prover from this site the first time, about 8 MB; after that a proof takes under a second on a laptop. The value is read on your device and
@@ -1294,16 +1295,31 @@ if (r.rank >= 2) {
               memory says, committed and signed by your vault; nobody else checked it. A team space rests on this site&apos;s record of the space&apos;s key, sealed
               history on the site&apos;s seals, and one field is shown as you wrote it.
             </p>
+            <h3>From your sealed history</h3>
+            <p>
+              Two kinds prove something about the hours your vault was open, which it signs and Sigil seals as they pass, and never show your first sealed hour.{" "}
+              <strong>History length</strong>: your sealed history goes back at least the days, months or years you choose. The proof shows one sealed hour from on or
+              before that day, the latest one, so nothing says how much further back you go. <strong>A continuous life</strong>: you kept the vault for at least a number
+              of months, active in at least as many different months as you choose, and never more than a gap you choose without a sealed hour, up to now. The proof
+              shows the fewest hours that make that chain, never your first unless your history starts just before the day.
+            </p>
+            <p>
+              Each hour shown carries the presence your vault signed in it and its proof up to that hour&apos;s seal; the checker counts the gaps and the months from
+              them itself, and where the seals are anchored it reads from SigilSeal on chain when the earliest hour was sealed. These are not zero-knowledge proofs: the
+              hours they rest on are listed in them, each saying only that your vault was open then. There are no biometrics and no document scan, and the proof shows
+              the vault was kept, not who kept it.
+            </p>
             <h3>Apps ask, you answer with a proof</h3>
             <p>
               An app you connected can ask you one question and receive a proof as the answer, never the data: whether you are at least an age, whether a date or a
-              number of yours is past a bound, whether a line of yours is one of a list, or whether you belong to a team space. It asks with the connector&apos;s{" "}
+              number of yours is past a bound, whether a line of yours is one of a list, whether you belong to a team space, or how far back and how steadily your sealed
+              history goes. It asks with the connector&apos;s{" "}
               <code>request_proof</code> tool or the SDK&apos;s <code>requestProof</code>, says why, and sets how long you have to answer, at most seven days. The
               question travels under a key only the app and your vault hold; the server keeps who asked, when it expires and where it stands.
             </p>
             <p>
               Under <strong>Proof</strong>, Proof requests shows who asks, the question in plain words and why. Pick the memory and the line that answer it and the proof
-              is made in your browser, or say no. The proof names the request it answers: the app, the request and its nonce, and the question. For another request or
+              is made in your browser, or say no; a question about your sealed history is answered from it, with no memory to pick. The proof names the request it answers: the app, the request and its nonce, and the question. For another request or
               another app it does not check. The app checks it on its side, and the <Link href="/verify">verify page</Link> shows the question, who asked, when, and
               that the value was never shared. An expired request cannot be answered, and every question, answer and no is in your read log.
             </p>
@@ -1517,10 +1533,10 @@ if (r.rank >= 2) {
           <section id="spec" className="doc-section">
             <h2>Open standard</h2>
             <p>
-              The <Link href="/spec">Sigil open standard</Link>, version 1.9, describes the memory format, folder keys and sealed boxes, the connector&apos;s tools and
+              The <Link href="/spec">Sigil open standard</Link>, version 1.10, describes the memory format, folder keys and sealed boxes, the connector&apos;s tools and
               permissions, the access log entry, hourly seals and presence, certificates, the AI self&apos;s identity and wallet rules, proofs of a fact, the
               emergency card, agreements and knowledge packs, the vault bundle, storage, nodes and moving, capture keys, sessions and shared memory, zero-knowledge
-              proofs and the proof requests apps send, so anyone can
+              proofs, the proof requests apps send and proofs of sealed history without the first hour, so anyone can
               build a vault, a connector, a node or a checker. Its test
               vectors are generated from the code in this repository, and a test checks on every run that the code still produces them.
             </p>

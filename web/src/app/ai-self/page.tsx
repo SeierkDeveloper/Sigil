@@ -53,9 +53,9 @@ const chapters = [
     status: "Version 1",
     title: "A self that outlives you",
     text: [
-      "The first steps exist. A legacy plan names the people who receive your vault, the folders each one gets, and whether they may talk to your AI self. Only together, only after the time you chose without a sign of you, they open it in their own browsers, and your AI self answers them in legacy mode, within your rules. And a life certificate shows that a vault has a long, continuous sealed history, without showing a word of it.",
+      "The first steps exist. A legacy plan names the people who receive your vault, the folders each one gets, and whether they may talk to your AI self. Only together, only after the time you chose without a sign of you, they open it in their own browsers, and your AI self answers them in legacy mode, within your rules. And a life certificate shows that a vault has a long, continuous sealed history, without showing a word of it; since 1 Dec a proof shows that history was kept month after month from a few sealed hours, never the first, with no biometrics and no document scan.",
       "It does not depend on any one server either. The whole vault can be kept as one encrypted bundle where you choose, in your own storage, and restored on any Sigil node; anyone can run a node, and a vault can move from one to another. A family or a team can keep its history together, with heirs who carry it on.",
-      "What is still a vision: turning years of sealed history into proof that a real, continuous person stands behind an AI self, without biometrics and without revealing anything, and recovery through the people you trust. Your memory, on your terms, forever.",
+      "What is still a vision: proof that it is one real person who kept it, not only one key, without biometrics and without revealing anything, and recovery through the people you trust. Your memory, on your terms, forever.",
     ],
   },
 ];
