@@ -282,7 +282,10 @@ export function pickWitnesses(p: HistoryParams, hoursIn: CertificateHour[], issu
   const startAt = hours.reduce((best, h, i) => (sealTime(h.hour, periodSeconds, anchored) <= since ? i : best), -1);
   if (startAt < 0) {
     const what = p.kind === "history" ? unitWord(p.amount, p.unit) : unitWord(p.months, "months");
-    throw new Error(hours.length === 0 ? "There is no sealed presence yet. Each hour your vault is open is sealed once that hour is over." : `Your sealed history does not reach back ${what} yet, so this proof cannot be made.`);
+    if (hours.length === 0) throw new Error("There is no sealed presence yet. Each hour your vault is open is sealed once that hour is over.");
+    if (hours.some((h) => hourEnd(h.hour, periodSeconds) <= since))
+      throw new Error(`Your sealed history reaches back ${what}, but its seals from then were put on chain later than that day, so the chain does not show it was sealed in time. This proof cannot be made.`);
+    throw new Error(`Your sealed history does not reach back ${what} yet, so this proof cannot be made.`);
   }
   if (p.kind === "history") return [hours[startAt]];
 
