@@ -35,6 +35,7 @@ import { formatDate, formatDateTime, plural } from "@/lib/format";
 import { siteRoots } from "@/lib/roots";
 import * as life from "../lifeOps";
 import * as disclose from "../discloseOps";
+import * as shared from "../scoreOps";
 import { errorText, useVault } from "../context";
 import { CopyButton, download, Empty, Fingerprint, Notice, PlateHead, Quiet } from "../ui";
 
@@ -247,6 +248,7 @@ export function ProofTab() {
 
       <ProveSection />
       <RequestsSection />
+      <SharedScoresSection />
     </div>
   );
 }
@@ -823,6 +825,102 @@ function ProveSection() {
           })}
         </ul>
       ) : null}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- privacy scores shared with other owners
+
+const LEVEL_WORDS: Record<string, string> = { light: "light reader", regular: "regular reader", heavy: "heavy reader" };
+
+/** The privacy scores this vault shared: where each stands, its proof, and a way to withdraw it. */
+function SharedScoresSection() {
+  const { api, data, update } = useVault();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const list = data.sharedScores.filter((x) => x.state !== "replaced");
+
+  // Where each stands changes on the site by itself (its hour is sealed, or 90 days pass): read it again when this opens.
+  useEffect(() => {
+    let alive = true;
+    shared
+      .myScores(api)
+      .then((next) => alive && update((d) => ({ ...d, sharedScores: next })))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [api, update]);
+
+  return (
+    <section className="subpanel plate prove prove-scores" aria-labelledby="scores-title" id="shared-scores">
+      <PlateHead
+        number="04"
+        id="scores-title"
+        title="Shared privacy scores"
+        lead="An app's score from your own read log, shared as a proof so other owners learn how the app behaves. Only the score and its parts are shown, never your log."
+      />
+      {error ? <Notice kind="error">{error}</Notice> : null}
+      {list.length === 0 ? (
+        <Quiet>
+          You have not shared a score. Open an app&apos;s privacy score under Apps or Agents and choose Share this score. Scores other owners shared are on{" "}
+          <Link href="/scores">App scores</Link>.
+        </Quiet>
+      ) : (
+        <ul className="list">
+          {list.map((x) => {
+            const links = shared.scoreLinks(origin, x);
+            const where =
+              x.state === "withdrawn"
+                ? `Withdrawn ${x.endedAt ? formatDateTime(x.endedAt) : ""}. It no longer counts`
+                : shared.counts(x)
+                  ? "Counts on App scores"
+                  : x.sealed
+                    ? "No longer counts: it is more than 90 days old"
+                    : "Waiting for the seal of this hour";
+            return (
+              <li key={x.id} className="list-row" data-testid="shared-score-row" data-state={x.state}>
+                <div className="list-row-main">
+                  <p className="list-row-title">
+                    <SealIcon /> {x.app.name}: {x.score} of 100, {LEVEL_WORDS[x.level] ?? x.level}
+                  </p>
+                  <p className="list-row-meta">
+                    Shared {formatDateTime(x.madeAt)}. {where}.
+                  </p>
+                </div>
+                {x.state === "counted" ? (
+                  <div className="list-row-actions">
+                    <a className="button button-small" href={links.proof}>
+                      Check the proof
+                    </a>
+                    <CopyButton text={links.proof} label="Copy link" />
+                    <button
+                      type="button"
+                      className="button button-small button-ghost"
+                      disabled={!!busy}
+                      onClick={async () => {
+                        setBusy(x.id);
+                        setError(null);
+                        try {
+                          const next = await shared.withdrawScore(api, x.id);
+                          update((d) => ({ ...d, sharedScores: next }));
+                        } catch (err) {
+                          setError(errorText(err));
+                        } finally {
+                          setBusy(null);
+                        }
+                      }}
+                    >
+                      Withdraw
+                    </button>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }
