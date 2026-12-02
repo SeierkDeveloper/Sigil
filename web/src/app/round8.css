@@ -568,3 +568,144 @@
   border-radius: var(--radius-sm);
   color: var(--color-text-muted);
 }
+
+/* ------------------------------------------------------------------ shared privacy scores */
+
+/* In the vault: sharing an app's score, under its parts. */
+.score-share {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+.score-share > * {
+  margin: 0;
+}
+.score-share-title {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  line-height: 1.2;
+}
+.score-share .small {
+  max-width: 78ch;
+}
+.score-share-key .field-hint {
+  display: block;
+  max-width: 72ch;
+  margin-top: 2px;
+  font-weight: 400;
+}
+.score-share-actions {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The public picture: one card per app, the same parts in the same order. */
+.app-scores {
+  display: grid;
+  gap: var(--space-5);
+}
+.app-scores-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  letter-spacing: 0.04em;
+}
+.app-scores-grid {
+  align-items: stretch;
+}
+.app-score {
+  display: grid;
+  grid-template-rows: auto auto auto 1fr auto;
+  gap: var(--space-4);
+  scroll-margin-top: 96px;
+}
+.app-score > * {
+  margin: 0;
+}
+.app-score-head .card-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.app-score-head .mono {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.app-score-main {
+  display: grid;
+  gap: var(--space-2);
+}
+.app-score-main > * {
+  margin: 0;
+}
+.app-score-number {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+}
+.app-score-value {
+  font-family: var(--font-display);
+  font-size: 2.75rem;
+  line-height: 1;
+}
+.app-score-main .score-meter {
+  width: 100%;
+  max-width: 220px;
+}
+.app-score-levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.app-score-levels > div {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+}
+.app-score-levels > div[data-count="0"] {
+  color: var(--color-text-faint);
+}
+.app-score-levels dt {
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.app-score-levels dd {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.app-score-parts {
+  margin: 0;
+}
+.app-score-parts .score-part {
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--space-2) 0;
+}
+.app-score-proofs summary {
+  cursor: pointer;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+.app-score-proofs ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.app-scores-facts {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 640px) {
+  .app-score-levels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app-score-value {
+    font-size: 2.25rem;
+  }
+}

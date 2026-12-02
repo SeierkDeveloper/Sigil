@@ -594,6 +594,34 @@ CREATE TABLE IF NOT EXISTS proof_requests (
 );
 CREATE INDEX IF NOT EXISTS proof_requests_by_user ON proof_requests (user_id, state, created_at);
 
+-- Privacy scores owners chose to share (version 4 of proofs of a fact). proof is
+-- the signed statement, public by the owner's choice, completed with its sealed
+-- "disclose" entry (entry_id) once its hour is over. app_id is the connected app
+-- the score was checked against, app_key the app's public id. One counted score
+-- per vault and app, and one per signing key and app; a newer one replaces it.
+CREATE TABLE IF NOT EXISTS shared_scores (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  app_id TEXT NOT NULL,
+  app_key TEXT NOT NULL,
+  app_name TEXT NOT NULL,
+  signing_key TEXT NOT NULL,
+  hash TEXT NOT NULL UNIQUE,
+  entry_id TEXT NOT NULL,
+  proof TEXT NOT NULL,
+  score INTEGER NOT NULL,
+  level TEXT NOT NULL,
+  parts TEXT NOT NULL,
+  made_at TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('counted', 'replaced', 'withdrawn')),
+  ended_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS shared_scores_one_per_vault ON shared_scores (user_id, app_key) WHERE state = 'counted';
+CREATE UNIQUE INDEX IF NOT EXISTS shared_scores_one_per_key ON shared_scores (app_key, signing_key) WHERE state = 'counted';
+CREATE INDEX IF NOT EXISTS shared_scores_by_app ON shared_scores (state, app_key, made_at);
+CREATE INDEX IF NOT EXISTS shared_scores_by_user ON shared_scores (user_id, created_at);
+
 -- Zero-knowledge proofs of membership: the tag of each epoch of a team space's
 -- key, Poseidon2 of a key derived from it, which a member sets when it is
 -- missing (an admin may set it again), and when the epoch began, written when a

@@ -170,6 +170,7 @@ import { addReceipt, deleteReceipt, listReceipts } from "./receipts";
 import { actAppIds, actForApp, actingForApp, aloneSince, createAct, createActForApp, decideAct, deleteAct, finishAct, finishActForApp, listActs, setActApp } from "./acting";
 import { createDisclosure, deleteDisclosure, disclosureAnchor, listDisclosures, MAX_PROOF_BYTES, publishDisclosure, publishedDisclosure, spaceJoinEntry, unpublishDisclosure, updateDisclosureBox } from "./disclose";
 import { answerProofRequest, createProofRequest, deleteProofRequest, denyProofRequest, listProofRequests, proofRequestForApp } from "./proofrequests";
+import { MAX_SCORE_PROOF_BYTES, myScores, scorePicture, scoreStatus, shareScore, sharedScoreProof, withdrawScore } from "./scores";
 import { cardOpens, openPublicCard, ownerCard, putCard, revokeCard } from "./emergency";
 import { agreementSeal, declineAgreement, listAgreements, peerSigningKey, proposeAgreement, removeAgreement, signAgreementRow } from "./agreements";
 import { deletePack, listPacks, logFollow, packVersions, publicPack, publishPack } from "./packs";
@@ -681,6 +682,7 @@ route("GET", "vault", (ctx) => {
     acts: listActs(ctx.db, userId),
     disclosures: listDisclosures(ctx.db, userId),
     proofRequests: listProofRequests(ctx.db, userId),
+    sharedScores: myScores(ctx.db, userId),
     holder: holderStatus(ctx.db, userId),
     emergency: { card: ownerCard(ctx.db, userId), opens: cardOpens(ctx.db, userId) },
     agreements: listAgreements(ctx.db, userId),
@@ -1935,10 +1937,51 @@ route("GET", "connector/v1/proof-requests/:id", (ctx, [requestId]) => {
   return json({ appId: auth.appId, request: proofRequestForApp(ctx.db, auth, requestId) });
 });
 
-// A shared proof, by its link. It holds the one claim and its evidence.
+// A shared proof, by its link. It holds the one claim and its evidence. A shared privacy score is served the same way, with its seal once its hour is over.
 route("GET", "proofs/:id", (ctx, [proofId]) => {
   rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
-  return new Response(publishedDisclosure(ctx.db, proofId), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  let text: string;
+  try {
+    text = publishedDisclosure(ctx.db, proofId);
+  } catch (err) {
+    const score = err instanceof HttpError && err.status === 404 ? sharedScoreProof(ctx.db, proofId) : null;
+    if (!score) throw err;
+    text = score;
+  }
+  return new Response(text, { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+});
+
+// ---- privacy scores owners chose to share, and the public picture they add up to
+
+route("GET", "scores", (ctx) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  const app = ctx.url.searchParams.get("app") ?? undefined;
+  if (app !== undefined && !/^[a-z0-9:.-]{1,140}$/.test(app)) throw new HttpError(400, "Invalid app id.", "invalid");
+  return new Response(JSON.stringify(scorePicture(ctx.db, { app })), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+});
+
+// The hash is written without its 0x.
+route("GET", "scores/status/:hash", (ctx, [hash]) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  if (!/^[0-9a-fA-F]{64}$/.test(hash)) throw new HttpError(400, "Expected a 32-byte hash in hex, without 0x.", "invalid");
+  const status = scoreStatus(ctx.db, `0x${hash}`);
+  if (!status) throw new HttpError(404, "This site does not hold that score.", "no_score");
+  return new Response(JSON.stringify({ status }), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+});
+
+route("POST", "scores", async (ctx) => {
+  const userId = userOf(ctx);
+  rateLimit(`score-share:${userId}`, 30, 3600_000);
+  const body = parse(z.object({ id, appId: id, proof: z.string().max(MAX_SCORE_PROOF_BYTES) }), await readJson(ctx.req, MAX_SCORE_PROOF_BYTES + 4 * KB));
+  return json({ score: shareScore(ctx.db, userId, siteOrigin(ctx.req), body) }, 201);
+});
+
+route("GET", "scores/mine", (ctx) => json({ scores: myScores(ctx.db, userOf(ctx)) }));
+
+route("DELETE", "scores/mine/:id", (ctx, [scoreId]) => {
+  const userId = userOf(ctx);
+  withdrawScore(ctx.db, userId, scoreId);
+  return json({ scores: myScores(ctx.db, userId) });
 });
 
 route("GET", "proof/space/:id", (ctx, [spaceId]) => json({ entry: spaceJoinEntry(ctx.db, userOf(ctx), spaceId) }));

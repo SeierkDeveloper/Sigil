@@ -93,6 +93,7 @@ import { openLimits } from "./limitsOps";
 import { openTelegramSettings } from "./telegramOps";
 import { openActs, type ActView, type ServerAct } from "./actingOps";
 import { openDisclosures, openProofRequests, type DisclosureView, type ProofRequestView, type ServerDisclosure, type ServerProofRequest } from "./discloseOps";
+import type { SharedScoreView } from "./scoreOps";
 import { openEmergency, type EmergencyView, type ServerEmergency } from "./emergencyOps";
 import { openAgreements, type AgreementView, type ServerAgreement } from "./agreementOps";
 import { openFollows, type PackRow } from "./packOps";
@@ -256,6 +257,8 @@ export interface VaultData {
   disclosures: DisclosureView[];
   /** Questions apps asked, to be answered with a proof, opened on this device. */
   proofRequests: ProofRequestView[];
+  /** Privacy scores this vault shared, as the site keeps them. */
+  sharedScores: SharedScoreView[];
   /** The emergency card and who opened it. */
   emergency: EmergencyView;
   /** Agreements with other vaults, opened on this device. */
@@ -368,6 +371,7 @@ export interface ServerVault {
   acts?: ServerAct[];
   disclosures?: ServerDisclosure[];
   proofRequests?: ServerProofRequest[];
+  sharedScores?: SharedScoreView[];
   holder?: HolderView;
   emergency?: ServerEmergency;
   agreements?: ServerAgreement[];
@@ -749,6 +753,7 @@ export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api |
     acts: acted.acts,
     disclosures: disclosed.disclosures,
     proofRequests: asked.requests,
+    sharedScores: data.sharedScores ?? [],
     emergency: em.emergency,
     agreements: agreed.agreements,
     holder: data.holder ?? null,
