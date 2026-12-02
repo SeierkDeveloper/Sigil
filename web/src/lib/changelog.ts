@@ -11,6 +11,25 @@ export interface Release {
 export const releases: Release[] = [
   {
     date: "2026-12-02",
+    title: "App scores, shared by owners as proofs",
+    area: "Proof",
+    summary:
+      "You can now share the privacy score your vault gives an app as a proof. Scores from many owners add up to a public picture of how each app behaves, and nobody shares a log. This is the last part of stage 04 of the roadmap, Proofs that show nothing, which is now done.",
+    items: [
+      "Open an app's privacy score under Apps or Agents and choose Share this score. Your vault computes it from every entry of that app in the last 30 days and signs it",
+      "Others see the app, the score and the points each of its five parts took away. Your log, which memories and folders were read, and when, stay with you",
+      "It is signed by a key your vault makes for that app alone, so anyone who sees your shared scores cannot link them to each other or to you. You can choose to sign with your vault's own key instead",
+      "Before counting it, the site computes the same score from the entries it sealed in your log for that app, and refuses one that differs",
+      "One vault counts once for each app: sharing again replaces your earlier score. A score counts once its hour is sealed, for 90 days, until you withdraw it",
+      "A new page, App scores, at /scores: for each app, how many owners shared, the middle score, how many read lightly, regularly or heavily, and where the points went, with every proof behind it",
+      "The verify page checks a shared score: the signature, that the parts add up, the seal, and whether the site still counts it",
+      "Apps and agents read the same picture with the app_scores tool of the connector (0.10.0) or appScores in the SDK (sigil-memory 0.5.0)",
+      "These are not zero-knowledge proofs: the score is shown, and that it matches the log rests on the site's seals. A score counts reads, not what an app did with them",
+      "Open standard 1.11.0 describes version 4 of proofs of a fact, the app's public id, sharing and checking a score, with a new test vector",
+    ],
+  },
+  {
+    date: "2026-12-02",
     title: "Memory for any app, kept in each person's own vault",
     area: "SDK",
     summary:
