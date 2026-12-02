@@ -1,6 +1,7 @@
-// The roadmap and the changelog say what is built, and stage 03, A self that
-// acts, is done: every part of it live, nothing left as still to build, and
-// no wording from before the registry was on chain.
+// The roadmap and the changelog say what is built, and stages 03, A self that
+// acts, and 04, Proofs that show nothing, are done: every part of them live,
+// nothing left as still to build, and no wording from before the registry was
+// on chain.
 
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -38,11 +39,11 @@ describe("the roadmap", () => {
     expect(stages.slice(4).every((s) => s.horizon === "later" || s.horizon === "vision")).toBe(true);
   });
 
-  it("shows stage 04, Proofs that show nothing, in progress with four parts live and privacy scores left", () => {
+  it("shows stage 04, Proofs that show nothing, as done with all five parts live", () => {
     const proofs = stages[3];
-    expect(proofs).toMatchObject({ title: "Proofs that show nothing", horizon: "now" });
-    expect(proofs.done).toBeUndefined();
-    expect(proofs.built).toHaveLength(4);
+    expect(proofs).toMatchObject({ title: "Proofs that show nothing", horizon: "built", done: "2 Dec" });
+    expect(proofs.items).toEqual([]);
+    expect(proofs.built).toHaveLength(5);
     expect(proofs.built![0]).toContain("zero-knowledge proof made in your browser");
     expect(proofs.built![0]).toContain("(live 28 Nov)");
     expect(proofs.built![1]).toMatch(/^Apps ask a question and receive a proof as the answer, never the data/);
@@ -52,10 +53,11 @@ describe("the roadmap", () => {
     expect(proofs.built![3]).toMatch(/^A continuous life from years of sealed history, with no biometrics and no document scan: /);
     expect(proofs.built![3]).toContain("never your first");
     expect(proofs.built![3]).toContain("(live 1 Dec)");
-    // What is not built stays on the list: privacy scores.
-    expect(proofs.items).toEqual(["Privacy scores shared between owners as proofs, so you learn how an app behaves without anyone sharing a log"]);
+    // The last part, moved from the list to built.
+    expect(proofs.built![4]).toMatch(/^Privacy scores shared between owners as proofs, so you learn how an app behaves without anyone sharing a log/);
+    expect(proofs.built![4]).toContain("(live 2 Dec)");
     const text = proofs.built!.join("\n");
-    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|zero-knowledge proof of (your )?history/i);
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|zero-knowledge proof of (your )?history|zero-knowledge proof of (a|the|your) score/i);
     expect(text).not.toMatch(/[\u2013\u2014]/);
   });
 
@@ -67,8 +69,26 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with memory for any app, kept in each person's own vault, claiming only what it does", () => {
+  it("leads with the last part of stage 04, app scores shared by owners as proofs, claiming only what it does", () => {
     const r = releases[0];
+    expect(r).toMatchObject({ date: "2026-12-02", area: "Proof", title: "App scores, shared by owners as proofs" });
+    const text = [r.title, r.summary, ...r.items].join("\n");
+    expect(text).toContain("last part of stage 04");
+    expect(text).toContain("nobody shares a log");
+    expect(text).toContain("refuses one that differs");
+    expect(text).toContain("One vault counts once for each app");
+    expect(text).toContain("These are not zero-knowledge proofs");
+    expect(text).toContain("app_scores tool of the connector (0.10.0)");
+    expect(text).toContain("sigil-memory 0.5.0");
+    expect(text).toContain("Open standard 1.11.0");
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|\banon|\bsample\b|\bdemo\b|real money|%/i);
+    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+    expect(text).not.toContain("$" + "SIGIL");
+    expect(r.title).not.toContain(":");
+  });
+
+  it("keeps memory for any app, kept in each person's own vault, claiming only what it does", () => {
+    const r = releases.find((x) => x.title === "Memory for any app, kept in each person's own vault")!;
     expect(r).toMatchObject({ date: "2026-12-02", area: "SDK", title: "Memory for any app, kept in each person's own vault" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("sigil-memory 0.4.0 on npm");
