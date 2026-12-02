@@ -67,8 +67,19 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with the third and fourth parts of stage 04, sealed history without the first hour, claiming only what it does", () => {
+  it("leads with memory for any app, kept in each person's own vault, claiming only what it does", () => {
     const r = releases[0];
+    expect(r).toMatchObject({ date: "2026-12-02", area: "SDK", title: "Memory for any app, kept in each person's own vault" });
+    const text = [r.title, r.summary, ...r.items].join("\n");
+    expect(text).toContain("sigil-memory 0.4.0 on npm");
+    expect(text).toContain("the question is never sent");
+    expect(text).toContain("forget deletes only in the app's own folder");
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|gone forever|%/i);
+    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+  });
+
+  it("has the third and fourth parts of stage 04, sealed history without the first hour, claiming only what it does", () => {
+    const r = releases.find((x) => x.title === "Your sealed history, proved without your first hour")!;
     expect(r).toMatchObject({ date: "2026-12-01", area: "Proof", title: "Your sealed history, proved without your first hour" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("third and fourth parts of stage 04");

@@ -10,6 +10,23 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-02",
+    title: "Memory for any app, kept in each person's own vault",
+    area: "SDK",
+    summary:
+      "Sigil is now a memory layer other apps build on. With the sigil-memory package, an AI app, an agent or a bot remembers the people who use it in a few lines of code, and each person's memory lives in their own Sigil vault, encrypted on the app's side, with every memory and every read in front of them.",
+    items: [
+      "sigil-memory 0.4.0 on npm: requestAccess with memory: true asks the person for a memory of the app's own, then remember, recall, context and forget",
+      "On the consent screen the person allows a memory of its own and ticks any folders the app may also read. Their vault makes one folder named after the app that only it writes, and the app shows under Agents",
+      "remember encrypts each memory where the app runs, with its folder's key; the server stores ciphertext, accepts writes only to that folder and puts each one in the read log, sealed hourly",
+      "recall decrypts and searches on the app's side, in its own folder and the folders it was given, so the question is never sent. context returns the matches as one block of text for a model's prompt",
+      "forget deletes only in the app's own folder. One click in the vault cuts the app off, and its next call fails",
+      "The same app key works in the browser and from the app's own server, worker or agent on Node 20 or later. The package ships one ES module with types",
+      "Free: up to 300 memories an hour per app, and 1,000, 3,000 or 10,000 for holders by tier",
+      "A new page, Memory for apps, at /memory, and the docs on Sign in with Sigil now cover an app's own memory",
+    ],
+  },
+  {
     date: "2026-12-01",
     title: "Your sealed history, proved without your first hour",
     area: "Proof",

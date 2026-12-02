@@ -780,13 +780,13 @@ if (r.rank >= 2) {
           <section id="sign-in-with-sigil" className="doc-section">
             <h2>Sign in with Sigil</h2>
             <p>
-              A web app can ask for read access to folders of your choice with the <code>@sigil/sdk</code> package. A window from your vault opens;
+              A web app can ask for read access to folders of your choice with the <code>sigil-memory</code> package. A window from your vault opens;
               you unlock it, pick folders (and, if the app asks, whether it may suggest memories) and allow it. Your vault makes an app key for that
               app alone and hands it to the page that asked, and only to that page&apos;s origin. The app then decrypts what you allowed in your
               browser, on its page.
             </p>
             <CodeBlock
-              code={`import { requestAccess, SigilClient } from "@sigil/sdk";\n\nconst access = await requestAccess({ vault: "${site.url}", appName: "My app" });\nconst sigil = new SigilClient(access);\n\nawait sigil.folders();\nawait sigil.search("trip to Rome");\nawait sigil.read([id]);`}
+              code={`import { requestAccess, SigilClient } from "sigil-memory";\n\nconst access = await requestAccess({ vault: "${site.url}", appName: "My app" });\nconst sigil = new SigilClient(access);\n\nawait sigil.folders();\nawait sigil.search("trip to Rome");\nawait sigil.read([id]);`}
               label="JavaScript"
               language="js"
             />
@@ -794,6 +794,18 @@ if (r.rank >= 2) {
               The app appears under Apps as a web app with its origin in its name; change its folders or revoke it there, and its reads are in your
               read log. A complete example is in <code>examples/hello-sigil</code> in the repository.
             </p>
+            <p>
+              An app can also ask for a memory of its own with <code>memory: true</code>. If you allow it, your vault makes one folder named after
+              the app that only it writes, and the app shows under Agents. It remembers what it learns about you there, encrypted on its side with
+              that folder&apos;s key, and recalls it in later sessions, from your browser or from its own server. It can never change or delete
+              anything outside its folder, every write and read is in your read log, and you read, edit or delete what it wrote like any other
+              memory. See <Link href="/memory">Memory for apps</Link>.
+            </p>
+            <CodeBlock
+              code={`const access = await requestAccess({ vault: "${site.url}", appName: "Tutor", memory: true });\nconst sigil = new SigilClient(access);\n\nawait sigil.remember("Learning Spanish, prefers short lessons.");\nconst context = await sigil.context("plan today's lesson");`}
+              label="JavaScript"
+              language="js"
+            />
           </section>
 
           <section id="sharing" className="doc-section">
