@@ -170,6 +170,17 @@ It answers this request and no other: this app, this request and its nonce, this
 The zero-knowledge proof was checked here, against the circuit's own verification key.
 Its seal was checked against the roots the site publishes.`,
   },
+  {
+    name: "app_scores",
+    title: "How apps read, from shared privacy scores",
+    text: "Since 0.10.0. Tells how AI apps read people's vaults on your Sigil site, from the privacy scores owners chose to share as proofs: for each app, how many owners shared, the middle score out of 100, how many read lightly, regularly or heavily, and the points each part took away on average. No log, memory or owner is shown.",
+    args: [["app", "Optional. An app's name or id, such as Cursor or web:notes.example.com. Every app when left out."]] as [string, string][],
+    logged: "Nothing. It reads the public picture without sending the app key.",
+    example: `Privacy scores owners shared on https://sigil.example: 12 owners, 3 apps. ...
+
+- Cursor (id cursor): middle score 79 of 100, a regular reader, from 7 owners (2 light, 5 regular, 0 heavy).
+  Points taken away on average: how much it read 14.6 of 30, folders 5.7 of 20, protected reads 0 of 25, how often 1.4 of 15, writes 0.3 of 10.`,
+  },
 ];
 
 const settings: [string, string][] = [
