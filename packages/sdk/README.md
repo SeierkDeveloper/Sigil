@@ -1,13 +1,51 @@
-# @sigil/sdk: Sign in with Sigil
+# sigil-memory
 
-Let people give your web app read access to chosen folders of their Sigil vault. What they allow is decrypted in their browser, on your page; your server never needs to see it. Or ask them a question and receive a proof as the answer, never the data.
+Memory for any app, kept in each person's own [Sigil](https://sigilvault.fun) vault.
+
+Your AI app, agent or bot remembers the people who use it, in a few lines of code. Each person's memory lives in their own vault, encrypted where your code runs before it is sent. You run no database for it, and the person sees every memory and every read, and can cut your app off with one click.
+
+```sh
+npm install sigil-memory
+```
 
 ```js
-import { requestAccess, SigilClient } from "@sigil/sdk";
+import { requestAccess, SigilClient } from "sigil-memory";
 
-// From a click: opens a window from their vault, where they choose folders and allow.
-const access = await requestAccess({ vault: "https://their-sigil.example", appName: "My notes app" });
+// From a click: the person allows a memory of your own, and picks what else you may read.
+const access = await requestAccess({ vault: "https://sigilvault.fun", appName: "Tutor", memory: true });
+const sigil = new SigilClient(access);
 
+await sigil.remember("Learning Spanish, prefers short lessons in the morning.");
+const context = await sigil.context("plan today's lesson"); // one block of text for your prompt
+const hits = await sigil.recall("spanish");                 // the memories, in full
+await sigil.forget(hits[0].id);                             // only in your own folder
+```
+
+The same app key works from your server, a worker or an agent, on Node 20 or later:
+
+```js
+const sigil = new SigilClient({ vault: "https://sigilvault.fun", appKey: process.env.SIGIL_APP_KEY, appName: "Tutor" });
+const context = await sigil.context(message);
+```
+
+## Memory of its own
+
+With `memory: true`, the consent screen asks the person for a memory of your app's own. If they allow it, their vault makes one folder named after your app that only your app writes, and your app shows in their vault under Agents.
+
+- `memory()`: your folder and what you may do in it, or `null` when you were given reading only.
+- `remember(text | { text, title, tags, expiresAt })`: writes one memory to your folder, encrypted here with its key. The server stores ciphertext and accepts writes only to your folder.
+- `recall(question, { limit })`: the best matches, in full, from your folder and any folder the person let you read. The search runs here; the question is never sent. An empty question gives the newest.
+- `context(question, { limit, maxChars })`: the same matches as one block of text for a model's prompt. Empty when nothing matches.
+- `forget(ids)`: deletes for good, only in your folder; anything else comes back in `refused`.
+
+Every write and read goes into the person's read log, sealed every hour. They read, edit and delete what you wrote like any other memory. Up to 300 memories an hour per app, more for holders of the token. Free.
+
+## Reading folders the person picks
+
+Without a memory of its own, an app can still read folders the person chooses. What they allow is decrypted in their browser, on your page; your server never needs to see it.
+
+```js
+const access = await requestAccess({ vault: "https://sigilvault.fun", appName: "My notes app" });
 const sigil = new SigilClient(access);
 await sigil.folders();                 // the folders they gave you
 await sigil.search("trip to Rome");    // searched in the browser; the query is never sent
@@ -47,7 +85,7 @@ The request is sealed in the page under a key from your app key that only your a
 ## How it works
 
 1. `requestAccess` opens `/vault/authorize` on their Sigil site with your app's name, your page's origin and a random state.
-2. They unlock their vault in that window and choose what you may read (and, if you pass `suggest: true`, whether you may suggest memories to their inbox).
+2. They unlock their vault in that window and choose what you may read (and, if you pass `suggest: true` or `memory: true`, whether you may suggest memories to their inbox or keep a memory of your own).
 3. Their vault makes an app key for your app alone and posts it back to your page with `postMessage`, to your exact origin. A page on any other origin never receives it.
 4. `SigilClient` uses the key the same way the MCP connector does: it fetches ciphertext for the granted folders and decrypts it here.
 
@@ -65,6 +103,7 @@ The app key reads what the person allowed. Keep it the way you keep a password: 
 
 ```sh
 npm run build -w @sigil/sdk   # dist/sigil.js, one ES module
+npm run pack -w @sigil/sdk    # publish/: the npm package sigil-memory, with types
 ```
 
 A complete example is in `examples/hello-sigil`.

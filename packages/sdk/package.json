@@ -1,7 +1,7 @@
 {
   "name": "@sigil/sdk",
-  "version": "0.3.0",
-  "description": "Sign in with Sigil: let people give your web app read access to chosen folders of their Sigil vault, decrypted in their browser, and ask them for proofs instead of their data.",
+  "version": "0.4.0",
+  "description": "Memory for any app, kept in each person's own Sigil vault: remember, recall and forget what your app learns about its users, encrypted on your side, plus read access to folders they choose and proofs instead of their data.",
   "type": "module",
   "license": "MIT",
   "main": "dist/sigil.js",
@@ -13,11 +13,16 @@
       "import": "./dist/sigil.js"
     }
   },
-  "files": ["dist", "src", "README.md"],
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
   "scripts": {
     "build": "node build.mjs",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "pack": "node pack.mjs"
   },
   "devDependencies": {
     "@sigil/core": "*",

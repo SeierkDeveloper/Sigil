@@ -60,7 +60,7 @@ describe("requestAccess", () => {
     f.post("https://evil.example", { type: "sigil:authorized", state: f.state(), appKey: key });
     f.post(VAULT, { type: "sigil:authorized", state: "another-request-state-000000", appKey: key });
     f.post(VAULT, { type: "sigil:authorized", state: f.state(), appKey: key });
-    await expect(p).resolves.toEqual({ appKey: key, vault: VAULT });
+    await expect(p).resolves.toEqual({ appKey: key, vault: VAULT, memory: false, appName: "Notes" });
   });
 
   it("fails plainly when the window is blocked, closed, silent or sends a bad key", async () => {
@@ -89,6 +89,16 @@ describe("requestAccess", () => {
 
   it("builds the consent address", () => {
     expect(consentUrl("https://vault.example/x", "N", APP, "s".repeat(20))).toBe(`${VAULT}/vault/authorize?name=N&origin=https%3A%2F%2Fnotes.example&state=${"s".repeat(20)}`);
+    expect(new URL(consentUrl(VAULT, "N", APP, "s".repeat(20), false, true)).searchParams.get("memory")).toBe("1");
+  });
+
+  it("asks for a memory of its own, and says whether the person gave one", async () => {
+    const f = fakeWindow();
+    const p = requestAccess({ vault: VAULT, appName: "Tutor", memory: true, window: f.w });
+    expect(new URL(f.opened[0]).searchParams.get("memory")).toBe("1");
+    const key = formatAppKey("webapp123456", newAppSecret());
+    f.post(VAULT, { type: "sigil:authorized", state: f.state(), appKey: key, memory: true });
+    await expect(p).resolves.toEqual({ appKey: key, vault: VAULT, memory: true, appName: "Tutor" });
   });
 });
 
