@@ -580,12 +580,14 @@ npm run build -w sigil-extension   # then chrome://extensions, Developer mode, L
 
 Pair it in its options with your Sigil address and an app key from Apps (a *Browser extension* with suggestions on; it needs no folders). It reads only chatgpt.com and claude.ai on its own, and other pages only when you ask it to save them.
 
-## Sign in with Sigil
+## Memory for apps, and Sign in with Sigil
 
-`packages/sdk` lets a web app ask for read access to folders you choose:
+`packages/sdk`, published on npm as `sigil-memory`, gives any app a memory of the people who use it, kept in their own vaults. With `memory: true` the person allows a folder that only the app writes; the app then calls `remember`, `recall`, `context` and `forget`, encrypting and searching on its own side, from the browser or from its server. See `/memory` on the site.
+
+It also lets a web app ask for read access to folders you choose:
 
 ```js
-import { requestAccess, SigilClient } from "@sigil/sdk";
+import { requestAccess, SigilClient } from "sigil-memory";
 
 const access = await requestAccess({ vault: "https://your-sigil.example", appName: "My app" });
 const sigil = new SigilClient(access);

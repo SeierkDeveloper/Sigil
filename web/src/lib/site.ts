@@ -77,8 +77,9 @@ export const navGroups: NavGroup[] = [
   },
   {
     label: "Developers",
-    lead: "Open source, a small read-only API and one connector for every MCP client.",
+    lead: "Open source, memory for any app, and one connector for every MCP client.",
     items: [
+      { href: "/memory", label: "Memory for apps", text: "Give your app a memory of its users, kept in their own vaults" },
       { href: "/docs", label: "Docs", text: "Quick start and the encryption model" },
       { href: "/docs/api", label: "API reference", text: "Every public and connector endpoint" },
       { href: "/spec", label: "Open standard", text: "The formats, keys, tools and log, with test vectors" },
