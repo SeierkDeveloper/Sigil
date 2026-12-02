@@ -76,3 +76,43 @@ test("a denied request hands nothing over", async ({ page, context, baseURL }) =
   await openTab(page, "Apps");
   await expect(page.getByText("No apps connected yet")).toBeVisible();
 });
+
+test("a web app asks for a memory of its own, remembers in it, and the owner sees and revokes it", async ({ page, context, baseURL }) => {
+  await installWallet(context);
+  await createWithWallet(page);
+
+  const app = await context.newPage();
+  await app.goto(`http://127.0.0.1:${EXAMPLE_PORT}/`);
+  await app.getByLabel("Address of your Sigil site").fill(baseURL!);
+  await app.getByLabel("Also ask for a memory of its own").check();
+  const [popup] = await Promise.all([app.waitForEvent("popup"), app.getByRole("button", { name: "Sign in with Sigil" }).click()]);
+
+  // The consent window asks for a memory, on by default, and needs no folder ticked.
+  await popup.getByTestId("method-wallet").click();
+  await expect(popup.getByRole("heading", { name: "Hello Sigil asks to remember you" })).toBeVisible();
+  await expect(popup.getByTestId("consent-memory").getByRole("checkbox")).toBeChecked();
+  await popup.getByRole("button", { name: "Allow a memory of its own" }).click();
+  await popup.waitForEvent("close");
+
+  // The app remembers, and recalls it from the vault.
+  await expect(app.locator("#own")).toBeVisible();
+  await app.getByLabel("Remember something").fill("Prefers short answers in the morning.");
+  await app.getByRole("button", { name: "Remember" }).click();
+  await expect(app.locator("#remembered")).toContainText("Prefers short answers in the morning.");
+
+  // The owner sees it under Agents, the memory in its folder, and the write on the record.
+  await page.reload();
+  await page.getByTestId("method-wallet").click();
+  await openTab(page, "Agents");
+  const row = page.locator(".agent-row", { hasText: `Hello Sigil (127.0.0.1:${EXAMPLE_PORT})` });
+  await expect(row).toBeVisible();
+  await openTab(page, "Read log");
+  await expect(page.locator(".log-row", { hasText: 'Remembered "Prefers short answers in the morning."' })).toBeVisible();
+
+  // Revoked, the app's next call fails.
+  await openTab(page, "Agents");
+  await row.getByRole("button", { name: "Revoke" }).click();
+  await row.getByRole("button", { name: "Revoke" }).click();
+  await app.reload();
+  await expect(app.locator("#status")).toContainText("revoked");
+});
