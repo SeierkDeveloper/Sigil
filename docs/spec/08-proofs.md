@@ -1,10 +1,11 @@
 # 8. Proofs of a fact
 
-A vault can prove one claim without showing anything else. There are three versions, and a checker must accept each:
+A vault can prove one claim without showing anything else. There are four versions, and a checker must accept each:
 
 - **Version 1, selective disclosure**: a statement signed by the vault's Ed25519 signing key (part 5), with its evidence, and the statement's hash sealed in the hour it was made. It is not a zero-knowledge proof: where a claim is the owner's own statement, it says so.
 - **Version 2, zero-knowledge proofs** (since 1.7): the same signed and sealed statement, holding a commitment to one hidden value, and a zero-knowledge proof that the committed value meets the claim. The comparison is computed in the proof and checked by the checker; the value never leaves the owner's device.
 - **Version 3, sealed history without the first hour** (since 1.10): how far back a vault's sealed history goes, and that it was kept through a span of months with no long gap, each shown by the fewest sealed presence hours the claim needs and never by the first sealed hour. It is not a zero-knowledge proof: the hours it rests on are listed in it.
+- **Version 4, a shared privacy score** (since 1.11): an app's privacy score (part 4), computed by the vault from its own read log and shared so other owners learn how the app behaves. It shows the score and its five parts and keeps the log hidden. It is not a zero-knowledge proof: the site that sealed the log checks the score against it.
 
 Since 1.9 an app can ask the owner a question and receive a version 2 proof as the answer, bound to that one request (proof requests, below); since 1.10 a question about sealed history, answered with a version 3 proof.
 
@@ -155,6 +156,69 @@ A checker must confirm, on its own:
 | `history` | One sealed period no later than `since`, in which the vault was open: the latest such period | The first sealed period, how far back the history goes, every other period and how many there are, everything in the vault |
 | `continuity` | The witnesses: a short chain of sealed periods, no more than the gap apart, each showing that the vault was open in it | The first sealed period (unless the history starts just before `since`), how far back the history goes, every other period and how many there are, everything in the vault |
 
+## Version 4: a shared privacy score (since 1.11)
+
+An owner may share the privacy score their vault computed for an app (part 4), so that the scores of many owners add up to a public picture of how each app behaves, and nobody shares a log.
+
+### The app's public id
+
+The same app must have the same id in every vault. The vault makes it from what it knows of the app:
+
+| App | `id` | `name` |
+| --- | --- | --- |
+| A client picked by kind: Claude Desktop, Claude Code, Cursor, ChatGPT, the browser extension | `claude-desktop`, `claude-code`, `cursor`, `chatgpt`, `browser-extension` | `Claude Desktop`, `Claude Code`, `Cursor`, `ChatGPT`, `Sigil browser extension` |
+| A web app that signed in with Sigil, named `<name> (<host>)` by the consent screen | `web:<host>` in lower case | The app's name as the vault holds it, ending with `(<host>)` |
+| Any other app | `app:<slug>`: the name in lower case, accents removed, every run of other characters a single `-`, at most 60 characters | The app's name, spaces collapsed, at most 80 characters |
+
+The name is the owner's own label for the app, as in every proof: no site can check which app it really is.
+
+### The claim and the key
+
+```json
+{ "kind": "score", "app": { "id": "cursor", "name": "Cursor" }, "windowDays": 30, "from": "...",
+  "score": 79, "level": "regular", "parts": { "reads": 15, "folders": 5, "protected": 0, "often": 1, "writes": 0 } }
+```
+
+`from` is `issuedAt` minus 30 days of 24 hours, and the score is computed over the entries in that window (part 4). Each part is a whole number from 0 to its maximum (30, 20, 25, 15, 10), the score is 100 minus their sum, and `level` is `light` (80 and above), `regular` (50 to 79) or `heavy` (below 50). An app with no entries in the window has no score to share.
+
+The statement is the version 1 statement with `signer` beside the claim: `app` when it is signed by the score key, Ed25519 from HKDF(vault key, `sigil:sign:score:v1:<app id>`), which is the same for every score of that app and unlinked to the vault's signing key and to its score keys for other apps; `vault` when the owner chose to sign with the vault's signing key (part 5), which links it to their other proofs. The signature is Ed25519 over `sigil-disclosure-v4`, a newline and the statement as canonical JSON; the statement hash is hex32 of SHA-256 over the same bytes, sealed as a `disclose` entry as in version 1.
+
+```json
+{ "format": "sigil-disclosure", "version": 4,
+  "statement": { "origin": "...", "periodSeconds": 3600, "signingKey": "...", "signer": "app", "issuedAt": "...", "claim": { "kind": "score", ... } },
+  "signature": "<base64url>",
+  "anchor": { "id", "appId": "vault", "kind": "disclose", "memoryId": "<statement hash>", ... } }
+```
+
+The `scoreStatement` vector shows the public ids of four apps, a month of one app's log, the claim made from it at a fixed time, the score key, the message, the hash and the signature.
+
+### Sharing it
+
+The vault sends the proof, before its seal, with the id of the connected app it is about (`POST /api/scores`, with the owner's session). The site must refuse it unless:
+
+1. the statement names this site and its seal period, is signed by the key it names, and its claim is well formed as above;
+2. `issuedAt` is within five minutes of the site's clock;
+3. the app is one of this vault's, not revoked; with `signer` `vault`, the key is the vault's signing key, and with `app`, it is not;
+4. the site computes the same score and parts from the entries it holds in this vault's log for that app over the same window, with the vault's memories and the folders granted to the app.
+
+It then writes the statement hash to the log as a `disclose` entry, and counts the score: one per vault and app (a newer score replaces the older) and one per signing key and app. A score counts once its hour is sealed, for 90 days after `issuedAt`, until the owner withdraws it (`DELETE /api/scores/mine/<id>`, logged as `withdrawn-<id>`). The site serves the proof at `GET /api/proofs/<id>`, with its `anchor` once its hour is sealed, and the public picture at `GET /api/scores` (with `?app=<id>`, one app and every proof behind it): for each app the number of owners, the middle score, how many are light, regular and heavy, the average points of each part, and the counted proofs. `GET /api/scores/status/<hash without 0x>` gives a score's state: `counted`, `replaced` (with when), `withdrawn` (with when) or `expired` (past its 90 days), or 404 when the site does not hold it.
+
+### Checking it
+
+A checker must confirm, on its own:
+
+1. the statement is signed by the key it names;
+2. the claim is well formed: the app's id follows from its name, `from` is 30 days before `issuedAt`, every part is within its bounds, and they add up to the score and its level;
+3. the site's state for the statement hash: `counted`, `replaced` or `expired` holds (the site checked it against the sealed log when it was shared); `withdrawn`, or a site that does not hold it, fails;
+4. the anchor, as in step 3 of version 1, and sealed no more than one hour after `issuedAt`;
+5. the anchor's root is one the site publishes, and the one on chain when the seals are anchored.
+
+| Shown | Hidden |
+| --- | --- |
+| The app by the name the owner's vault knows it by, the score, the points each part took away, the 30 days it covers; with `signer` `vault`, the vault's signing key | The read log: which memories were read, which folders and their names, when; everything in the vault; with `signer` `app`, which vault made it |
+
+That the score matches the log rests on the site that sealed the log: a checker cannot compute it again without the log. One vault counts once per app, but a person with many vaults could share from each; the site's limits on new vaults are all that stands in the way.
+
 ## Proof requests (since 1.9)
 
 An app can ask the owner one question and receive a proof as the answer, never the value. The app holds an app key (part 2); the owner's vault holds the same app's secret. Both derive the proof key, HKDF(secret, `sigil:wrap:proof`), which the server never holds.
@@ -209,4 +273,4 @@ The answer to its question and nothing else: the claim (the name of the line the
 
 ## Limits
 
-A proof says nothing about who holds the vault. A `field`, `before`, `range` or `oneOf` claim is only as true as what the owner wrote in their own vault: Sigil does not check a passport. In version 2 the comparison is computed and checked, but the hidden value is still the owner's own statement, committed and signed by the vault and sealed with the hour. A `spaceMember` proof rests on the site's record of the space's tag. Sealed history is proved by version 3 without the first sealed hour, but not with every hour hidden: the periods it rests on are listed, each with its presence statement. Hiding them too would mean checking Ed25519 signatures and SHA-256 seals inside a circuit, far larger than the setup of version 2, so it is not part of this version. While a site's seals are not anchored, when a period was sealed rests on the site's word; once they are, on the chain's, and a period whose seal went on chain only after `since` (anchored later in a batch) cannot show a history reaches back that far. A long sealed history shows that whoever held the vault's key kept coming back to it; it does not show who that is, or that it is one person.
+A proof says nothing about who holds the vault. A `field`, `before`, `range` or `oneOf` claim is only as true as what the owner wrote in their own vault: Sigil does not check a passport. In version 2 the comparison is computed and checked, but the hidden value is still the owner's own statement, committed and signed by the vault and sealed with the hour. A `spaceMember` proof rests on the site's record of the space's tag. Sealed history is proved by version 3 without the first sealed hour, but not with every hour hidden: the periods it rests on are listed, each with its presence statement. Hiding them too would mean checking Ed25519 signatures and SHA-256 seals inside a circuit, far larger than the setup of version 2, so it is not part of this version. While a site's seals are not anchored, when a period was sealed rests on the site's word; once they are, on the chain's, and a period whose seal went on chain only after `since` (anchored later in a batch) cannot show a history reaches back that far. A long sealed history shows that whoever held the vault's key kept coming back to it; it does not show who that is, or that it is one person. A shared privacy score counts reads, not what an app did with them, and is checked against the log by the site, not by the checker.

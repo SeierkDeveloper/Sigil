@@ -1,6 +1,6 @@
 {
   "format": "sigil-spec-vectors",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "input": {
     "vaultKey": "01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3da",
     "folderKey": "020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4db",
@@ -703,6 +703,48 @@
           498564
         ]
       }
+    },
+    "scoreStatement": {
+      "apps": [
+        {
+          "id": "claude-desktop",
+          "name": "Claude Desktop"
+        },
+        {
+          "id": "web:notes.example.com",
+          "name": "Example Notes (notes.example.com)"
+        },
+        {
+          "id": "app:reunion-helper",
+          "name": "Réunion Helper"
+        },
+        {
+          "id": "cursor",
+          "name": "Cursor"
+        }
+      ],
+      "signingKey": "zX5QJM8AKjPeytpLkLIPsqvZrqFcHHP8LkrK6bTVFoA",
+      "claim": {
+        "kind": "score",
+        "app": {
+          "id": "cursor",
+          "name": "Cursor"
+        },
+        "windowDays": 30,
+        "from": "2026-11-02T12:00:00.000Z",
+        "score": 61,
+        "level": "regular",
+        "parts": {
+          "reads": 15,
+          "folders": 10,
+          "protected": 10,
+          "often": 2,
+          "writes": 2
+        }
+      },
+      "message": "sigil-disclosure-v4\n{\"claim\":{\"app\":{\"id\":\"cursor\",\"name\":\"Cursor\"},\"from\":\"2026-11-02T12:00:00.000Z\",\"kind\":\"score\",\"level\":\"regular\",\"parts\":{\"folders\":10,\"often\":2,\"protected\":10,\"reads\":15,\"writes\":2},\"score\":61,\"windowDays\":30},\"issuedAt\":\"2026-12-02T12:00:00.000Z\",\"origin\":\"https://vault.example\",\"periodSeconds\":3600,\"signer\":\"app\",\"signingKey\":\"zX5QJM8AKjPeytpLkLIPsqvZrqFcHHP8LkrK6bTVFoA\"}",
+      "hash": "0xc030d4ce1d7fb9400f35decc396adb5f77743726a0f6ab5e9f268ac976128d48",
+      "signature": "PSCyMW2_XeOeu9D7l2sJ7JVDLTl8PutMGuYauMZVS7JQ-qo9SryQGBN5b9FmWRih-5U9rgo8rQKcoDPsAU0_DQ"
     }
   },
   "sealed": {

@@ -34,7 +34,7 @@ For an answer of an AI self (`ask`, `public`) the entry also carries a note: the
 | `sync` | A connector wrote (`wrote-<source id>`) or removed (`removed-<source id>`) memories of a live sync source in the background |
 | `identity` | A step of the AI self's identity (appId `self`): `key-made`, `statement-signed`, `statement-withdrawn`, `rules-saved` (part 7) |
 | `work` | A step of the AI self's work (appId `self`): `drafted-<kind>`, `approved-<kind>`, `discarded-<kind>` with kind `reply`, `plan` or `answer`; `learned`, `lesson-edited`, `lesson-deleted` |
-| `disclose` | A proof of a fact was made (appId `vault`, count 1); memoryId is the hex32 hash of its signed statement (part 8). Since 1.9, with the app's id as appId: an app asked for a proof (`asked-<request id>`), the owner answered it (`answered-<request id>`, next to the `vault` entry of the proof) or said no (`denied-<request id>`) |
+| `disclose` | A proof of a fact was made (appId `vault`, count 1); memoryId is the hex32 hash of its signed statement (part 8). Since 1.9, with the app's id as appId: an app asked for a proof (`asked-<request id>`), the owner answered it (`answered-<request id>`, next to the `vault` entry of the proof) or said no (`denied-<request id>`). Since 1.11 a shared privacy score is a proof like any other (appId `vault`, its statement's hash), and withdrawing it writes `withdrawn-<proof id>` |
 | `emergency` | A step of the emergency card (appId the card's id): `published`, `changed`, `reissued`, `revoked`, `opened` (part 9) |
 | `agreement` | A step of an agreement (appId the agreement's id), in both parties' logs: `proposed-<id>`, `declined-<id>`, `withdrawn-<id>`, and, once both signed, the agreement's hex32 hash with count 2 (part 10) |
 | `pack` | A step of a knowledge pack (appId the pack's id): `published-<version>` with the number of memories, `withdrawn`, and in a follower's log `followed-<version>`, `updated-<version>`, `unfollowed-<version>` (part 10) |
@@ -78,3 +78,5 @@ A vault may show a privacy score for each app and agent, made on the owner's dev
 | Writes | Up to 10: 1 for every 5 suggestions, memories written or removed (`propose`, `remember`, `forget`, `sync`), rounded up |
 
 80 and above reads as light, 50 to 79 as regular, below 50 as heavy, and an app with no entries as not active. The score must be shown with its parts. It says what was read and how often; it cannot say what an app did with it, and must not claim to. The `privacyScore` vector shows one score and its parts.
+
+Since 1.11 an owner may share an app's score as a proof (part 8, version 4). The shared score covers the 30 days of 24 hours up to the moment it is made, and no entry after it: every entry of the app with `at` from `issuedAt` minus 30 days up to `issuedAt`. `readable` is the number of memories in the folders granted to the app. The `scoreStatement` vector shows one such score.
