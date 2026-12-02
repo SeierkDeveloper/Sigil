@@ -14,7 +14,7 @@ import {
   newVaultKey,
   type Fetcher,
 } from "@sigil/core";
-import { consentUrl, requestAccess, SigilAccessError, SigilClient } from "../src/index";
+import { appScores, consentUrl, requestAccess, SigilAccessError, SigilClient, type AppScores } from "../src/index";
 
 const VAULT = "https://vault.example";
 const APP = "https://notes.example";
@@ -245,3 +245,43 @@ async function secretOf(appKey: string) {
   const { parseAppKey } = await import("@sigil/core");
   return parseAppKey(appKey).secret;
 }
+
+describe("shared privacy scores", () => {
+  const picture: AppScores = {
+    windowDays: 30,
+    countsDays: 90,
+    owners: 1,
+    apps: [
+      {
+        id: "cursor",
+        name: "Cursor",
+        owners: 1,
+        median: 79,
+        levels: { light: 0, regular: 1, heavy: 0 },
+        parts: [{ key: "reads", label: "How much it read", max: 30, average: 15 }],
+        latestAt: "2026-12-02T12:00:00.000Z",
+        proofs: [{ id: "proof-0000000001", score: 79, level: "regular", madeAt: "2026-12-02T12:00:00.000Z" }],
+      },
+    ],
+  };
+
+  it("reads the public picture with no key, for every app or one", async () => {
+    const calls: { url: string; auth: string | null }[] = [];
+    const fetch = async (url: string, init?: RequestInit) => {
+      calls.push({ url, auth: new Headers(init?.headers).get("authorization") });
+      return new Response(JSON.stringify(picture), { status: 200, headers: { "content-type": "application/json" } });
+    };
+    expect(await appScores(`${VAULT}/vault`, { fetch })).toEqual(picture);
+    await appScores(VAULT, { app: "web:notes.example.com", fetch });
+    const client = new SigilClient({ vault: VAULT, appKey: formatAppKey("webapp123456", newAppSecret()), fetch });
+    expect((await client.appScores("cursor")).apps[0].median).toBe(79);
+    expect(calls.map((c) => c.url)).toEqual([`${VAULT}/api/scores`, `${VAULT}/api/scores?app=web%3Anotes.example.com`, `${VAULT}/api/scores?app=cursor`]);
+    // The app key never goes with it.
+    expect(calls.every((c) => c.auth === null)).toBe(true);
+  });
+
+  it("says plainly when the site refuses or sends something else", async () => {
+    await expect(appScores(VAULT, { fetch: async () => new Response("{}", { status: 400 }) })).rejects.toMatchObject({ code: "invalid" });
+    await expect(appScores(VAULT, { fetch: async () => new Response(JSON.stringify({ nope: 1 }), { status: 200 }) })).rejects.toThrow(/form this client does not know/);
+  });
+});

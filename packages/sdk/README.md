@@ -82,6 +82,20 @@ The answer shows a few sealed hours in which their vault was open, each with its
 
 The request is sealed in the page under a key from your app key that only your app and their vault hold. They see who asks, the question and your purpose under Proof in their vault, and answer with a proof made on their device, or say no. The proof names your request (your app, its id, its nonce, the question), so it answers that request alone. `checkProof` confirms that, the vault's signature, the expiry and the seal against the roots their Sigil site publishes. Pass a checker built on `@aztec/bb.js` to check the zero-knowledge proof itself in your page; without one that check fails, and the proof can be pasted on their site's verify page.
 
+## How apps behave, from scores owners shared
+
+Since 0.5, any app can read how apps behave in people's vaults on a Sigil site. Owners can share the privacy score their vault computed for an app, from their own read log, as a proof; the site checks each one against the log it sealed and adds them up. No key is needed, and no log or owner is shown:
+
+```js
+import { appScores } from "sigil-memory";
+
+const { apps } = await appScores("https://sigil.example");             // every app
+const [cursor] = (await appScores("https://sigil.example", { app: "cursor" })).apps;
+// cursor.owners, cursor.median (100 means it read nothing), cursor.levels, cursor.parts, cursor.proofs
+```
+
+`sigil.appScores(app?)` on a client does the same without sending its key. Each proof in `proofs` checks on the site's verify page at `/verify?proof=<id>`. A web app's id is `web:<host>`, a known client goes by its kind (`cursor`, `claude-code`, ...), and any other app by `app:<its name>`. A score counts reads; it does not say what an app did with them.
+
 ## How it works
 
 1. `requestAccess` opens `/vault/authorize` on their Sigil site with your app's name, your page's origin and a random state.
