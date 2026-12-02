@@ -7,7 +7,8 @@
 // receipt's fingerprint when its proof is asked for, and its self key when the
 // identity statement behind it is read. A zero-knowledge proof is checked by
 // the proof worker, which loads only when one is opened; it receives the proof
-// and its public values, which are on this page already.
+// and its public values, which are on this page already. A shared privacy
+// score also sends its statement's hash, to ask whether this site counts it.
 
 import { useEffect, useState } from "react";
 import {
@@ -132,6 +133,14 @@ async function checkReceiptDocument(text: string, chain: ChainInfo | null, perio
   };
 }
 
+/** This site's word on a shared privacy score, by its statement's hash. */
+async function scoreStatus(hash: string) {
+  const r = await fetch(`/api/scores/status/${hash.replace(/^0x/, "")}`, { cache: "no-store" });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`the site answered ${r.status}`);
+  return ((await r.json()) as { status: { state: "counted" | "replaced" | "withdrawn" | "expired"; endedAt: string | null } }).status;
+}
+
 /** The site's record of a team space's tag, for a membership proof made on this site. */
 async function spaceTag(space: string, epoch: number) {
   const r = await fetch(`/api/spaces/${encodeURIComponent(space)}/proof-tag/${epoch}`, { cache: "no-store" });
@@ -155,14 +164,14 @@ export async function checkDocument(text: string, onProgress?: (p: ZkProgress) =
       const d = parseDisclosure(text);
       const same = d.statement.origin === window.location.origin;
       const zk = d.version === 2 ? zkChecker(onProgress) : undefined;
-      const r = await verifyDisclosure(d, { published: same ? siteRoots() : undefined, onChain, onChainTimes: chain ? chainSealTimes(chain) : undefined, zk, spaceTag: same ? spaceTag : undefined });
+      const r = await verifyDisclosure(d, { published: same ? siteRoots() : undefined, onChain, onChainTimes: chain ? chainSealTimes(chain) : undefined, zk, spaceTag: same ? spaceTag : undefined, scoreStatus: same ? scoreStatus : undefined });
       if (!same) r.checks.push({ name: "published", ok: false, detail: `This proof was made on ${d.statement.origin}. Check it on that site to compare its roots with the seals it publishes.` });
       return {
         kind: "done",
         chain: !!chain,
         outcome: {
           ok: r.ok && same,
-          kind: d.version === 3 ? "A proof of sealed history" : r.zeroKnowledge ? "A zero-knowledge proof of a fact" : "A proof of a fact",
+          kind: d.version === 4 ? "A shared privacy score" : d.version === 3 ? "A proof of sealed history" : r.zeroKnowledge ? "A zero-knowledge proof of a fact" : "A proof of a fact",
           headline: r.claim,
           attestedBy: r.attestedBy,
           checks: r.checks,

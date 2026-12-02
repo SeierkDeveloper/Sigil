@@ -318,6 +318,11 @@ const notCovered = [
       "A zero-knowledge proof shows that the value the vault committed to meets the claim, computed by whoever checks it, but the value is still the vault's own statement, signed and sealed: nobody checked the passport. A proof of a team space rests on this site's record of the space's key; proofs of sealed history are checked in full against the seals, and show the few sealed hours they rest on (never the first), each saying only that the vault was open then.",
   },
   {
+    threat: "Someone stuffs the shared privacy scores of an app",
+    answer:
+      "A shared score counts only after this site computes it again from the read log it sealed for that vault and app, so a vault cannot share a score its log does not give. One vault counts once per app, and a signing key once per app. A person can still make several vaults and let an app read each one; the site's limits on new vaults and on apps are what slow that down. That a score matches its log rests on this site's seals, not on the checker.",
+  },
+  {
     threat: "An app replays a proof you gave it, or shows it to another app",
     answer:
       "A proof that answers an app's request names that request: the app, the request's id and nonce, the question and when it expires. Checked for another request, another app or another question, it fails. Whoever sees it can still read the one claim it proves.",

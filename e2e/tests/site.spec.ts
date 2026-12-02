@@ -32,7 +32,7 @@ test("the header menus open and lead to every page", async ({ page }) => {
 test("every page in the menu answers with its own heading and no broken layout", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  expect(pages.length).toBe(32);
+  expect(pages.length).toBe(33);
   for (const item of pages) {
     const res = await page.goto(item.href);
     // A link to another part of the page already open loads nothing new, so the address is asked for directly.
@@ -168,7 +168,7 @@ test("an entry copied from the read log verifies on the public pages", async ({ 
 test("the open standard reads as one document: its facts, numbered contents and every part, on a phone too", async ({ page }) => {
   await page.goto("/spec");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("The Sigil open standard");
-  await expect(page.locator(".spec-sheet")).toContainText("Version1.10.0");
+  await expect(page.locator(".spec-sheet")).toContainText("Version1.11.0");
   const contents = page.getByRole("navigation", { name: "Parts of the standard" });
   await expect(contents.locator(".spec-index > li")).toHaveCount(16);
   await expect(page.locator(".spec-part")).toHaveCount(15);

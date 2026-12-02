@@ -71,6 +71,7 @@ export const navGroups: NavGroup[] = [
       { href: "/security", label: "Security", text: "Keys, encryption and what the server holds" },
       { href: "/threat-model", label: "Threat model", text: "What Sigil protects against, and what it does not" },
       { href: "/immune", label: "Immune system", text: "Hidden instructions caught, attacked every hour in public" },
+      { href: "/scores", label: "App scores", text: "How apps read, from privacy scores owners shared" },
       { href: "/privacy", label: "Privacy", text: "What is stored, and for how long" },
       { href: "/status", label: "Status", text: "Live health of the service and the seal job" },
     ],

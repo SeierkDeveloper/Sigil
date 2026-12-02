@@ -1509,6 +1509,25 @@ if (r.rank >= 2) {
               80 and above reads as light, 50 to 79 as regular, below 50 as heavy. The score says what an app read and how often, nothing more: it cannot see what
               an app did with what it read. It looks at an app&apos;s latest 1,000 log entries.
             </p>
+            <h3 id="sharing-a-score">Sharing a score</h3>
+            <p>
+              Open an app&apos;s score and choose <strong>Share this score</strong> to share it with other owners. Your vault computes it again from every entry of that app in
+              the last 30 days, up to that moment, and signs it as a proof with a key it makes for that app alone, so anyone who sees your shared scores cannot link them to each other or to
+              you. You can choose to sign with your vault&apos;s own key instead, which links the score to your other proofs.
+            </p>
+            <p>
+              The proof shows the app, by the name your vault knows it by, the score, the points each part took away, and the 30 days it covers. It does not show your log,
+              which memories or folders were read, or when. Before counting it, this site computes the same score from the entries it sealed in your log for that app, and
+              refuses one that differs. It counts once its hour is sealed, for 90 days, one score per vault and app: sharing again replaces your earlier one. You can
+              withdraw it at any time, under Proof or on the app&apos;s score, and it stops counting at once.
+            </p>
+            <p>
+              The scores shared add up to <Link href="/scores">App scores</Link>: for each app, how many owners shared, the middle score, how many read lightly, regularly
+              or heavily, and the average points of each part, with every proof behind it to check on the <Link href="/verify#proof">verify page</Link>. Apps and agents read
+              the same picture with the connector&apos;s <code>app_scores</code> tool or <code>appScores</code> in the SDK. This is not a zero-knowledge proof: the score is
+              shown, and that it matches your log rests on this site&apos;s seals. A web app goes by its host, a known client by its kind, and any other app by the name you
+              gave it.
+            </p>
           </section>
 
           <section id="kept" className="doc-section">
