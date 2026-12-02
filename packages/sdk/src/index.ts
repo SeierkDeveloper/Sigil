@@ -21,9 +21,15 @@
 // there, encrypted on its side with that folder's key, and recalls it in any
 // later session, from the browser or from its own server. The person sees
 // every memory and every read in their vault, and one click cuts it off.
+//
+// Since 0.5 any app can read how apps behave in people's vaults on a Sigil
+// site, from the privacy scores owners chose to share as proofs: for each app,
+// how many owners shared, the middle score and where its points went. It needs
+// no key, and no log or owner is shown.
 
 import {
   ClientError,
+  fetchAppScores,
   parseAppKey,
   VaultClient,
   type FolderInfo,
@@ -40,10 +46,12 @@ import {
   type ZkChecker,
   type ZkDisclosure,
   type AppMemoryInfo,
+  type AppScore,
+  type AppScores,
   type RememberInput,
 } from "@sigil/core";
 
-export type { AppMemoryInfo, RememberInput } from "@sigil/core";
+export type { AppMemoryInfo, AppScore, AppScores, RememberInput } from "@sigil/core";
 export { ClientError as SigilError };
 export type { AnswerDisclosure, FolderInfo, FullMemory, HistoryDisclosure, ProofAnswerResult, ProofQuestion, ProofRequest, ProofRequestState, ProofRequestStatus, ProposalDraft, SearchResult, ZkChecker, ZkDisclosure };
 
@@ -244,6 +252,11 @@ export class SigilClient {
     return this.client.proofs.check(proof, request, opts);
   }
 
+  /** How apps read people's vaults on this site, from the privacy scores owners shared. The app key is not sent. */
+  appScores(app?: string): Promise<AppScores> {
+    return this.client.appScores(app);
+  }
+
   // ---------------------------------------------------------------- memory of its own
 
   /** The memory of its own your app was given (its folder and what it may do), or null when it only reads. */
@@ -281,6 +294,16 @@ export class SigilClient {
     const memories = await this.recall(query, { limit: opts.limit ?? 5 });
     return formatContext(memories, opts.maxChars ?? 4000);
   }
+}
+
+/**
+ * How apps read people's vaults on a Sigil site, from the privacy scores
+ * owners chose to share as proofs. Public: no app key is needed or sent. Give
+ * an app's public id (such as cursor or web:notes.example.com) for that app
+ * alone, with every proof behind it; each one checks at <vault>/verify?proof=<id>.
+ */
+export function appScores(vault: string, opts: { app?: string; fetch?: (input: string, init?: RequestInit) => Promise<Response> } = {}): Promise<AppScores> {
+  return fetchAppScores(new URL(vault).origin, { app: opts.app, fetcher: opts.fetch });
 }
 
 /** Memories as one block of text for a prompt: title, date and text of each, in the order given, cut to a length. */

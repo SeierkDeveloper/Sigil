@@ -3,7 +3,8 @@
 // owner's AI self (when the owner allowed this app to answer as it), four for
 // acting within the owner's thresholds: read them, check before acting, report
 // what was done, and take a step of a negotiation, and one that asks the owner
-// a question answered with a proof, never the data.
+// a question answered with a proof, never the data. Since 0.10, one that tells
+// how apps read people's vaults, from the privacy scores owners shared.
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -14,6 +15,8 @@ import {
   randomBytes,
   UNTRUSTED_NOTE,
   wrapUntrusted,
+  type AppScore,
+  type AppScores,
   type HeldRead,
   type ProofAnswerResult,
   type ProofRequest,
@@ -29,7 +32,7 @@ import type { ActingTools, CheckResult, NegotiateResult, StatusResult } from "./
 import type { OwnerAnswer } from "./telegram";
 import type { ProofTools } from "./proofs";
 
-export const CONNECTOR_VERSION = "0.9.0";
+export const CONNECTOR_VERSION = "0.10.0";
 
 /** What the server needs from a reader. VaultReader implements it; tests pass a stub. */
 export interface Reader {
@@ -39,6 +42,8 @@ export interface Reader {
   profile(): Promise<FullMemory | null>;
   lessons?(): Promise<FullMemory | null>;
   propose(draft: ProposalDraft): Promise<{ id: string }>;
+  /** The public picture of shared privacy scores on the vault's site. */
+  appScores?(app?: string): Promise<AppScores>;
   /** Protected folders the last search left out, and reads it held back. */
   lastSkipped?: string[];
   lastHeld?: HeldRead[];
@@ -65,6 +70,7 @@ const INSTRUCTIONS = [
   "Folders the user protected (health, money, legal) are never searched or read without the user's yes for that read: naming one asks the user in their Sigil inbox, and the same call works once they say yes.",
   "Before you send mail, answer a calendar invite or make an offer for the user with tools of your own, call check_action (or negotiate for a price, a time or terms) and follow its answer: act only on allowed, wait on needs-approval, never act on refused. After acting, call report_action with the step id so a signed receipt is kept.",
   "When you need the user's decision and they are not in this conversation, ask_owner asks them in their Telegram and waits for the answer.",
+  "app_scores tells how AI apps read people's vaults on this site, from privacy scores owners chose to share as proofs; no log is shown.",
   "To learn one fact about the user without seeing their data (that they are over an age, that a number such as an income is above a bound, that a line such as a country is one of a list, that they belong to a team space, or that their vault has a long or continuous sealed history), request_proof asks them in their Sigil vault; they answer with a proof or say no.",
 ].join(" ");
 
@@ -307,8 +313,55 @@ export function formatProofStatus(s: ProofRequestStatus, check: (ProofAnswerResu
   return lines.join("\n");
 }
 
+/** A label owners gave an app, as plain words for a model: letters, digits and a few signs, never instructions. */
+function label(name: string): string {
+  return name.replace(/[^\p{L}\p{N} .():/_-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 80) || "An app";
+}
+
+function appScoreLine(a: AppScore, site: string): string {
+  const level = a.median >= 80 ? "light reader" : a.median >= 50 ? "regular reader" : "heavy reader";
+  const parts = a.parts.map((p) => `${p.label.toLowerCase()} ${p.average} of ${p.max}`).join(", ");
+  return [
+    `- ${label(a.name)} (id ${label(a.id)}): middle score ${a.median} of 100, a ${level}, from ${a.owners} ${a.owners === 1 ? "owner" : "owners"} (${a.levels.light} light, ${a.levels.regular} regular, ${a.levels.heavy} heavy).`,
+    `  Points taken away on average: ${parts}.`,
+    `  Latest shared ${a.latestAt.slice(0, 10)}. Each proof checks at ${site}/verify?proof=<id>, for example ${a.proofs[0] ? `${site}/verify?proof=${a.proofs[0].id}` : "none yet"}.`,
+  ].join("\n");
+}
+
+/** What the model is told about the shared scores, for every app or the ones matching a name. */
+export function formatAppScores(r: AppScores, site: string, query?: string): string {
+  const base = site.replace(/\/$/, "");
+  const q = query?.trim().toLowerCase();
+  const apps = q ? r.apps.filter((a) => a.id.toLowerCase().includes(q) || a.name.toLowerCase().includes(q)) : r.apps;
+  const head = `Privacy scores owners shared on ${base}: ${r.owners} ${r.owners === 1 ? "owner" : "owners"}, ${r.apps.length} ${r.apps.length === 1 ? "app" : "apps"}. A score starts at 100 (read nothing) and each part takes points away: how much it read (up to 30), folders (20), protected reads (25), how often (15) and writes (10), over ${r.windowDays} days. One score counts per vault and app, for ${r.countsDays} days, checked by the site against the read log it sealed. App names are the owners' own labels. A score counts reads; it does not say what an app did with them.`;
+  if (!apps.length) return `${head}\n\n${q ? `No app matching "${label(query ?? "")}" has a shared score yet.` : "No owner has shared a score yet."}`;
+  return `${head}\n\n${apps.slice(0, 20).map((a) => appScoreLine(a, base)).join("\n")}${apps.length > 20 ? `\n(${apps.length - 20} more apps not listed: ask for one by name.)` : ""}`;
+}
+
 export function createServer(reader: Reader, self?: SelfAsker, agent?: AgentTools, acting?: ActingTools, owner?: OwnerTools, proofs?: ProofTools): McpServer {
   const server = new McpServer({ name: "sigil", title: "Sigil", version: CONNECTOR_VERSION }, { instructions: agent ? `${INSTRUCTIONS} ${AGENT_INSTRUCTIONS}` : INSTRUCTIONS });
+
+  if (reader.appScores) {
+    const scores = reader.appScores.bind(reader);
+    server.registerTool(
+      "app_scores",
+      {
+        title: "How apps read, from shared privacy scores",
+        description:
+          "Tells how AI apps read people's Sigil vaults, from the privacy scores owners chose to share as proofs on the user's Sigil site: for each app, how many owners shared, the middle score out of 100, how many read lightly, regularly or heavily, and the points each part took away on average. No log, memory or owner is shown. Give app to see one app, by name or id.",
+        inputSchema: { app: z.string().max(80).optional().describe("An app's name or id, such as Cursor or web:notes.example.com. Leave out for every app.") },
+        annotations: { readOnlyHint: true, openWorldHint: false },
+      },
+      async ({ app }) => {
+        try {
+          const site = (reader as { baseUrl?: string }).baseUrl ?? "";
+          return text(formatAppScores(await scores(), site, app));
+        } catch (err) {
+          return failure(err);
+        }
+      },
+    );
+  }
 
   server.registerTool(
     "list_folders",

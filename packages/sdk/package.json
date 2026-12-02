@@ -1,6 +1,6 @@
 {
   "name": "@sigil/sdk",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Memory for any app, kept in each person's own Sigil vault: remember, recall and forget what your app learns about its users, encrypted on your side, plus read access to folders they choose and proofs instead of their data.",
   "type": "module",
   "license": "MIT",

@@ -53,6 +53,10 @@ The steps taken alone each day are counted on the server across your vault and e
 
 The answer is checked here: that it answers exactly this request (this app, the request's id and nonce, the question), that it was made before the request expired, the vault's signature, and, once the hour it was made in is sealed, its seal against the roots the site publishes. The zero-knowledge proof itself is checked here when Barretenberg (`@aztec/bb.js`) is installed next to the connector (`npm install @aztec/bb.js`); without it the answer says so, and the proof can be pasted on the site's verify page, which checks it in the browser.
 
+## How apps behave, from scores owners shared
+
+- `app_scores` (since 0.10.0): how apps read people's vaults on the vault's Sigil site, from the privacy scores owners chose to share as proofs. For each app: how many owners shared, the middle score out of 100, how many read lightly, regularly or heavily, and the points each part of the score took away on average, with links to check each proof. With `app`, the apps matching a name or id. It reads the public picture at `/api/scores` without sending this app's key. App names are the owners' own labels and reach the model as plain words.
+
 ## Agent keys
 
 When the key belongs to an agent (made under Agents in the vault), the connector checks that at start and adds seven tools. The server enforces the switch the owner set for each, and which folders the agent may write.
