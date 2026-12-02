@@ -26,6 +26,11 @@
 // months without a long gap. It shows the few hours it rests on; this file
 // signs, checks and answers requests with it like the other versions.
 //
+// Version 4 (scoreproof.ts, since 1.11) shares an app's privacy score: the
+// score and its parts, signed by a key the vault made for that app alone, with
+// the read log behind it hidden. It is checked here like the others, and with
+// the site's word on whether it counts the score.
+//
 // Leaves of a memory's fields:  leaf = SHA-256(0x00 || "sigil-field-v1" \n name \n value \n salt)
 // Statement hash, the "disclose" entry's memory id:
 //   hex32(SHA-256("sigil-disclosure-v1" \n canonical JSON of the statement))
@@ -80,6 +85,19 @@ import {
   type HistoryStatement,
   type SealTimeSource,
 } from "./history";
+import {
+  describeScoreClaim,
+  scoreAttestedBy,
+  scoreClaimProblem,
+  scoreParts,
+  scoreSignatureHolds,
+  scoreStatementHash,
+  signScoreStatement,
+  type ScoreClaim,
+  type ScoreSigner,
+  type ScoreStatement,
+  type ScoreStatusSource,
+} from "./scoreproof";
 import {
   bindingProblem,
   claimAnswersQuestion,
@@ -227,7 +245,18 @@ export interface HistoryDisclosure {
   anchor: SealedEntry | null;
 }
 
-export type AnyDisclosure = Disclosure | ZkDisclosure | HistoryDisclosure;
+/** Version 4: an app's privacy score, shared with the read log behind it hidden (scoreproof.ts). Not a zero-knowledge proof. */
+export interface ScoreDisclosure {
+  format: typeof DISCLOSURE_FORMAT;
+  version: 4;
+  statement: ScoreStatement;
+  /** Ed25519 by the signing key over "sigil-disclosure-v4", a newline and the statement, base64url. */
+  signature: string;
+  /** The "disclose" entry with the statement's hash, once its hour is sealed. */
+  anchor: SealedEntry | null;
+}
+
+export type AnyDisclosure = Disclosure | ZkDisclosure | HistoryDisclosure | ScoreDisclosure;
 
 /** A proof that can answer an app's request: version 2, or version 3 for a question about sealed history. */
 export type AnswerDisclosure = ZkDisclosure | HistoryDisclosure;
@@ -238,6 +267,10 @@ export function isZkDisclosure(d: AnyDisclosure): d is ZkDisclosure {
 
 export function isHistoryDisclosure(d: AnyDisclosure): d is HistoryDisclosure {
   return d.version === 3;
+}
+
+export function isScoreDisclosure(d: AnyDisclosure): d is ScoreDisclosure {
+  return d.version === 4;
 }
 
 export function statementMessage(s: DisclosureStatement): Uint8Array {
@@ -282,11 +315,13 @@ export function claimParts(c: Claim): { shown: string[]; hidden: string[] } {
 
 /** Any proof's claim in one plain sentence. */
 export function describeDisclosure(d: AnyDisclosure): string {
+  if (isScoreDisclosure(d)) return describeScoreClaim(d.statement.claim);
   if (isHistoryDisclosure(d)) return describeHistoryClaim(d.statement.claim);
   return isZkDisclosure(d) ? describeZkClaim(d.statement.claim) : describeClaim(d.statement.claim);
 }
 
 export function disclosureParts(d: AnyDisclosure): { shown: string[]; hidden: string[] } {
+  if (isScoreDisclosure(d)) return scoreParts(d.statement);
   if (isHistoryDisclosure(d)) return historyClaimParts(d.statement.claim);
   return isZkDisclosure(d) ? zkClaimParts(d.statement.claim) : claimParts(d.statement.claim);
 }
@@ -310,6 +345,7 @@ export function signZkDisclosure(key: SigningKey, statement: ZkStatement, proof:
 
 /** The hash a proof's "disclose" entry carries, for either version. */
 export function disclosureHash(d: AnyDisclosure): string {
+  if (isScoreDisclosure(d)) return scoreStatementHash(d.statement);
   if (isHistoryDisclosure(d)) return historyStatementHash(d.statement);
   return isZkDisclosure(d) ? zkStatementHash(d.statement) : statementHash(d.statement);
 }
@@ -350,7 +386,7 @@ export function parseDisclosure(text: string): AnyDisclosure {
     throw new Error("This is not a proof: it is not valid JSON.");
   }
   const d = v as AnyDisclosure;
-  if (!d || d.format !== DISCLOSURE_FORMAT || (d.version !== 1 && d.version !== 2 && d.version !== 3) || !d.statement || typeof d.signature !== "string" || !d.statement.claim) throw new Error("This is not a Sigil proof of a fact.");
+  if (!d || d.format !== DISCLOSURE_FORMAT || (d.version !== 1 && d.version !== 2 && d.version !== 3 && d.version !== 4) || !d.statement || typeof d.signature !== "string" || !d.statement.claim) throw new Error("This is not a Sigil proof of a fact.");
   if (d.version === 2 && (!d.proof || d.proof.system !== ZK_PROOF_SYSTEM || typeof d.proof.bytes !== "string" || typeof d.proof.circuit !== "string")) throw new Error("This proof of a fact has no zero-knowledge proof in a form this checker knows.");
   return d;
 }
@@ -422,6 +458,8 @@ export interface DisclosureVerifyOptions {
   zk?: ZkChecker | "skip";
   /** The site's record of a team space's tag, for a membership proof. */
   spaceTag?: (space: string, epoch: number) => Promise<SpaceTagRecord | null>;
+  /** Since 1.11: the site's word on a shared privacy score, by its statement's hash. */
+  scoreStatus?: ScoreStatusSource;
   /** For the app that asked: the request the proof must answer. A proof for any other request, app or question fails. */
   expect?: Pick<ProofRequest, "id" | "app" | "nonce" | "question">;
 }
@@ -671,8 +709,75 @@ async function verifyHistoryDisclosure(d: HistoryDisclosure, opts: DisclosureVer
   return { ok: checks.every((x) => x.ok), claim: sigOk && known ? describeHistoryClaim(s.claim) : null, attestedBy: known ? historyAttestedBy() : "", checks, zeroKnowledge: false, ...parts, request };
 }
 
+/**
+ * Checks a version 4 proof: the signature, that the claim is well formed and
+ * its parts add up to the score, the site's word on whether it counts the
+ * score (it checked it against the sealed log, and the owner has not withdrawn
+ * it), the seal of the statement within the hour it was made, and its root.
+ */
+async function verifyScoreDisclosure(d: ScoreDisclosure, opts: DisclosureVerifyOptions): Promise<DisclosureResult> {
+  const checks: CertificateCheck[] = [];
+  const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
+  const s = d.statement;
+  const period = Number(s.periodSeconds);
+  const sigOk = scoreSignatureHolds(s, d.signature);
+  const signer = s.signer === "vault" ? "the vault key" : "a key the vault made for this app alone";
+  add("signature", sigOk, sigOk ? `Signed by ${signer} ${signingFingerprint(s.signingKey)}.` : "The statement is not signed by the key it names, or it was changed after signing.");
+
+  const problem = s.signer === "app" || s.signer === "vault" ? scoreClaimProblem(s.claim, s.issuedAt) : "The statement does not say which key signs it.";
+  add("claim", !problem, problem ?? `The five parts add up to the score, over the ${s.claim.windowDays} days before ${formatTime(s.issuedAt)}. The log behind it is not shown.`);
+
+  const hash = scoreStatementHash(s);
+  if (opts.scoreStatus) {
+    let st: Awaited<ReturnType<ScoreStatusSource>> = null;
+    let failed: string | null = null;
+    try {
+      st = await opts.scoreStatus(hash);
+    } catch (err) {
+      failed = (err as Error).message;
+    }
+    const ended = st?.endedAt ? formatTime(st.endedAt) : "";
+    add(
+      "shared",
+      !failed && !!st && st.state !== "withdrawn",
+      failed !== null
+        ? `The site's record of shared scores could not be read: ${failed}`
+        : !st
+          ? "This site does not count this score: it was not shared here, or its owner has since deleted their vault."
+          : st.state === "counted"
+            ? "This site counts it: it checked the score against the vault's sealed read log when it was shared, and it is that vault's latest score for this app."
+            : st.state === "replaced"
+              ? `This site counted it until ${ended}, when the same vault shared a newer score for this app. The newer one counts now.`
+              : st.state === "expired"
+                ? `This site counted it for 90 days after it was made, until ${ended}. It no longer counts.`
+                : `Its owner withdrew it on ${ended}. It no longer counts.`,
+    );
+  } else {
+    add("shared", false, "No site was asked whether it counts this score, so nothing shows it was checked against a sealed read log.");
+  }
+
+  if (opts.expect) add("for", false, "This proof answers no request: it was not made for this one.");
+
+  const anchor = anchorCheck(d.anchor, hash, s.issuedAt, period);
+  const late = anchor.ok && d.anchor && Date.parse(d.anchor.at) > Date.parse(s.issuedAt) + HISTORY_SEAL_WINDOW_MS;
+  add("anchor", anchor.ok && !late, late ? "The statement was sealed more than an hour after the time it gives, so it may be dated earlier than it was made." : anchor.detail);
+  await compareRoots(checks, anchor.ok && d.anchor ? [{ hour: d.anchor.hour, root: d.anchor.root }] : [], opts);
+
+  const known = !problem;
+  return {
+    ok: checks.every((x) => x.ok),
+    claim: sigOk && known ? describeScoreClaim(s.claim) : null,
+    attestedBy: known ? scoreAttestedBy() : "",
+    checks,
+    zeroKnowledge: false,
+    ...(known ? scoreParts(s) : { shown: [], hidden: [] }),
+    request: null,
+  };
+}
+
 /** Checks a proof on this device. Lookups of published and on-chain roots, and the checker of zero-knowledge proofs, are passed in. */
 export async function verifyDisclosure(d: AnyDisclosure, opts: DisclosureVerifyOptions = {}): Promise<DisclosureResult> {
+  if (isScoreDisclosure(d)) return verifyScoreDisclosure(d, opts);
   if (isHistoryDisclosure(d)) return verifyHistoryDisclosure(d, opts);
   if (isZkDisclosure(d)) return verifyZkDisclosure(d, opts);
   const checks: CertificateCheck[] = [];
@@ -924,6 +1029,21 @@ export function answerHistoryRequest(
   const now = base.now ?? Date.now();
   if (proofRequestExpired(request, now)) throw new Error("This request has expired. It can no longer be answered.");
   return makeHistoryDisclosure(key, { origin: base.origin, periodSeconds: base.periodSeconds, issuedAt: new Date(now).toISOString(), answers: requestBinding(request, appName) }, q, presence);
+}
+
+// ---------------------------------------------------------------- version 4: a privacy score, shared
+
+/**
+ * Makes a version 4 proof on this device from a score claim (scoreproof.ts):
+ * signs the statement with the key given, the vault's own or the one it made
+ * for this app. The caller sends it to the site, which writes its hash into the
+ * log, checks the score against the log and counts it.
+ */
+export function makeScoreDisclosure(key: SigningKey, base: { origin: string; periodSeconds: number; issuedAt: string }, signer: ScoreSigner, claim: ScoreClaim): ScoreDisclosure {
+  const problem = scoreClaimProblem(claim, base.issuedAt);
+  if (problem) throw new Error(problem);
+  const statement: ScoreStatement = { origin: base.origin.replace(/\/$/, ""), periodSeconds: base.periodSeconds, signingKey: key.publicKey, signer, issuedAt: base.issuedAt, claim };
+  return { format: DISCLOSURE_FORMAT, version: 4, statement, signature: signScoreStatement(key, statement), anchor: null };
 }
 
 /** What the app learns from checking an answer. */

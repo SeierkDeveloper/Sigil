@@ -37,6 +37,7 @@ export * from "./zk";
 export * from "./zkrun";
 export * from "./proofrequest";
 export * from "./history";
+export * from "./scoreproof";
 export * from "./emergency";
 export * from "./agreement";
 export * from "./pack";
