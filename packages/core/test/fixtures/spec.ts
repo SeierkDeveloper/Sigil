@@ -14,6 +14,13 @@ import {
   historyStatementHash,
   historyStatementMessage,
   makeHistoryDisclosure,
+  makeScoreDisclosure,
+  scoreAppFor,
+  scoreClaimFor,
+  scoreSigningKey,
+  scoreStatementHash,
+  scoreStatementMessage,
+  shareableScore,
   presenceLeaf,
   type CertificateHour,
   claimAnswersQuestion,
@@ -305,6 +312,48 @@ export async function deterministic() {
     ...(await versionOneEight(secret)),
     ...(await versionOneNine(secret, signing)),
     ...versionOneTen(signing),
+    ...(await versionOneEleven(vault)),
+  };
+}
+
+/**
+ * 1.11: a privacy score shared as a proof. A month of one app's log, the score
+ * made from it at a fixed time, the public ids of four apps, the key the vault
+ * makes for that app alone, and the signed statement with its hash.
+ */
+async function versionOneEleven(vault: Uint8Array) {
+  const issuedAt = "2026-12-02T12:00:00.000Z";
+  const day = (n: number) => new Date(Date.parse(issuedAt) - n * 86_400_000 + 1000).toISOString();
+  const entries = [
+    { kind: "read", memoryId: "memory-0001", count: 1, at: day(1) },
+    { kind: "protected", memoryId: "memory-0003", count: 1, at: day(3) },
+    { kind: "index", memoryId: null, count: 4, at: day(4) },
+    { kind: "remember", memoryId: "memory-0009", count: 6, at: day(5) },
+    { kind: "read", memoryId: "memory-0002", count: 1, at: day(31) },
+  ];
+  const memoryFolder = new Map([
+    ["memory-0001", "folder-0001"],
+    ["memory-0002", "folder-0001"],
+    ["memory-0003", "folder-0002"],
+  ]);
+  const app = scoreAppFor({ name: "Cursor", kind: "cursor" });
+  const key = await scoreSigningKey(vault, app);
+  const claim = scoreClaimFor(app, shareableScore({ entries, memoryFolder, folders: [], readable: 4, issuedAt }), issuedAt);
+  const d = makeScoreDisclosure(key, { origin: "https://vault.example", periodSeconds: 3600, issuedAt }, "app", claim);
+  return {
+    scoreStatement: {
+      apps: [
+        scoreAppFor({ name: "Claude", kind: "claude-desktop" }),
+        scoreAppFor({ name: "Example Notes (notes.example.com)", kind: "web" }),
+        scoreAppFor({ name: "Réunion Helper", kind: "other" }),
+        app,
+      ],
+      signingKey: key.publicKey,
+      claim,
+      message: new TextDecoder().decode(scoreStatementMessage(d.statement)),
+      hash: scoreStatementHash(d.statement),
+      signature: d.signature,
+    },
   };
 }
 
