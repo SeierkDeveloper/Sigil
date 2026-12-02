@@ -389,6 +389,11 @@ export class VaultClient {
     return new ProofRequests({ appId: this.appId, baseUrl: this.baseUrl, fetcher: this.fetcher, secret: this.secret, call: (m, p, b) => this.call(m, p, b) });
   }
 
+  /** How apps read people's vaults on this site, from the privacy scores owners shared. Public: the app key is not sent. */
+  appScores(app?: string): Promise<AppScores> {
+    return fetchAppScores(this.baseUrl, { app, fetcher: this.fetcher });
+  }
+
   /** Seals a suggested memory on this machine and puts it in the owner's inbox. */
   async propose(draft: ProposalDraft): Promise<{ id: string }> {
     const payload = cleanProposal(draft, this.via);
@@ -503,6 +508,50 @@ interface WireProofRequest {
   expiresAt: string;
   createdAt: string;
   decidedAt: string | null;
+}
+
+/** One app in the public picture of shared privacy scores (since open standard 1.11). */
+export interface AppScore {
+  /** The app's public id: its kind for a known client, web:<host> for a web app, app:<name> for any other. */
+  id: string;
+  name: string;
+  /** Owners who shared a score that counts: one per vault. */
+  owners: number;
+  /** The middle score, from 0 to 100. 100 means the app read nothing. */
+  median: number;
+  levels: { light: number; regular: number; heavy: number };
+  /** The points each part of the score took away, on average. */
+  parts: { key: string; label: string; max: number; average: number }[];
+  latestAt: string;
+  /** The shared proofs behind it, newest first. Each opens at <site>/verify?proof=<id>. */
+  proofs: { id: string; score: number; level: "light" | "regular" | "heavy"; madeAt: string }[];
+}
+
+export interface AppScores {
+  windowDays: number;
+  countsDays: number;
+  owners: number;
+  apps: AppScore[];
+}
+
+/**
+ * How apps read people's vaults on a Sigil site, from the privacy scores
+ * owners chose to share: public, with no key. With an app's public id, that
+ * app alone with every proof behind it.
+ */
+export async function fetchAppScores(baseUrl: string, opts: { app?: string; fetcher?: Fetcher } = {}): Promise<AppScores> {
+  const base = baseUrl.replace(/\/$/, "");
+  const fetcher = opts.fetcher ?? ((i, init) => fetch(i, init));
+  let res: Response;
+  try {
+    res = await fetcher(`${base}/api/scores${opts.app ? `?app=${encodeURIComponent(opts.app)}` : ""}`, { headers: { accept: "application/json" } });
+  } catch (err) {
+    throw new ClientError(`Could not reach Sigil at ${base}: ${(err as Error).message}`, 0, "network");
+  }
+  if (!res.ok) throw new ClientError(`Sigil answered ${res.status}.`, res.status, res.status === 400 ? "invalid" : "error");
+  const body = (await res.json()) as AppScores;
+  if (!body || !Array.isArray(body.apps)) throw new ClientError("Sigil sent shared scores in a form this client does not know.", 0, "invalid");
+  return body;
 }
 
 /** The roots a Sigil site publishes, read with the given fetcher. */
