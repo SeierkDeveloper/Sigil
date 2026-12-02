@@ -16,16 +16,19 @@
       ul { padding-left: 20px; }
       li { margin: 6px 0; }
       pre { white-space: pre-wrap; padding: 12px; border: 1px solid #e4e4e7; border-radius: 6px; background: #fff; }
+      label.check { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+      label.check input { width: auto; min-height: 0; }
       [hidden] { display: none !important; }
     </style>
   </head>
   <body>
     <h1>Hello Sigil</h1>
-    <p class="muted">A tiny web app that asks for read access to your Sigil vault. What you allow is decrypted here, in this tab.</p>
+    <p class="muted">A tiny web app that asks for read access to your Sigil vault, and if you allow it, a memory of its own. What you allow is decrypted here, in this tab.</p>
 
     <section id="signed-out">
       <label for="vault">Address of your Sigil site</label>
       <input id="vault" type="url" value="http://localhost:3000" />
+      <label class="check"><input id="want-memory" type="checkbox" /> Also ask for a memory of its own</label>
       <button type="button" id="connect">Sign in with Sigil</button>
     </section>
 
@@ -37,6 +40,13 @@
       <input id="query" type="search" placeholder="Words to look for" />
       <ul id="results"></ul>
       <pre id="memory" hidden></pre>
+      <div id="own" hidden>
+        <h2>What it remembers about you</h2>
+        <label for="note">Remember something</label>
+        <input id="note" type="text" placeholder="A line to keep in its own folder of your vault" />
+        <button type="button" id="remember">Remember</button>
+        <ul id="remembered"></ul>
+      </div>
       <button type="button" class="quiet" id="disconnect">Forget the key in this tab</button>
     </section>
 

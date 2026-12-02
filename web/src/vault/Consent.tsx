@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { OpenFolder } from "@sigil/core";
+import { appBoxTag, parseAppKey, type OpenFolder } from "@sigil/core";
 import { CheckIcon, CloseIcon, FolderIcon, GlobeIcon, LockIcon } from "@/components/icons";
 import { plural } from "@/lib/format";
 import type { Api } from "./api";
 import * as ops from "./ops";
+import { createAgent } from "./agentOps";
 import { errorText } from "./context";
 import { Notice, Spinner } from "./ui";
 
@@ -17,6 +18,8 @@ export interface ConsentRequest {
   state: string;
   /** The app also asks to suggest memories to the inbox. */
   suggest: boolean;
+  /** The app also asks for a memory of its own: a folder in this vault that only it writes. */
+  memory: boolean;
 }
 
 const isLocal = (host: string) => host === "localhost" || host === "127.0.0.1" || host === "[::1]";
@@ -34,10 +37,10 @@ export function parseConsentRequest(search: string): ConsentRequest | null {
     origin = "";
   }
   if (!name || !origin || !/^[A-Za-z0-9_-]{16,128}$/.test(state)) return null;
-  return { name, origin, state, suggest: q.get("suggest") === "1" };
+  return { name, origin, state, suggest: q.get("suggest") === "1", memory: q.get("memory") === "1" };
 }
 
-type Answer = { type: "sigil:authorized"; state: string; appKey: string; vault: string } | { type: "sigil:denied"; state: string };
+type Answer = { type: "sigil:authorized"; state: string; appKey: string; vault: string; memory: boolean } | { type: "sigil:denied"; state: string };
 
 function answer(request: ConsentRequest, message: Answer): boolean {
   const opener = window.opener as Window | null;
@@ -51,6 +54,7 @@ export function Consent({ api, vault, request }: { api: Api; vault: ops.Unlocked
   const [data, setData] = useState<ops.VaultData | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [suggest, setSuggest] = useState(false);
+  const [memory, setMemory] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<null | "allowed" | "denied">(null);
@@ -95,7 +99,9 @@ export function Consent({ api, vault, request }: { api: Api; vault: ops.Unlocked
         </span>
         <h1 className="vault-gate-title">{done === "allowed" ? `${request.name} is connected` : "Nothing was shared"}</h1>
         <p className="muted">
-          {done === "allowed" ? "You can change or revoke it at any time in your vault, under Apps. You can close this window." : "You can close this window."}
+          {done === "allowed"
+            ? `You can change or revoke it at any time in your vault, under ${request.memory && memory ? "Agents" : "Apps"}. You can close this window.`
+            : "You can close this window."}
         </p>
       </div>
     );
@@ -103,6 +109,7 @@ export function Consent({ api, vault, request }: { api: Api; vault: ops.Unlocked
   if (!data) return error ? <Notice kind="error">{error}</Notice> : <Spinner label="Decrypting your vault" />;
 
   const host = new URL(request.origin).host;
+  const withMemory = request.memory && memory;
   const chosen = data.folders.filter((f) => selected.has(f.id));
   const toggle = (f: OpenFolder, on: boolean) => {
     const next = new Set(selected);
@@ -115,12 +122,22 @@ export function Consent({ api, vault, request }: { api: Api; vault: ops.Unlocked
     setBusy(true);
     setError(null);
     try {
-      const { appKey } = await ops.connectApp(api, vault, { name: `${request.name} (${host})`, kind: "web" }, chosen, {
-        canPropose: suggest,
-        boxPublic: data.boxPublic,
-      });
-      if (!answer(request, { type: "sigil:authorized", state: request.state, appKey, vault: window.location.origin })) {
-        throw new Error("The app's window was closed. Revoke the new app under Apps and start again from the app.");
+      const name = `${request.name} (${host})`;
+      const withMemory = request.memory && memory;
+      let appKey: string;
+      if (withMemory) {
+        // An app with a memory of its own is an agent: its own folder, which only it writes, and reads of what was ticked.
+        appKey = (await createAgent(api, vault, { name, kind: "web", read: chosen, write: [], rules: { remember: true, recall: true, forget: true, handoff: false } })).appKey;
+        if (suggest) {
+          if (!data.boxPublic) throw new Error("This vault has no public key yet. Reload the vault and try again.");
+          const { appId, secret } = parseAppKey(appKey);
+          await api.put(`apps/${appId}/inbox`, { enabled: true, tag: await appBoxTag(secret, data.boxPublic) });
+        }
+      } else {
+        appKey = (await ops.connectApp(api, vault, { name, kind: "web" }, chosen, { canPropose: suggest, boxPublic: data.boxPublic })).appKey;
+      }
+      if (!answer(request, { type: "sigil:authorized", state: request.state, appKey, vault: window.location.origin, memory: withMemory })) {
+        throw new Error(`The app's window was closed. Revoke the new app under ${withMemory ? "Agents" : "Apps"} and start again from the app.`);
       }
       setDone("allowed");
       window.setTimeout(() => window.close(), 400);
@@ -142,10 +159,10 @@ export function Consent({ api, vault, request }: { api: Api; vault: ops.Unlocked
 
   return (
     <div className="vault-gate consent" data-state="asking" aria-labelledby="consent-title">
-      <ConsentLink name={request.name} active={chosen.length > 0 || suggest} />
+      <ConsentLink name={request.name} active={chosen.length > 0 || suggest || withMemory} />
       <p className="eyebrow">Sign in with Sigil</p>
       <h1 id="consent-title" className="vault-gate-title">
-        {request.name} asks to read your vault
+        {request.memory ? `${request.name} asks to remember you` : `${request.name} asks to read your vault`}
       </h1>
       <div className="consent-who">
         <p className="consent-who-label">The answer goes only to</p>
@@ -153,13 +170,30 @@ export function Consent({ api, vault, request }: { api: Api; vault: ops.Unlocked
           <GlobeIcon /> <span className="mono">{request.origin}</span>
         </p>
       </div>
-      <p className="muted consent-lead">
-        Choose what it may read. It gets its own app key that opens only those folders; it decrypts them in your browser on its page, and every read
-        goes into your read log. It can never change or delete a memory.
-      </p>
+      {request.memory ? (
+        <p className="muted consent-lead">
+          It asks for a memory of its own: one new folder in your vault that only it writes, for what it learns about you, so it remembers you next
+          time. What it writes is encrypted before it leaves the app, and you see every memory and every read in your vault. You can also let it read
+          folders you choose. It can never change or delete anything outside its own folder.
+        </p>
+      ) : (
+        <p className="muted consent-lead">
+          Choose what it may read. It gets its own app key that opens only those folders; it decrypts them in your browser on its page, and every read
+          goes into your read log. It can never change or delete a memory.
+        </p>
+      )}
       {error ? <Notice kind="error">{error}</Notice> : null}
+      {request.memory ? (
+        <label className="checkbox suggest-toggle" data-testid="consent-memory">
+          <input type="checkbox" checked={memory} onChange={(e) => setMemory(e.target.checked)} />
+          <span>
+            A memory of its own: the folder {request.name} ({host}) memory
+            <span className="field-hint">Only it writes there. You read, edit and delete it in your vault, under Agents.</span>
+          </span>
+        </label>
+      ) : null}
       <fieldset className="consent-folders">
-        <legend className="field-label">Folders it may read</legend>
+        <legend className="field-label">{request.memory ? "Folders it may also read" : "Folders it may read"}</legend>
         {data.folders.map((f) => (
           <div key={f.id} className="consent-folder" data-on={selected.has(f.id) ? "true" : "false"}>
             <label className="checkbox">
@@ -183,6 +217,11 @@ export function Consent({ api, vault, request }: { api: Api; vault: ops.Unlocked
       ) : null}
       <div className="consent-terms">
         <ul className="consent-list" data-kind="can" aria-label="What it can do">
+          {request.memory ? (
+            <li data-off={withMemory ? undefined : "true"}>
+              <CheckIcon /> Remember what it learns, in its own folder
+            </li>
+          ) : null}
           <li>
             <CheckIcon /> {chosen.length ? `Read ${chosen.length === 1 ? chosen[0].name : `${chosen.length} folders`}` : "Read the folders you tick"}
           </li>
@@ -197,7 +236,7 @@ export function Consent({ api, vault, request }: { api: Api; vault: ops.Unlocked
         </ul>
         <ul className="consent-list" data-kind="cannot" aria-label="What it can never do">
           <li>
-            <CloseIcon /> Change or delete a memory
+            <CloseIcon /> {request.memory ? "Change or delete anything outside its own folder" : "Change or delete a memory"}
           </li>
           <li>
             <CloseIcon /> Open a folder you did not tick
@@ -209,15 +248,23 @@ export function Consent({ api, vault, request }: { api: Api; vault: ops.Unlocked
       </div>
       <Notice>Only allow apps you trust: once an app has read a memory, what it does with that text is up to the app.</Notice>
       <div className="form-actions consent-actions">
-        <button type="button" className="button button-primary" onClick={() => void allow()} disabled={busy || (chosen.length === 0 && !suggest)}>
-          {busy ? "Connecting" : chosen.length ? `Allow reading ${chosen.length === 1 ? chosen[0].name : `${chosen.length} folders`}` : "Allow"}
+        <button type="button" className="button button-primary" onClick={() => void allow()} disabled={busy || (chosen.length === 0 && !suggest && !withMemory)}>
+          {busy
+            ? "Connecting"
+            : withMemory
+              ? chosen.length
+                ? `Allow memory and reading ${chosen.length === 1 ? chosen[0].name : `${chosen.length} folders`}`
+                : "Allow a memory of its own"
+              : chosen.length
+                ? `Allow reading ${chosen.length === 1 ? chosen[0].name : `${chosen.length} folders`}`
+                : "Allow"}
         </button>
         <button type="button" className="button button-ghost" onClick={deny} disabled={busy}>
           Deny
         </button>
       </div>
       <p className="consent-foot">
-        <LockIcon /> Change or revoke it at any time in your vault, under Apps.
+        <LockIcon /> Change or revoke it at any time in your vault, under {withMemory ? "Agents" : "Apps"}.
       </p>
     </div>
   );

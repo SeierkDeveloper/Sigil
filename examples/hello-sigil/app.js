@@ -1,5 +1,6 @@
 // The whole example: ask for access, then list, search and read what the
-// person allowed. The app key lives in this tab's session storage only.
+// person allowed, and with a memory of its own, remember and recall. The app
+// key lives in this tab's session storage only.
 
 import { requestAccess, SigilClient } from "./sigil.js";
 
@@ -12,8 +13,31 @@ function show(access) {
   $("signed-out").hidden = true;
   $("signed-in").hidden = false;
   $("who").textContent = `Connected to the vault at ${access.vault}.`;
+  $("own").hidden = !access.memory;
   void listFolders();
+  if (access.memory) void listRemembered();
 }
+
+async function listRemembered() {
+  try {
+    const memories = await client.recall("", { limit: 20 });
+    $("remembered").replaceChildren(...memories.filter((m) => m.folder.endsWith(" memory")).map((m) => Object.assign(document.createElement("li"), { textContent: m.body })));
+  } catch (err) {
+    $("status").textContent = err.message;
+  }
+}
+
+$("remember").addEventListener("click", async () => {
+  const text = $("note").value.trim();
+  if (!text) return;
+  try {
+    await client.remember(text);
+    $("note").value = "";
+    await listRemembered();
+  } catch (err) {
+    $("status").textContent = err.message;
+  }
+});
 
 async function listFolders() {
   try {
@@ -28,7 +52,7 @@ async function listFolders() {
 $("connect").addEventListener("click", async () => {
   $("status").textContent = "Waiting for your vault";
   try {
-    const access = await requestAccess({ vault: $("vault").value, appName: "Hello Sigil" });
+    const access = await requestAccess({ vault: $("vault").value, appName: "Hello Sigil", memory: $("want-memory").checked });
     sessionStorage.setItem(KEY, JSON.stringify(access));
     show(access);
   } catch (err) {
