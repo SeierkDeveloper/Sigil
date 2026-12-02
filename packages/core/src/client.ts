@@ -16,8 +16,10 @@ import type { RootSource } from "./life";
 import { newProofRequest, openProofAnswer, openProofRequest, proofRequestKey, sealProofRequest, type ProofRequest } from "./proofrequest";
 import { redactMemory } from "./protect";
 import {
+  buildMemory,
   decryptHead,
   decryptMemory,
+  encryptMemory,
   isProfileMemory,
   openFolderWithRaw,
   openGrant,
@@ -138,6 +140,43 @@ export interface ClientOptions {
   userAgent?: string;
   /** How suggestions from this client reached the inbox. */
   via?: ProposalVia;
+  /** The app's name, written as the source of what it remembers. */
+  name?: string;
+}
+
+/** The memory of its own an app was given: one folder in the person's vault that only it writes. */
+export interface AppMemoryInfo {
+  folderId: string;
+  /** The folder's name, as the person sees it in their vault. */
+  folder: string;
+  /** What the person allows: writing to it, reading (it and any folder they gave), deleting from it. */
+  remember: boolean;
+  recall: boolean;
+  forget: boolean;
+}
+
+export interface RememberInput {
+  /** What to remember, in plain words. */
+  text: string;
+  /** A short title. The first line of the text when left out. */
+  title?: string;
+  tags?: string[];
+  /** When the memory should expire, as an ISO date. It then leaves what apps can read. */
+  expiresAt?: string;
+}
+
+interface WireAgent {
+  homeFolderId: string;
+  rules: { remember: boolean; recall: boolean; forget: boolean };
+}
+
+const NO_MEMORY =
+  "This app has no memory of its own in this vault. Ask for one with requestAccess({ memory: true }); the person decides on the consent screen.";
+
+function titleFrom(text: string): string {
+  const line = text.split(/\r?\n/).find((l) => l.trim()) ?? "";
+  const t = line.trim().replace(/\s+/g, " ");
+  return t.length > 80 ? `${t.slice(0, 77).trimEnd()}...` : t;
 }
 
 export class VaultClient {
@@ -147,6 +186,7 @@ export class VaultClient {
   protected readonly fetcher: Fetcher;
   private readonly userAgent?: string;
   private readonly via: ProposalVia;
+  private readonly name: string;
 
   constructor(opts: ClientOptions) {
     const { appId, secret } = parseAppKey(opts.appKey);
@@ -156,6 +196,7 @@ export class VaultClient {
     this.fetcher = opts.fetcher ?? ((i, init) => fetch(i, init));
     this.userAgent = opts.userAgent;
     this.via = opts.via ?? "mcp";
+    this.name = (opts.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
   }
 
   protected async call<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<T> {
@@ -356,6 +397,88 @@ export class VaultClient {
     const sealed = sealProposal(publicKey, id, this.appId, payload);
     await this.call("POST", "proposals", { id, sealed });
     return { id };
+  }
+
+  // ---------------------------------------------------------------- an app's own memory
+
+  private async agentRecord(): Promise<WireAgent | null> {
+    try {
+      return await this.call<WireAgent>("GET", "agent");
+    } catch (err) {
+      if (err instanceof ClientError && err.code === "not_agent") return null;
+      throw err;
+    }
+  }
+
+  private async homeFolder(home: string): Promise<OpenFolder> {
+    const r = await this.call<{ folders: (WireFolder & { mode?: string })[] }>("GET", "folders");
+    const wire = r.folders.find((f) => f.id === home && f.mode === "write");
+    if (!wire) throw new ClientError("This app's own memory folder is not available. The person may have removed it.", 403, "read_only");
+    return (await this.openFolders([wire])).get(wire.id)!;
+  }
+
+  /** The memory of its own this app was given, or null when it only reads. */
+  async ownMemory(): Promise<AppMemoryInfo | null> {
+    const a = await this.agentRecord();
+    if (!a) return null;
+    const folder = await this.homeFolder(a.homeFolderId);
+    return { folderId: a.homeFolderId, folder: folder.name, remember: a.rules.remember, recall: a.rules.recall, forget: a.rules.forget };
+  }
+
+  /**
+   * Remembers something in this app's own folder of the person's vault. It is
+   * encrypted here with that folder's key, so the server stores ciphertext
+   * only; the write goes into the person's read log.
+   */
+  async remember(input: RememberInput): Promise<{ id: string; folder: string }> {
+    const text = String(input?.text ?? "").trim();
+    if (!text) throw new ClientError("A memory needs some text.", 0, "invalid");
+    const a = await this.agentRecord();
+    if (!a) throw new ClientError(NO_MEMORY, 403, "no_memory");
+    if (!a.rules.remember) throw new ClientError("The person does not let this app remember things. They can allow it in their vault, under Agents.", 403, "remember_off");
+    const folder = await this.homeFolder(a.homeFolderId);
+    const memory = buildMemory(
+      {
+        title: (input.title ?? "").trim() || titleFrom(text),
+        body: text,
+        tags: input.tags,
+        expiresAt: input.expiresAt,
+        source: { kind: "agent", ...(this.name ? { ref: this.name } : {}) },
+      },
+      folder.id,
+    );
+    await this.call("POST", "remember", { memories: [await encryptMemory(folder, memory)] });
+    return { id: memory.id, folder: folder.name };
+  }
+
+  /**
+   * The memories that best match a question, read in full: from this app's own
+   * folder and every folder the person let it read. The search runs here; the
+   * question never leaves this machine. An empty question gives the newest.
+   */
+  async recall(query: string, opts: { limit?: number; folder?: string } = {}): Promise<FullMemory[]> {
+    const limit = Math.min(Math.max(Math.floor(opts.limit ?? 5), 1), 20);
+    const q = String(query ?? "").trim();
+    const ids = q
+      ? (await this.search(q, { limit, folder: opts.folder })).map((h) => h.id)
+      : (await this.heads({ folder: opts.folder }))
+          .sort((x, y) => (x.editedAt < y.editedAt ? 1 : x.editedAt > y.editedAt ? -1 : 0))
+          .slice(0, limit)
+          .map((h) => h.id);
+    if (!ids.length) return [];
+    const { memories } = await this.read(ids);
+    const byId = new Map(memories.map((m) => [m.id, m]));
+    return ids.map((id) => byId.get(id)).filter((m): m is FullMemory => !!m);
+  }
+
+  /** Deletes memories for real, only in this app's own folder. Ids it may not delete come back in `refused`. */
+  async forget(ids: string[]): Promise<{ deleted: string[]; refused: string[] }> {
+    const list = [...new Set((ids ?? []).filter((x) => typeof x === "string" && x))];
+    if (!list.length) return { deleted: [], refused: [] };
+    const a = await this.agentRecord();
+    if (!a) throw new ClientError(NO_MEMORY, 403, "no_memory");
+    const r = await this.call<{ deleted: string[]; refused: string[] }>("POST", "forget", { ids: list.slice(0, 50) });
+    return { deleted: r.deleted, refused: [...r.refused, ...list.slice(50)] };
   }
 }
 
