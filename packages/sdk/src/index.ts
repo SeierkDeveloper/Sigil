@@ -15,8 +15,15 @@
 // vault has sealed history going back a time, or was kept through months with
 // no long gap. They answer in their vault with a proof made on their device, or
 // say no.
+//
+// Since 0.4 an app can also ask for a memory of its own: a folder in the
+// person's vault that only it writes. It remembers what it learns about them
+// there, encrypted on its side with that folder's key, and recalls it in any
+// later session, from the browser or from its own server. The person sees
+// every memory and every read in their vault, and one click cuts it off.
 
 import {
+  ClientError,
   parseAppKey,
   VaultClient,
   type FolderInfo,
@@ -32,8 +39,12 @@ import {
   type SearchResult,
   type ZkChecker,
   type ZkDisclosure,
+  type AppMemoryInfo,
+  type RememberInput,
 } from "@sigil/core";
 
+export type { AppMemoryInfo, RememberInput } from "@sigil/core";
+export { ClientError as SigilError };
 export type { AnswerDisclosure, FolderInfo, FullMemory, HistoryDisclosure, ProofAnswerResult, ProofQuestion, ProofRequest, ProofRequestState, ProofRequestStatus, ProposalDraft, SearchResult, ZkChecker, ZkDisclosure };
 
 /** A question as an app writes it: the kinds a proof can answer. Numbers may be written with thousands separators. */
@@ -73,6 +84,12 @@ export interface RequestAccessOptions {
   appName: string;
   /** Also ask to suggest memories to their inbox. They decide. */
   suggest?: boolean;
+  /**
+   * Also ask for a memory of your own: a folder in their vault that only your
+   * app writes, for what it learns about them. They decide, and can delete it
+   * or cut your app off at any time.
+   */
+  memory?: boolean;
   /** How long to wait for an answer. Ten minutes by default. */
   timeoutMs?: number;
   /** For tests: the window to open the consent window from. */
@@ -84,6 +101,10 @@ export interface Access {
   appKey: string;
   /** The vault's origin. */
   vault: string;
+  /** Whether the person gave your app a memory of its own. */
+  memory?: boolean;
+  /** Your app's name, as you asked with it. */
+  appName?: string;
 }
 
 function randomState(w: Pick<Window, "crypto">): string {
@@ -93,12 +114,13 @@ function randomState(w: Pick<Window, "crypto">): string {
 }
 
 /** The address of the consent window, for apps that open it themselves. */
-export function consentUrl(vault: string, appName: string, origin: string, state: string, suggest = false): string {
+export function consentUrl(vault: string, appName: string, origin: string, state: string, suggest = false, memory = false): string {
   const u = new URL("/vault/authorize", new URL(vault).origin);
   u.searchParams.set("name", appName.trim().slice(0, 60));
   u.searchParams.set("origin", origin);
   u.searchParams.set("state", state);
   if (suggest) u.searchParams.set("suggest", "1");
+  if (memory) u.searchParams.set("memory", "1");
   return u.toString();
 }
 
@@ -112,7 +134,7 @@ export function requestAccess(opts: RequestAccessOptions): Promise<Access> {
     return Promise.reject(new SigilAccessError("The vault address is not valid.", "invalid"));
   }
   const state = randomState(w);
-  const popup = w.open(consentUrl(vaultOrigin, opts.appName, w.location.origin, state, opts.suggest), "sigil-access", "popup,width=560,height=780");
+  const popup = w.open(consentUrl(vaultOrigin, opts.appName, w.location.origin, state, opts.suggest, opts.memory), "sigil-access", "popup,width=560,height=780");
   if (!popup) return Promise.reject(new SigilAccessError("The browser blocked the Sigil window. Allow pop-ups for this site and try again.", "blocked"));
 
   return new Promise<Access>((resolve, reject) => {
@@ -132,7 +154,8 @@ export function requestAccess(opts: RequestAccessOptions): Promise<Access> {
       } catch {
         return finish(() => reject(new SigilAccessError("The vault sent a key that is not valid.", "invalid")));
       }
-      finish(() => resolve({ appKey: e.data.appKey, vault: vaultOrigin }));
+      const access: Access = { appKey: e.data.appKey, vault: vaultOrigin, memory: e.data.memory === true, appName: opts.appName.trim().slice(0, 60) };
+      finish(() => resolve(access));
     };
     w.addEventListener("message", onMessage as EventListener);
     const watch = setInterval(() => {
@@ -145,7 +168,16 @@ export function requestAccess(opts: RequestAccessOptions): Promise<Access> {
 export interface SigilClientOptions {
   vault: string;
   appKey: string;
+  /** Your app's name, written as the source of what it remembers. */
+  appName?: string;
   fetch?: (input: string, init?: RequestInit) => Promise<Response>;
+}
+
+export interface ContextOptions {
+  /** How many memories at most. Five by default, twenty at most. */
+  limit?: number;
+  /** A cap on the length of the text, in characters. 4,000 by default. */
+  maxChars?: number;
 }
 
 /**
@@ -156,7 +188,7 @@ export class SigilClient {
   private readonly client: VaultClient;
 
   constructor(opts: SigilClientOptions) {
-    this.client = new VaultClient({ appKey: opts.appKey, baseUrl: new URL(opts.vault).origin, fetcher: opts.fetch, via: "sdk" });
+    this.client = new VaultClient({ appKey: opts.appKey, baseUrl: new URL(opts.vault).origin, fetcher: opts.fetch, via: "sdk", name: opts.appName });
   }
 
   /** The folders this app may read, with how many memories each holds. */
@@ -211,4 +243,61 @@ export class SigilClient {
   checkProof(proof: AnswerDisclosure, request: ProofRequest, opts: { zk?: ZkChecker } = {}): Promise<ProofAnswerResult> {
     return this.client.proofs.check(proof, request, opts);
   }
+
+  // ---------------------------------------------------------------- memory of its own
+
+  /** The memory of its own your app was given (its folder and what it may do), or null when it only reads. */
+  memory(): Promise<AppMemoryInfo | null> {
+    return this.client.ownMemory();
+  }
+
+  /**
+   * Remembers something about the person, in your app's own folder of their
+   * vault. Encrypted here before it is sent; the person sees it in their vault.
+   */
+  remember(input: RememberInput | string): Promise<{ id: string; folder: string }> {
+    return this.client.remember(typeof input === "string" ? { text: input } : input);
+  }
+
+  /**
+   * The memories that best match a question, in full: from your own folder
+   * and any folder the person let you read. The search runs here. An empty
+   * question gives the newest.
+   */
+  recall(query: string, opts: { limit?: number; folder?: string } = {}): Promise<FullMemory[]> {
+    return this.client.recall(query, opts);
+  }
+
+  /** Deletes memories from your own folder. You can never delete anything else. */
+  forget(ids: string | string[]): Promise<{ deleted: string[]; refused: string[] }> {
+    return this.client.forget(typeof ids === "string" ? [ids] : ids);
+  }
+
+  /**
+   * What you know about the person that bears on a question, as one block of
+   * text to put in a model's prompt. Empty when nothing matches.
+   */
+  async context(query: string, opts: ContextOptions = {}): Promise<string> {
+    const memories = await this.recall(query, { limit: opts.limit ?? 5 });
+    return formatContext(memories, opts.maxChars ?? 4000);
+  }
+}
+
+/** Memories as one block of text for a prompt: title, date and text of each, in the order given, cut to a length. */
+export function formatContext(memories: Pick<FullMemory, "title" | "body" | "editedAt" | "folder">[], maxChars = 4000): string {
+  const cap = Math.max(200, Math.floor(maxChars));
+  const lines: string[] = [];
+  let used = 0;
+  for (const m of memories) {
+    const body = m.body.replace(/\s+/g, " ").trim();
+    const line = `- ${m.title} (${m.editedAt.slice(0, 10)}, ${m.folder}): ${body}`;
+    if (used + line.length + 1 > cap) {
+      const room = cap - used - 4;
+      if (room > 60) lines.push(`${line.slice(0, room).trimEnd()}...`);
+      break;
+    }
+    lines.push(line);
+    used += line.length + 1;
+  }
+  return lines.length ? `What this person's Sigil vault says that may bear on this:\n${lines.join("\n")}` : "";
 }

@@ -21,3 +21,4 @@ web/perf/last-run.json
 web/perf/last-engine.json
 web/perf/last-infra.json
 web/.data-seed
+packages/sdk/publish/
