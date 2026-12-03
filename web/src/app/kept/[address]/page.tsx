@@ -12,7 +12,7 @@ import { launchesOf, qhooksCheckOf, ruleLines, type QhooksCheck, type QhooksLaun
 import { addressUrl, promisesFor, promiseView, tokenScore, txUrl, type PeriodView, type PromiseView } from "@/server/keptchain";
 import { day, dayShort, dayTime, SealedLine, shortAddr, StatusBadge, usd } from "../shared";
 import { TokenLogo } from "../TokenLogo";
-import { amountText, cardStats, decimalsOf, followerCount, LINK_KIND_LABEL, linksOf, movesOf, updatesOf, walletsOf, type KeptLink, type KeptWallet } from "@/server/keptwatch";
+import { amountText, cardStats, decimalsOf, eventsOf, followerCount, LINK_KIND_LABEL, linksOf, movesOf, updatesOf, usdText, walletsOf, type KeptEvent, type KeptLink, type KeptWallet } from "@/server/keptwatch";
 import { FollowButton } from "./FollowButton";
 import { KeptCard } from "./KeptCard";
 import { SignatureCheck } from "./SignatureCheck";
@@ -351,6 +351,25 @@ function OfficialLinks({ proven, listed }: { proven: TokenLink[]; listed: KeptLi
   );
 }
 
+const EVENT_LABEL: Record<KeptEvent["kind"], string> = { update: "Update", move: "Team wallet", broken: "Promise", liquidity: "Liquidity", copycat: "Copy" };
+
+function WatchList({ events }: { events: KeptEvent[] }) {
+  return (
+    <ol className="kept-watch">
+      {events.map((e) => (
+        <li key={e.id} data-kind={e.kind}>
+          <span className="kept-watch-kind">{EVENT_LABEL[e.kind]}</span>
+          <span className="kept-watch-text">
+            <a href={e.url}>{e.title.replace(/^[^,]+, /, "")}</a>
+            <span className="small muted">{e.body}</span>
+          </span>
+          <span className="small faint kept-watch-at">{dayTime(e.at)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 const daysSince = (ms: number) => Math.floor((Date.now() - ms) / 86_400_000);
 
 function WalletCard({ w, symbol, decimals }: { w: KeptWallet; symbol: string; decimals: number | null }) {
@@ -360,7 +379,10 @@ function WalletCard({ w, symbol, decimals }: { w: KeptWallet; symbol: string; de
     <article className="kept-wallet" id={`wallet-${w.id}`}>
       <header className="kept-wallet-head">
         <div>
-          <p className="kept-promise-kind">{w.label}</p>
+          <p className="kept-promise-kind">
+            {w.label} <span className="kept-wallet-source" data-source={w.source}>{w.source === "chain" ? "Found on chain" : "Named by the team"}</span>
+          </p>
+          {w.reason ? <p className="small muted kept-wallet-reason">{w.reason}.</p> : null}
           <a href={addressUrl(w.wallet)} target="_blank" rel="noopener noreferrer" className="kept-wallet-address">
             <code>{w.wallet}</code>
           </a>
@@ -386,12 +408,20 @@ function WalletCard({ w, symbol, decimals }: { w: KeptWallet; symbol: string; de
           {moves.map((m) => (
             <li key={`${m.tx}-${m.logIndex}`} data-state={m.dir}>
               <span className="kept-period-name">{dayTime(m.at)}</span>
-              <span className="kept-period-result">{m.dir === "out" ? "Out" : "In"}</span>
+              <span className="kept-period-result">{m.kind === "sell" ? "Sold" : m.kind === "buy" ? "Bought" : m.dir === "out" ? "Out" : "In"}</span>
               <span className="kept-period-txs">
-                {amountText(m.amount, decimals)} {symbol} {m.dir === "out" ? "to" : "from"}{" "}
-                <a href={addressUrl(m.other)} target="_blank" rel="noopener noreferrer">
-                  <code>{shortAddr(m.other)}</code>
-                </a>
+                {amountText(m.amount, decimals)} {symbol}
+                {m.kind ? (
+                  <>{m.usd ? `, about ${usdText(m.usd)}` : null}</>
+                ) : (
+                  <>
+                    {" "}
+                    {m.dir === "out" ? "to" : "from"}{" "}
+                    <a href={addressUrl(m.other)} target="_blank" rel="noopener noreferrer">
+                      <code>{shortAddr(m.other)}</code>
+                    </a>
+                  </>
+                )}
               </span>
               <span className="kept-period-proof">
                 <a href={txUrl(m.tx)} target="_blank" rel="noopener noreferrer">
@@ -430,6 +460,8 @@ export default async function KeptTokenPage({ params }: Params) {
   const decimals = decimalsOf(db, token.address);
   const card = verified ? cardStats(db, token.address) : null;
   const followers = verified ? followerCount(db, token.address) : 0;
+  const events = verified ? eventsOf(db, token.address, 12) : [];
+  const verifiedAt = claim ? Date.parse(claim.decidedAt ?? claim.createdAt) : null;
   const pageUrl = `${site.url}/kept/${token.address}`;
   const badgeUrl = `${site.url}/kept/badge/${token.address}.svg`;
   const badgeAlt = score.decided ? `Sigil Kept, promises kept ${score.kept} of ${score.decided}` : "Sigil Kept, verified";
@@ -606,7 +638,10 @@ export default async function KeptTokenPage({ params }: Params) {
                     <h2 id="wallets-title" className="section-title">
                       Team wallets
                     </h2>
-                    <p className="small muted kept-section-note">Named by the team. Every move of {token.symbol} in or out is read from the chain every few minutes.</p>
+                    <p className="small muted kept-section-note">
+                      Named by the team, or found by Kept on the chain around the launch. Every move of {token.symbol} in or out is read from the chain every few minutes, and a move
+                      into its trading pool shows as a sale.
+                    </p>
                     <div className="kept-wallets">
                       {wallets.map((w) => (
                         <WalletCard key={w.id} w={w} symbol={token.symbol} decimals={decimals} />
@@ -614,6 +649,14 @@ export default async function KeptTokenPage({ params }: Params) {
                     </div>
                   </section>
                 ) : null}
+
+                <section className="kept-token-section" aria-labelledby="watch-title">
+                  <h2 id="watch-title" className="section-title">
+                    What Kept saw
+                  </h2>
+                  <p className="small muted kept-section-note">Team updates, team wallets sending {token.symbol} out, liquidity falling 30% or more within an hour, new copies of the token and broken promises. Followers hear of each one as it happens.</p>
+                  {events.length ? <WatchList events={events} /> : <p className="muted">Nothing yet. Kept checks the chain and the market every few minutes.</p>}
+                </section>
 
                 <section className="kept-token-section" aria-labelledby="promises-title">
                   <h2 id="promises-title" className="section-title">
@@ -698,6 +741,7 @@ export default async function KeptTokenPage({ params }: Params) {
                         </span>
                         <code>{shortAddr(o.address)}</code>
                         <StatusBadge verified={o.verified} />
+                        {verifiedAt && !o.verified && Date.parse(o.firstSeenAt) > verifiedAt ? <span className="kept-copy-new">New since verified</span> : null}
                       </Link>
                     </li>
                   ))}

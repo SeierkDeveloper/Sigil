@@ -78,6 +78,10 @@ describe("the changelog", () => {
     expect(text).toContain("Team wallets");
     expect(text).toContain("Follow a verified token, with no account");
     expect(text).toContain("A Kept card each month");
+    expect(text).toContain("Team wallets found on the chain");
+    expect(text).toContain("Liquidity watch");
+    expect(text).toContain("Copy watch");
+    expect(text).toContain("never sends the sites you visit");
     expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|\banon|\bsample\b|\bdemo\b|real money|%|telegram/i);
     expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
     expect(r.title).not.toContain(":");

@@ -14,11 +14,11 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import webpush from "web-push";
 import { formatUnits } from "viem";
-import { keptSigningKey, keptUpdateHolds, KEPT_UPDATE_BODY_MAX, KEPT_UPDATE_TITLE_MAX, randomId, type KeptUpdateStatement } from "@sigil/core";
+import { keptSigningKey, keptUpdateHolds, KEPT_UPDATE_BODY_MAX, KEPT_UPDATE_TITLE_MAX, looksLike, normalizeLink, randomId, SHARED_HOSTS, type KeptUpdateStatement } from "@sigil/core";
 import { tx, type Db } from "./db";
 import { HttpError } from "./store";
 import { site } from "@/lib/site";
-import { addRecord, approvedClaim, getMeta, getToken, isAddress, KEPT_CHAIN_ID, keptConfig, setMeta, type KeptClaim, type KeptToken } from "./kept";
+import { addRecord, approvedClaim, getMeta, getToken, isAddress, KEPT_CHAIN_ID, keptConfig, setMeta, upsertToken, type KeptClaim, type KeptToken } from "./kept";
 import { checkClaimSite } from "./keptproof";
 import { blockAtTime, blockTime, headBlock, readBalance, readDecimals, readLogs, rpcClient, TRANSFER, type Rpc } from "./keptchain";
 
@@ -83,7 +83,10 @@ export function trackKeptWatch(db: Db): void {
       balance TEXT,
       balance_at INTEGER,
       last_out_at INTEGER,
-      error TEXT
+      error TEXT,
+      -- 'team' when the team named it, 'chain' when Kept found it on the chain; reason says why.
+      source TEXT NOT NULL DEFAULT 'team',
+      reason TEXT
     );
     CREATE INDEX IF NOT EXISTS kept_wallets_by_token ON kept_wallets (address, removed_at);
 
@@ -96,6 +99,9 @@ export function trackKeptWatch(db: Db): void {
       dir TEXT NOT NULL CHECK (dir IN ('in', 'out')),
       other TEXT NOT NULL,
       amount TEXT NOT NULL,
+      -- 'sell' or 'buy' when the other side is one of the token's trading pools; usd at the price of the moment.
+      kind TEXT,
+      usd REAL,
       PRIMARY KEY (wallet_id, tx, log_index)
     ) WITHOUT ROWID;
 
@@ -103,7 +109,7 @@ export function trackKeptWatch(db: Db): void {
     CREATE TABLE IF NOT EXISTS kept_events (
       id TEXT PRIMARY KEY,
       address TEXT NOT NULL,
-      kind TEXT NOT NULL CHECK (kind IN ('update', 'move', 'broken')),
+      kind TEXT NOT NULL CHECK (kind IN ('update', 'move', 'broken', 'liquidity', 'copycat')),
       ref TEXT NOT NULL,
       title TEXT NOT NULL,
       body TEXT NOT NULL,
@@ -114,6 +120,22 @@ export function trackKeptWatch(db: Db): void {
     );
     CREATE INDEX IF NOT EXISTS kept_events_by_token ON kept_events (address, at);
     CREATE INDEX IF NOT EXISTS kept_events_unpushed ON kept_events (pushed, at);
+
+    -- Each verified token's market, read every few minutes: its price, its pools and their liquidity.
+    CREATE TABLE IF NOT EXISTS kept_market (
+      address TEXT PRIMARY KEY,
+      price_usd REAL,
+      liquidity_usd REAL NOT NULL DEFAULT 0,
+      pools TEXT NOT NULL DEFAULT '[]',
+      launched_at INTEGER,
+      at INTEGER NOT NULL
+    ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS kept_liquidity (
+      address TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      usd REAL NOT NULL,
+      PRIMARY KEY (address, at)
+    ) WITHOUT ROWID;
 
     -- Browsers following a token: a push subscription, no account and no name.
     CREATE TABLE IF NOT EXISTS kept_follows (
@@ -191,44 +213,7 @@ export interface KeptLink {
   createdAt: string;
 }
 
-const X_HOSTS = new Set(["x.com", "twitter.com", "mobile.twitter.com", "mobile.x.com"]);
-
-/**
- * What a link or address is matched on. An address is its lower-case form. A link is its host (without www.)
- * and path, with no query and no trailing slash; the path keeps its case (invite codes are case-sensitive),
- * except on X and GitHub, whose names are not. "@name" is an X account. Null for anything else.
- */
-export function normalizeLink(input: string): { value: string; url: string | null; address: boolean } | null {
-  const v = input.trim();
-  if (!v || v.length > 300) return null;
-  if (isAddress(v)) return { value: v.toLowerCase(), url: null, address: true };
-  if (/^@[A-Za-z0-9_]{1,15}$/.test(v)) return { value: `x.com/${v.slice(1).toLowerCase()}`, url: `https://x.com/${v.slice(1)}`, address: false };
-  let u: URL;
-  try {
-    u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(v) ? v : `https://${v}`);
-  } catch {
-    return null;
-  }
-  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
-  const host = u.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
-  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) return null;
-  let path = decodeURIComponentSafe(u.pathname).replace(/\/+$/, "");
-  if (X_HOSTS.has(host)) {
-    const handle = path.split("/").filter(Boolean)[0] ?? "";
-    if (!/^[A-Za-z0-9_]{1,15}$/.test(handle)) return { value: "x.com", url: "https://x.com", address: false };
-    return { value: `x.com/${handle.toLowerCase()}`, url: `https://x.com/${handle}`, address: false };
-  }
-  if (host === "github.com") path = path.toLowerCase().split("/").slice(0, 3).join("/");
-  return { value: `${host}${path}`, url: `https://${host}${path}`, address: false };
-}
-
-function decodeURIComponentSafe(v: string): string {
-  try {
-    return decodeURIComponent(v);
-  } catch {
-    return v;
-  }
-}
+export { normalizeLink };
 
 const hostOfValue = (value: string) => value.split("/")[0];
 
@@ -320,16 +305,14 @@ export interface CheckResult {
 
 const short = (t: KeptToken) => ({ address: t.address, name: t.name, symbol: t.symbol, logo: t.logo });
 
-function distance(a: string, b: string): number {
-  if (Math.abs(a.length - b.length) > 3) return 9;
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)] as number[]);
-  for (let j = 1; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-  return d[a.length][b.length];
+/** The hosts a verified team runs: its proven website and the sites it listed (not shared hosts such as X or GitHub). */
+export function officialHosts(db: Db, t: KeptToken, claim: KeptClaim): string[] {
+  const out = new Set<string>();
+  const site = normalizeLink(claim.website);
+  if (site) out.add(hostOfValue(site.value));
+  for (const l of linksOf(db, t.address)) if (!["contract", "wallet", "x", "github"].includes(l.kind)) out.add(hostOfValue(l.value));
+  return [...out].filter((h) => !SHARED_HOSTS.has(h));
 }
-
-const firstLabel = (host: string) => host.split(".")[0];
-const SHARED_HOSTS = new Set(["x.com", "github.com", "discord.gg", "discord.com", "t.me", "linktr.ee", "medium.com", "youtube.com", "gitbook.io", "notion.site", "vercel.app", "netlify.app", "pages.dev"]);
 
 /** Whose official list a pasted link or address is on. Never says a link is safe: only whether a verified team listed it. */
 export function checkLink(db: Db, query: string): CheckResult {
@@ -363,17 +346,11 @@ export function checkLink(db: Db, query: string): CheckResult {
     }
     if (!n.address) {
       const host = hostOfValue(n.value);
-      const officialHosts = [...proven.filter((p) => p.kind === "website"), ...linksOf(db, t.address).filter((l) => !["contract", "wallet", "x", "github"].includes(l.kind))]
-        .map((p) => ({ host: hostOfValue(p.value), label: p.label }))
-        .filter((p) => !SHARED_HOSTS.has(p.host));
-      for (const o of officialHosts) {
-        if (o.host === host && !out.matches.some((m) => m.token.address === t.address)) {
-          add(out.sameSite, { token: short(t), kind: "website", label: o.host, source: "On the team's official website", since });
-        } else if (o.host !== host && !SHARED_HOSTS.has(host)) {
-          const a = firstLabel(host);
-          const b = firstLabel(o.host);
-          const close = (a !== b && b.length >= 4 && distance(a, b) <= 2) || (a !== b && b.length >= 5 && a.includes(b)) || (a === b && host !== o.host);
-          if (close) add(out.lookalikes, { token: short(t), kind: "website", label: o.host, source: "Looks close to the team's official website", since });
+      for (const o of officialHosts(db, t, claim)) {
+        if ((o === host || host.endsWith(`.${o}`)) && !out.matches.some((m) => m.token.address === t.address)) {
+          add(out.sameSite, { token: short(t), kind: "website", label: o, source: "On the team's official website", since });
+        } else if (looksLike(host, o)) {
+          add(out.lookalikes, { token: short(t), kind: "website", label: o, source: "Looks close to the team's official website", since });
         }
       }
     }
@@ -439,7 +416,7 @@ export async function postUpdate(db: Db, input: { address: string; key: unknown;
   return tx(db, () => {
     const record = addRecord(db, token.address, "update", id, { update: id, title: s.title, body: s.body, signedAt: s.at, signingKey: s.signingKey, signature, claim: claim.id }, nowMs);
     db.prepare("INSERT INTO kept_updates (id, address, claim_id, statement, signature, created_at, record_id) VALUES (?, ?, ?, ?, ?, ?, ?)").run(id, token.address, claim.id, JSON.stringify(s), signature, createdAt, record.id);
-    addEvent(db, token.address, "update", id, `${token.name}: ${s.title}`, s.body.slice(0, 180), `/kept/${token.address}#update-${id}`, nowMs);
+    addEvent(db, token.address, "update", id, `${token.name}, ${s.title}`, s.body.slice(0, 180), `/kept/${token.address}#update-${id}`, nowMs);
     return getUpdate(db, id)!;
   });
 }
@@ -459,6 +436,8 @@ export interface KeptWallet {
   balanceAt: number | null;
   lastOutAt: number | null;
   error: string | null;
+  source: "team" | "chain";
+  reason: string | null;
 }
 
 export interface KeptMove {
@@ -469,6 +448,8 @@ export interface KeptMove {
   dir: "in" | "out";
   other: string;
   amount: string;
+  kind: "sell" | "buy" | null;
+  usd: number | null;
 }
 
 function toWallet(r: Row): KeptWallet {
@@ -486,6 +467,8 @@ function toWallet(r: Row): KeptWallet {
     balanceAt: n(r.balance_at),
     lastOutAt: n(r.last_out_at),
     error: r.error == null ? null : String(r.error),
+    source: r.source === "chain" ? "chain" : "team",
+    reason: r.reason == null ? null : String(r.reason),
   };
 }
 
@@ -502,6 +485,8 @@ export function movesOf(db: Db, walletId: string, limit = 10): KeptMove[] {
     dir: String(r.dir) as "in" | "out",
     other: String(r.other),
     amount: String(r.amount),
+    kind: r.kind === "sell" || r.kind === "buy" ? r.kind : null,
+    usd: r.usd == null ? null : Number(r.usd),
   }));
 }
 
@@ -526,11 +511,19 @@ export async function setWallets(db: Db, input: { address: string; key: unknown;
   if (parsed.some((w) => w.wallet === token.address)) throw new HttpError(400, "That is the token's own contract, not a wallet.", "invalid");
   const at = new Date(nowMs).toISOString();
   tx(db, () => {
-    for (const id of remove) db.prepare("UPDATE kept_wallets SET removed_at = ? WHERE id = ? AND address = ? AND removed_at IS NULL").run(at, String(id), token.address);
-    const live = walletsOf(db, token.address);
+    // A team removes only the wallets it named; what Kept found on the chain stays.
+    for (const id of remove) db.prepare("UPDATE kept_wallets SET removed_at = ? WHERE id = ? AND address = ? AND removed_at IS NULL AND source = 'team'").run(at, String(id), token.address);
+    const live = walletsOf(db, token.address).filter((x) => x.source === "team");
     if (live.length + parsed.length > MAX_WALLETS) throw new HttpError(400, `A token names up to ${MAX_WALLETS} team wallets.`, "too_many");
     for (const w of parsed) {
       if (live.some((x) => x.wallet === w.wallet)) continue;
+      // A wallet Kept found on the chain that the team now names keeps its history and takes the team's name.
+      const found = db.prepare("SELECT id FROM kept_wallets WHERE address = ? AND wallet = ? AND removed_at IS NULL AND source = 'chain'").get(token.address, w.wallet) as Row | undefined;
+      if (found) {
+        db.prepare("UPDATE kept_wallets SET label = ?, source = 'team' WHERE id = ?").run(w.label, String(found.id));
+        live.push({ id: String(found.id) } as KeptWallet);
+        continue;
+      }
       const id = randomId();
       const record = addRecord(db, token.address, "wallet", id, { wallet: w.wallet, label: w.label, claim: claim.id }, nowMs);
       db.prepare("INSERT INTO kept_wallets (id, address, claim_id, wallet, label, created_at, record_id, watch_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
@@ -563,6 +556,10 @@ export function decimalsOf(db: Db, token: string): number | null {
 }
 
 /** A raw amount as a short number for a page or a notification: 1,234,567 or 0.0123. */
+export function usdText(usd: number): string {
+  return usd >= 1_000 ? `$${Math.round(usd).toLocaleString("en-US")}` : `$${usd.toLocaleString("en-US", { maximumFractionDigits: usd >= 1 ? 0 : 2 })}`;
+}
+
 export function amountText(raw: string, decimals: number | null): string {
   if (decimals == null) return raw;
   const v = Number(formatUnits(BigInt(raw), decimals));
@@ -596,7 +593,10 @@ export async function watchWallet(db: Db, w: KeptWallet, deps: WatchDeps = {}): 
   }
   const target = Math.min(head, scan + (deps.maxBlocks ?? MAX_BLOCKS_PER_WALLET));
   const named = Date.parse(w.createdAt);
-  const insert = db.prepare("INSERT OR IGNORE INTO kept_moves (wallet_id, tx, log_index, block, at, dir, other, amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  const market = marketOf(db, token.address);
+  const pools = new Set(market?.pools ?? []);
+  const contracts = new Map<string, boolean>();
+  const insert = db.prepare("INSERT OR IGNORE INTO kept_moves (wallet_id, tx, log_index, block, at, dir, other, amount, kind, usd) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   let found = 0;
   if (target > scan) {
     await readLogs(
@@ -620,16 +620,27 @@ export async function watchWallet(db: Db, w: KeptWallet, deps: WatchDeps = {}): 
           const at = await blockTime(rpc, block, times);
           const amount = BigInt(log.data === "0x" ? 0 : log.data).toString();
           const txHash = log.transactionHash.toLowerCase();
-          const r = insert.run(w.id, txHash, Number(BigInt(log.logIndex)), block, at, dir, dir === "out" ? to : from, amount);
+          const other = dir === "out" ? to : from;
+          // A move into or out of one of the token's trading pools is a sell or a buy, valued at the price of the moment.
+          // Into or out of a pool, or a router or aggregator on the way to one, in a transaction that swapped. Adding
+          // or taking out liquidity moves tokens to the same place without a swap, and stays a plain move.
+          const viaContract = pools.has(other) || (await contractCached(rpc, other, contracts));
+          const trade = viaContract && (await swapped(rpc, log.transactionHash)) ? (dir === "out" ? "sell" : "buy") : null;
+          // Valued only when caught live: the price Kept has is today's, not that of an older trade.
+          const usd = trade && market?.priceUsd && now - at < 2 * 3_600_000 ? Number(formatUnits(BigInt(amount), decimals)) * market.priceUsd : null;
+          const r = insert.run(w.id, txHash, Number(BigInt(log.logIndex)), block, at, dir, other, amount, trade, usd);
           if (r.changes && dir === "out" && at >= named) {
             found++;
+            const who = w.source === "chain" ? `${w.label} (found on chain)` : w.label;
             addEvent(
               db,
               token.address,
               "move",
               `${w.id}:${txHash}:${Number(BigInt(log.logIndex))}`,
-              `${token.name}: team wallet sent ${token.symbol}`,
-              `${w.label} sent ${amountText(amount, decimals)} ${token.symbol} to ${to.slice(0, 6)}...${to.slice(-4)}.`,
+              trade === "sell" ? `${token.name}, team wallet sold ${token.symbol}` : `${token.name}, team wallet sent ${token.symbol}`,
+              trade === "sell"
+                ? `${who} sold ${amountText(amount, decimals)} ${token.symbol}${usd ? `, about ${usdText(usd)}` : ""}.`
+                : `${who} sent ${amountText(amount, decimals)} ${token.symbol} to ${to.slice(0, 6)}...${to.slice(-4)}.`,
               `/kept/${token.address}#wallet-${w.id}`,
               at,
             );
@@ -652,7 +663,7 @@ export async function watchWallet(db: Db, w: KeptWallet, deps: WatchDeps = {}): 
 export interface KeptEvent {
   id: string;
   address: string;
-  kind: "update" | "move" | "broken";
+  kind: "update" | "move" | "broken" | "liquidity" | "copycat";
   ref: string;
   title: string;
   body: string;
@@ -660,7 +671,7 @@ export interface KeptEvent {
   at: number;
 }
 
-function addEvent(db: Db, address: string, kind: KeptEvent["kind"], ref: string, title: string, body: string, url: string, at: number): void {
+export function addEvent(db: Db, address: string, kind: KeptEvent["kind"], ref: string, title: string, body: string, url: string, at: number): void {
   db.prepare("INSERT OR IGNORE INTO kept_events (id, address, kind, ref, title, body, url, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(randomId(), address, kind, ref, title.slice(0, 140), body.slice(0, 300), url, at);
 }
 
@@ -693,7 +704,7 @@ function brokenToEvents(db: Db, nowMs: number): number {
     if (record.result !== "broken") continue;
     const token = getToken(db, String(r.address));
     if (!token) continue;
-    addEvent(db, token.address, "broken", String(r.id), `${token.name}: a promise broke`, `A ${String(record.kind)} promise was not kept for the period that ended ${new Date(String(record.to)).toUTCString().slice(5, 16)}.`, `/kept/${token.address}#promises-title`, Date.parse(String(r.created_at)));
+    addEvent(db, token.address, "broken", String(r.id), `${token.name}, a promise broke`, `A ${String(record.kind)} promise was not kept for the period that ended ${new Date(String(record.to)).toUTCString().slice(5, 16)}.`, `/kept/${token.address}#promises-title`, Date.parse(String(r.created_at)));
     n++;
   }
   return n;
@@ -797,6 +808,31 @@ export async function keptWatchTick(db: Db, deps: WatchDeps & { send?: PushSende
   watching = true;
   setMeta(db, "watch_at", String(now));
   try {
+    const verified = (db.prepare("SELECT address FROM kept_tokens WHERE verified = 1 AND hidden = 0").all() as Row[]).map((r) => String(r.address));
+    const notes: string[] = [];
+    // The market first: prices and pools make a move into a pool a sell, and the liquidity is watched.
+    try {
+      await readMarket(db, verified, deps.fetch ?? fetch, now);
+      notes.push(`liquidity: ${liquidityWatch(db, now)} drops`);
+    } catch (err) {
+      notes.push(`market failed: ${(err as Error).message}`);
+    }
+    // Wallets found on the chain, once for each verified token.
+    let discovered = 0;
+    for (const address of verified) {
+      try {
+        discovered += await discoverWallets(db, address, deps);
+      } catch (err) {
+        setMeta(db, `found_error:${address}`, (err as Error).message.slice(0, 200));
+      }
+    }
+    if (discovered) notes.push(`${discovered} wallets found on chain`);
+    try {
+      const copies = await findCopies(db, deps.fetch ?? fetch, now);
+      if (copies != null) notes.push(`copies: ${copies} new`);
+    } catch (err) {
+      notes.push(`copies failed: ${(err as Error).message}`);
+    }
     const wallets = (
       db
         .prepare(
@@ -818,7 +854,7 @@ export async function keptWatchTick(db: Db, deps: WatchDeps & { send?: PushSende
     }
     const broken = brokenToEvents(db, now);
     const push = await sendPushes(db, deps.send, now);
-    return `wallets: ${wallets.length} read${failed ? `, ${failed} failed` : ""}, ${moves} new moves out; ${broken} broken; pushed ${push.sent}${push.dropped ? `, ${push.dropped} gone` : ""}`;
+    return [`wallets: ${wallets.length} read${failed ? `, ${failed} failed` : ""}, ${moves} new moves out`, ...notes, `${broken} broken`, `pushed ${push.sent}${push.dropped ? `, ${push.dropped} gone` : ""}`].join("; ");
   } finally {
     watching = false;
   }
@@ -865,4 +901,340 @@ export function cardStats(db: Db, address: string, nowMs = Date.now()): CardStat
     wallets,
     links: linksOf(db, token.address).length,
   };
+}
+
+// ---------------------------------------------------------------- the market: price, pools and liquidity
+
+/**
+ * Uniswap v4 keeps every pool in one contract, so a v4 pool has an id, not an address, and tokens sold into it go
+ * to that contract. This is it on Robinhood Chain (it emits v4's Swap events and holds the pools' tokens);
+ * SIGIL_KEPT_V4_POOL_MANAGER replaces it.
+ */
+export function v4PoolManager(): string {
+  const v = process.env.SIGIL_KEPT_V4_POOL_MANAGER?.trim().toLowerCase() ?? "";
+  return isAddress(v) ? v : "0x8366a39cc670b4001a1121b8f6a443a643e40951";
+}
+
+/** Swap events of Uniswap v4, v3 and v2 pools: a transfer into a pool is a sale only when its transaction swapped. */
+const SWAP_TOPICS = new Set([
+  "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f",
+  "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67",
+  "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+]);
+
+async function contractCached(rpc: Rpc, a: string, seen: Map<string, boolean>): Promise<boolean> {
+  const known = seen.get(a);
+  if (known !== undefined) return known;
+  const code = await rpc.call<string>("eth_getCode", [a, "latest"]);
+  const is = typeof code === "string" && code !== "0x" && code !== "0x0";
+  seen.set(a, is);
+  return is;
+}
+
+async function swapped(rpc: Rpc, txHash: string): Promise<boolean> {
+  const r = await rpc.call<{ logs?: { topics?: string[] }[] } | null>("eth_getTransactionReceipt", [txHash]);
+  return (r?.logs ?? []).some((l) => SWAP_TOPICS.has(String(l.topics?.[0] ?? "").toLowerCase()));
+}
+
+export interface KeptMarket {
+  address: string;
+  priceUsd: number | null;
+  liquidityUsd: number;
+  /** The token's pools that are plain addresses (lower case): a move into one is a sell. */
+  pools: string[];
+  /** When its first pool was made, from the listing. */
+  launchedAt: number | null;
+  at: number;
+}
+
+export function marketOf(db: Db, address: string): KeptMarket | null {
+  const r = db.prepare("SELECT * FROM kept_market WHERE address = ?").get(address.toLowerCase()) as Row | undefined;
+  if (!r) return null;
+  let pools: string[] = [];
+  try {
+    pools = JSON.parse(String(r.pools));
+  } catch {
+    pools = [];
+  }
+  return { address: String(r.address), priceUsd: r.price_usd == null ? null : Number(r.price_usd), liquidityUsd: Number(r.liquidity_usd), pools, launchedAt: r.launched_at == null ? null : Number(r.launched_at), at: Number(r.at) };
+}
+
+const numOr0 = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+/** Reads each verified token's pools from DexScreener, 30 tokens a call, and keeps their liquidity for the watch. */
+export async function readMarket(db: Db, addresses: string[], f: typeof fetch = fetch, nowMs = Date.now()): Promise<number> {
+  let read = 0;
+  for (let i = 0; i < addresses.length; i += 30) {
+    const batch = addresses.slice(i, i + 30);
+    const res = await f(`${keptConfig.dexUrl}/tokens/v1/robinhood/${batch.join(",")}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`DexScreener answered ${res.status}`);
+    const pairs = (await res.json()) as Row[];
+    const by = new Map<string, { price: number | null; best: number; liquidity: number; pools: Set<string>; launched: number | null }>();
+    for (const pair of Array.isArray(pairs) ? pairs : []) {
+      if (pair.chainId !== undefined && pair.chainId !== "robinhood") continue;
+      const base = String((pair.baseToken as Row | undefined)?.address ?? "").toLowerCase();
+      if (!batch.includes(base)) continue;
+      const m = by.get(base) ?? { price: null, best: -1, liquidity: 0, pools: new Set<string>(), launched: null };
+      const liquidity = numOr0((pair.liquidity as Row | undefined)?.usd);
+      m.liquidity += liquidity;
+      const price = Number(pair.priceUsd);
+      if (Number.isFinite(price) && price > 0 && liquidity > m.best) {
+        m.price = price;
+        m.best = liquidity;
+      }
+      const pool = String(pair.pairAddress ?? "").toLowerCase();
+      if (isAddress(pool)) m.pools.add(pool);
+      else if (/^0x[0-9a-f]{64}$/.test(pool)) m.pools.add(v4PoolManager());
+      const created = Number(pair.pairCreatedAt);
+      if (Number.isFinite(created) && created > 0) m.launched = m.launched == null ? created : Math.min(m.launched, created);
+      by.set(base, m);
+    }
+    for (const [address, m] of by) {
+      db.prepare(
+        `INSERT INTO kept_market (address, price_usd, liquidity_usd, pools, launched_at, at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (address) DO UPDATE SET price_usd = excluded.price_usd, liquidity_usd = excluded.liquidity_usd, pools = excluded.pools,
+           launched_at = COALESCE(excluded.launched_at, kept_market.launched_at), at = excluded.at`,
+      ).run(address, m.price, m.liquidity, JSON.stringify([...m.pools]), m.launched, nowMs);
+      db.prepare("INSERT OR REPLACE INTO kept_liquidity (address, at, usd) VALUES (?, ?, ?)").run(address, nowMs, m.liquidity);
+      read++;
+    }
+  }
+  db.prepare("DELETE FROM kept_liquidity WHERE at < ?").run(nowMs - 2 * DAY_MS);
+  return read;
+}
+
+/** A fall that counts: from a peak of at least LIQUIDITY_FLOOR within the last hour, to 70% of it or less. */
+export const LIQUIDITY_DROP = 0.3;
+export const LIQUIDITY_FLOOR = 5_000;
+
+/** Tells followers when a verified token's liquidity fell by 30% or more within the hour. Once in six hours at most. */
+export function liquidityWatch(db: Db, nowMs = Date.now()): number {
+  let n = 0;
+  const rows = db.prepare("SELECT m.* FROM kept_market m JOIN kept_tokens t ON t.address = m.address WHERE t.verified = 1 AND t.hidden = 0 AND m.at >= ?").all(nowMs - 15 * 60_000) as Row[];
+  for (const r of rows) {
+    const address = String(r.address);
+    const now = Number(r.liquidity_usd);
+    const peak = Number((db.prepare("SELECT MAX(usd) AS usd FROM kept_liquidity WHERE address = ? AND at >= ? AND at < ?").get(address, nowMs - 65 * 60_000, Number(r.at)) as Row).usd ?? 0);
+    if (peak < LIQUIDITY_FLOOR || now > peak * (1 - LIQUIDITY_DROP)) continue;
+    const recent = db.prepare("SELECT 1 FROM kept_events WHERE address = ? AND kind = 'liquidity' AND at >= ?").get(address, nowMs - 6 * 3_600_000);
+    if (recent) continue;
+    const token = getToken(db, address)!;
+    const pct = Math.round((1 - now / peak) * 100);
+    addEvent(db, address, "liquidity", `${address}:${nowMs}`, `${token.name}, liquidity fell ${pct}%`, `Liquidity across its pools fell from ${usdText(peak)} to ${usdText(now)} within the hour.`, `/kept/${address}#watch-title`, nowMs);
+    n++;
+  }
+  return n;
+}
+
+// ---------------------------------------------------------------- copies of a verified token
+
+/**
+ * Once an hour: tokens on the chain with the same name or ticker as a verified one, found on DexScreener, are
+ * written to the list and, when their pool is newer than the verification, followers of the real one are told.
+ * Returns how many were new, or null when it did not run.
+ */
+export async function findCopies(db: Db, f: typeof fetch = fetch, nowMs = Date.now()): Promise<number | null> {
+  const last = Number(getMeta(db, "copies_at") ?? 0);
+  if (nowMs - last < 55 * 60_000) return null;
+  setMeta(db, "copies_at", String(nowMs));
+  let n = 0;
+  const verified = (db.prepare("SELECT address FROM kept_tokens WHERE verified = 1 AND hidden = 0").all() as Row[]).map((r) => getToken(db, String(r.address))!);
+  for (const t of verified) {
+    const claim = approvedClaim(db, t.address);
+    if (!claim) continue;
+    const since = Date.parse(claim.decidedAt ?? claim.createdAt);
+    const seen = new Map<string, { name: string; symbol: string; liquidity: number; volume: number; created: number | null }>();
+    for (const q of new Set([t.symbol, t.name])) {
+      let pairs: Row[] = [];
+      try {
+        const res = await f(`${keptConfig.dexUrl}/latest/dex/search?q=${encodeURIComponent(q)}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+        if (!res.ok) continue;
+        pairs = ((await res.json()) as { pairs?: Row[] }).pairs ?? [];
+      } catch {
+        continue;
+      }
+      for (const pair of pairs) {
+        if (pair.chainId !== "robinhood") continue;
+        const base = (pair.baseToken ?? {}) as Row;
+        const address = String(base.address ?? "").toLowerCase();
+        if (!isAddress(address) || address === t.address) continue;
+        const name = String(base.name ?? "");
+        const symbol = String(base.symbol ?? "");
+        const same = name.trim().toLowerCase() === t.name.trim().toLowerCase() || symbol.trim().toLowerCase() === t.symbol.trim().toLowerCase();
+        if (!same) continue;
+        const was = seen.get(address);
+        const created = Number(pair.pairCreatedAt);
+        seen.set(address, {
+          name,
+          symbol,
+          liquidity: (was?.liquidity ?? 0) + numOr0((pair.liquidity as Row | undefined)?.usd),
+          volume: (was?.volume ?? 0) + numOr0((pair.volume as Row | undefined)?.h24),
+          created: Number.isFinite(created) && created > 0 ? Math.min(created, was?.created ?? created) : (was?.created ?? null),
+        });
+      }
+    }
+    for (const [address, c] of seen) {
+      const known = getToken(db, address);
+      if (known?.verified) continue;
+      if (!known) upsertToken(db, { address, name: c.name, symbol: c.symbol, liquidityUsd: c.liquidity, volumeUsd: c.volume, pools: 1, links: [] }, new Date(nowMs).toISOString());
+      const firstSeen = known ? Date.parse(known.firstSeenAt) : nowMs;
+      const born = c.created ?? firstSeen;
+      if (born < since) continue;
+      const ref = `${t.address}:${address}`;
+      const before = db.prepare("SELECT 1 FROM kept_events WHERE kind = 'copycat' AND ref = ?").get(ref);
+      if (before) continue;
+      addEvent(
+        db,
+        t.address,
+        "copycat",
+        ref,
+        `${t.name}, a copy appeared`,
+        `A new token named ${c.name} (${c.symbol}) trades at ${address.slice(0, 6)}...${address.slice(-4)}. The verified ${t.symbol} contract is ${t.address.slice(0, 6)}...${t.address.slice(-4)}.`,
+        `/kept/${t.address}#same`,
+        nowMs,
+      );
+      n++;
+    }
+  }
+  return n;
+}
+
+// ---------------------------------------------------------------- team wallets found on the chain
+
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+const DEAD_ADDRESS = "0x000000000000000000000000000000000000dead";
+export const MAX_FOUND = 6;
+
+async function isContract(rpc: Rpc, a: string): Promise<boolean> {
+  const code = await rpc.call<string>("eth_getCode", [a, "latest"]);
+  return typeof code === "string" && code !== "0x" && code !== "0x0";
+}
+
+async function supplyOf(rpc: Rpc, token: string): Promise<bigint> {
+  return BigInt(await rpc.call<string>("eth_call", [{ to: token, data: "0x18160ddd" }, "latest"]));
+}
+
+const pctText = (part: bigint, whole: bigint) => {
+  const v = Number((part * 10_000n) / (whole || 1n)) / 100;
+  return `${v >= 10 ? Math.round(v) : v.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
+};
+
+/**
+ * Finds a verified token's team-side wallets from the chain itself, once: the wallet that sent the transaction
+ * creating the token, wallets (not contracts) that got half a percent or more of the supply when it was made,
+ * and wallets that got one percent or more in the first minute of its first pool. They are watched like the
+ * wallets a team names, marked as found on the chain, and a team cannot remove them.
+ */
+export async function discoverWallets(db: Db, address: string, deps: WatchDeps = {}): Promise<number> {
+  const token = getToken(db, address);
+  const claim = token?.verified ? approvedClaim(db, token.address) : null;
+  if (!token || !claim || getMeta(db, `found:${token.address}`)) return 0;
+  const market = marketOf(db, token.address);
+  if (!market?.launchedAt) return 0;
+  const now = deps.now ?? Date.now();
+  const rpc = deps.rpc ?? rpcClient(keptConfig.rpc, { fetch: deps.fetch });
+  const times = new Map<number, number>();
+  const head = await headBlock(rpc);
+  const launch = Math.min(await blockAtTime(rpc, market.launchedAt, head, times), head);
+  const headTime = await blockTime(rpc, head, times);
+  const launchTime = await blockTime(rpc, launch, times);
+  const perSecond = head > launch && headTime > launchTime ? (head - launch) / ((headTime - launchTime) / 1000) : 1;
+  const supply = await supplyOf(rpc, token.address);
+  const found = new Map<string, { label: string; reason: string }>();
+  const skip = new Set([ZERO_ADDRESS, DEAD_ADDRESS, token.address, ...market.pools]);
+
+  // 1. The mint: up to three days before the first pool until an hour after it.
+  const mints: { to: string; amount: bigint; tx: string; block: number }[] = [];
+  await readLogs(rpc, token.address, [[TRANSFER, pad(ZERO_ADDRESS)]], Math.max(0, launch - Math.round(perSecond * 3 * 86_400)), Math.min(head, launch + Math.round(perSecond * 3_600)), (logs) => {
+    for (const log of logs) mints.push({ to: `0x${log.topics[2]?.slice(-40) ?? ""}`.toLowerCase(), amount: BigInt(log.data === "0x" ? 0 : log.data), tx: log.transactionHash, block: Number(BigInt(log.blockNumber)) });
+  }, deps.span);
+  mints.sort((a, b) => a.block - b.block);
+  if (mints[0]) {
+    const tx = await rpc.call<{ from?: string } | null>("eth_getTransactionByHash", [mints[0].tx]);
+    const creator = String(tx?.from ?? "").toLowerCase();
+    if (isAddress(creator) && !skip.has(creator)) found.set(creator, { label: "Creator wallet", reason: "Sent the transaction that created the token" });
+  }
+  const minted = new Map<string, bigint>();
+  for (const m of mints) minted.set(m.to, (minted.get(m.to) ?? 0n) + m.amount);
+  for (const [to, amount] of minted) {
+    if (skip.has(to) || found.has(to) || amount * 200n < supply) continue;
+    if (await isContract(rpc, to)) continue;
+    found.set(to, { label: "Launch supply", reason: `Got ${pctText(amount, supply)} of the supply when it was created` });
+  }
+
+  // 2. The first minute of trading.
+  const got = new Map<string, bigint>();
+  await readLogs(rpc, token.address, [[TRANSFER]], launch, Math.min(head, launch + Math.max(1, Math.round(perSecond * 60))), (logs) => {
+    for (const log of logs) {
+      const from = `0x${log.topics[1]?.slice(-40) ?? ""}`.toLowerCase();
+      const to = `0x${log.topics[2]?.slice(-40) ?? ""}`.toLowerCase();
+      if (from === ZERO_ADDRESS || from === to) continue;
+      got.set(to, (got.get(to) ?? 0n) + BigInt(log.data === "0x" ? 0 : log.data));
+    }
+  }, deps.span);
+  const early = [...got].filter(([to, amount]) => !skip.has(to) && !found.has(to) && amount * 100n >= supply).sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : 0));
+  for (const [to, amount] of early) {
+    if (found.size >= MAX_FOUND) break;
+    if (await isContract(rpc, to)) continue;
+    found.set(to, { label: "Early buyer", reason: `Got ${pctText(amount, supply)} of the supply in the first minute of trading` });
+  }
+
+  // Written once, as sealed records, and watched from a week back like the wallets a team names.
+  let n = 0;
+  tx(db, () => {
+    const named = new Set(walletsOf(db, token.address).map((w) => w.wallet));
+    for (const [wallet, f] of [...found].slice(0, MAX_FOUND)) {
+      if (named.has(wallet)) continue;
+      const id = randomId();
+      const record = addRecord(db, token.address, "wallet", id, { wallet, label: f.label, found: "chain", reason: f.reason }, now);
+      db.prepare("INSERT INTO kept_wallets (id, address, claim_id, wallet, label, created_at, record_id, watch_from, source, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'chain', ?)").run(
+        id,
+        token.address,
+        claim.id,
+        wallet,
+        f.label,
+        new Date(now).toISOString(),
+        record.id,
+        now - WALLET_HISTORY_DAYS * DAY_MS,
+        f.reason,
+      );
+      n++;
+    }
+    setMeta(db, `found:${token.address}`, new Date(now).toISOString());
+  });
+  return n;
+}
+
+// ---------------------------------------------------------------- what the extension reads
+
+/** Every verified token with its official hosts, links and wallets, and the listed tokens that share a verified one's name. */
+export function officialList(db: Db) {
+  const tokens = (db.prepare("SELECT address FROM kept_tokens WHERE verified = 1 AND hidden = 0 ORDER BY name_key").all() as Row[]).flatMap((r) => {
+    const t = getToken(db, String(r.address))!;
+    const claim = approvedClaim(db, t.address);
+    if (!claim) return [];
+    const x = `x.com/${claim.xHandle.toLowerCase()}`;
+    return [
+      {
+        address: t.address,
+        name: t.name,
+        symbol: t.symbol,
+        hosts: officialHosts(db, t, claim),
+        values: [...new Set([x, ...(claim.github ? [`github.com/${claim.github.toLowerCase()}`] : []), ...linksOf(db, t.address).map((l) => l.value)])],
+        wallets: walletsOf(db, t.address).map((w) => w.wallet),
+        pools: marketOf(db, t.address)?.pools ?? [],
+      },
+    ];
+  });
+  const copies: { address: string; of: string }[] = [];
+  for (const t of tokens) {
+    const rows = db
+      .prepare("SELECT address FROM kept_tokens WHERE (name_key = ? OR lower(symbol) = lower(?)) AND address <> ? AND verified = 0 AND hidden = 0 LIMIT 50")
+      .all(t.name.trim().toLowerCase().replace(/\s+/g, " "), t.symbol, t.address) as Row[];
+    for (const c of rows) copies.push({ address: String(c.address), of: t.address });
+  }
+  return { tokens, copies };
 }

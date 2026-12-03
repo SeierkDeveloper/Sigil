@@ -1582,6 +1582,21 @@ if (r.rank >= 2) {
               <code>SIGIL_KEPT_VAPID_PRIVATE</code>, or are made once and kept in the database. Each month a verified token&apos;s page draws its <strong>Kept card</strong>{" "}
               in the browser: days verified, periods kept, how long the team wallets held and the updates of the month.
             </p>
+            <p>
+              <strong>What Kept watches by itself.</strong> Every few minutes the node reads each verified token&apos;s pools from DexScreener: price, pool addresses and
+              liquidity. A team wallet&apos;s move into or out of one of those pools shows as a sale or a buy, valued at that price. When the liquidity falls 30% or
+              more from its peak of the last hour (from at least $5,000), followers are told, once in six hours at most. Once for each verified token, Kept reads the
+              chain around its first pool and lists, as found on chain: the wallet that sent the transaction creating the token, wallets (not contracts) that got
+              half a percent or more of the supply when it was made, and wallets that got one percent or more in the first minute of trading. They are watched like
+              the wallets a team names, and a team cannot remove them. Once an hour Kept searches DexScreener for tokens on the chain with a verified token&apos;s
+              name or ticker; each is listed, and a copy whose pool is newer than the verification is announced to the real token&apos;s followers.
+            </p>
+            <p>
+              <strong>The browser extension</strong> (0.2.0) fetches <code>GET /api/kept/official</code> every half hour: each verified token&apos;s official hosts,
+              links, wallets and pools, and the listed tokens that share a verified token&apos;s name. On DexScreener, GeckoTerminal and the explorer it marks a page
+              about a verified token and warns on a page about a copy; on any other site it names a verified team&apos;s own site and warns on one that only looks
+              like it. The check runs in the browser: the sites visited and the addresses on them are never sent.
+            </p>
           </section>
 
           <section id="spec" className="doc-section">

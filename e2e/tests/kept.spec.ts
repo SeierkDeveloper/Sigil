@@ -235,6 +235,9 @@ test("a token is listed, claimed, approved and its burn promise kept on the chai
   await expect(v.locator(".kept-official")).toContainText("Community");
   await expect(v.locator(".kept-wallet")).toContainText("Team");
   await expect(v.getByRole("button", { name: "Follow KTC" })).toBeVisible();
+  await expect(v.locator(".kept-watch")).toContainText("Staking opens Friday");
+  const official = await (await v.request.get("/api/kept/official")).json();
+  expect(official.tokens.find((t: { address: string }) => t.address === TOKEN)).toMatchObject({ symbol: "KTC", values: expect.arrayContaining(["discord.gg/KtcTeam"]) });
   await expect(v.getByRole("button", { name: "Download the card" })).toBeEnabled();
   const feed = await v.request.get(`/kept/${TOKEN}/feed.xml`);
   expect(feed.status()).toBe(200);

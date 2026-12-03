@@ -2226,3 +2226,91 @@
   overflow-wrap: anywhere;
   user-select: all;
 }
+
+/* Kept v2: found wallets, sales, the watch list, copies */
+
+.kept-wallet-source {
+  margin-left: var(--space-2);
+  padding: 1px 6px;
+  border: 1px solid var(--color-line-strong);
+  color: var(--color-text-muted);
+  letter-spacing: 0.08em;
+}
+
+.kept-wallet-source[data-source="chain"] {
+  border-color: var(--color-line-bright);
+  color: var(--color-text);
+}
+
+.kept-wallet-reason {
+  margin: 0 0 var(--space-1);
+}
+
+.kept-watch {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--color-line);
+}
+
+.kept-watch li {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.kept-watch-kind {
+  color: var(--color-accent);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.kept-watch li:is([data-kind="liquidity"], [data-kind="copycat"], [data-kind="broken"]) .kept-watch-kind {
+  color: var(--color-text);
+}
+
+.kept-watch-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kept-watch-text a {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.kept-watch-text a:hover {
+  text-decoration: underline;
+}
+
+.kept-watch-at {
+  white-space: nowrap;
+}
+
+.kept-copy-new {
+  padding: 1px 6px;
+  border: 1px solid var(--color-line-bright);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .kept-watch li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .kept-watch-text {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

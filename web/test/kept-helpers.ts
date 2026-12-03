@@ -194,7 +194,7 @@ export const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55
  * ranges over maxRange blocks (as the public node does) and filters by address
  * and every topic; eth_call answers decimals() and balanceOf().
  */
-export function chainStub(opts: { head: number; genesisMs: number; logs: StubLog[]; maxRange?: number; decimals?: number; balances?: Record<string, bigint> }) {
+export function chainStub(opts: { head: number; genesisMs: number; logs: StubLog[]; maxRange?: number; decimals?: number; balances?: Record<string, bigint>; contracts?: string[]; txFrom?: Record<string, string>; supply?: bigint; receipts?: Record<string, string[]> }) {
   const ranges: [number, number][] = [];
   const state = { head: opts.head };
   const f = async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -219,8 +219,18 @@ export function chainStub(opts: { head: number; genesisMs: number; logs: StubLog
         .map(({ l, i, topics }) => ({ address: l.address, topics, data: pad(l.amount.toString(16)), blockNumber: `0x${l.block.toString(16)}`, transactionHash: l.tx, logIndex: `0x${i.toString(16)}` }));
       return ok(out);
     }
+    if (method === "eth_getCode") return ok((opts.contracts ?? []).map((a) => a.toLowerCase()).includes(String(params[0]).toLowerCase()) ? "0x6080" : "0x");
+    if (method === "eth_getTransactionReceipt") {
+      const topics = opts.receipts?.[String(params[0]).toLowerCase()] ?? [];
+      return ok({ transactionHash: params[0], logs: topics.map((t0) => ({ topics: [t0] })) });
+    }
+    if (method === "eth_getTransactionByHash") {
+      const from = opts.txFrom?.[String(params[0]).toLowerCase()];
+      return ok(from ? { hash: params[0], from } : null);
+    }
     if (method === "eth_call") {
       const data = String((params[0] as { data: string }).data);
+      if (data === "0x18160ddd") return ok(pad((opts.supply ?? 0n).toString(16)));
       if (data === "0x313ce567") return ok(pad((opts.decimals ?? 18).toString(16)));
       if (data.startsWith("0x70a08231")) {
         const who = `0x${data.slice(-40)}`;
