@@ -158,6 +158,8 @@ test("a token is listed, claimed, approved and its burn promise kept on the chai
   await expect(claim).toContainText("Your claim key");
   const fileToken = (await claim.locator(".kept-proof .code-block code").innerText()).trim();
   expect(fileToken).toMatch(/^sigil-kept-[0-9a-f]{40}$/);
+  const claimKey = (await claim.locator(".kept-claim-key code").first().innerText()).trim();
+  expect(claimKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
   // Check before the file is there, then with it.
   await claim.getByRole("button", { name: "Check" }).click();
@@ -176,7 +178,7 @@ test("a token is listed, claimed, approved and its burn promise kept on the chai
 
   await v.goto(`/kept/${TOKEN}`);
   await expect(v.locator(".kept-status-row")).toContainText("Verified");
-  await expect(v.locator(".kept-token-aside")).toContainText("Proven by the team");
+  await expect(v.locator(".kept-token-aside")).toContainText("Proven at the claim");
   // The list shows it among the verified cards.
   await v.goto("/kept");
   await expect(v.locator(".kept-vcard", { hasText: "Kept Test Coin" })).toContainText("Promises kept");
@@ -199,5 +201,48 @@ test("a token is listed, claimed, approved and its burn promise kept on the chai
   }).toPass({ timeout: 30_000 });
   await v.locator(".kept-records").getByRole("link", { name: "Check the proof" }).last().click();
   await expect(v.getByTestId("verifier-result")).toContainText("This fingerprint is part of the seal");
+
+  // Kept v2: the team opens its tools with the claim key, posts a signed update, lists a link and names a wallet.
+  await v.goto(`/kept/team?address=${TOKEN}`);
+  await v.getByLabel("Claim key").fill("not-the-key".padEnd(43, "x"));
+  await v.getByRole("button", { name: "Open your tools" }).click();
+  await expect(v.locator(".notice-error")).toContainText("claim key does not belong");
+  await v.getByLabel("Claim key").fill(claimKey);
+  await v.getByRole("button", { name: "Open your tools" }).click();
+  await expect(v.locator(".kept-team-name")).toContainText("Kept Test Coin");
+  await v.getByLabel("Title").fill("Staking opens Friday");
+  await v.getByRole("textbox", { name: "Update", exact: true }).fill("Stake KTC from Friday at 12:00 UTC.");
+  await v.getByRole("button", { name: "Sign and post" }).click();
+  await expect(v.getByRole("status").filter({ hasText: "Posted and signed" })).toBeVisible();
+  const links = v.locator(".kept-team-panel", { hasText: "Official links" });
+  await links.getByLabel("Kind").selectOption("discord");
+  await links.getByLabel("Link").fill("https://discord.gg/KtcTeam");
+  await links.getByLabel("Name").fill("Community");
+  await links.getByRole("button", { name: "Add" }).click();
+  await expect(links.locator(".kept-team-list")).toContainText("Community");
+  const wallets = v.locator(".kept-team-panel", { hasText: "Team wallets" });
+  await wallets.getByLabel("Wallet").fill(WALLET);
+  await wallets.getByLabel("Name").fill("Team");
+  await wallets.getByRole("button", { name: "Add" }).click();
+  await expect(wallets.locator(".kept-team-list")).toContainText("Team");
+
+  // The page shows them; anyone checks the signature in the browser, and the link on the check page.
+  await v.goto(`/kept/${TOKEN}`);
+  const update = v.locator(".kept-update", { hasText: "Staking opens Friday" });
+  await expect(update).toContainText("Signed by the team");
+  await update.getByRole("button", { name: "Check the signature" }).click();
+  await expect(update.getByRole("status")).toContainText("Signature holds");
+  await expect(v.locator(".kept-official")).toContainText("Community");
+  await expect(v.locator(".kept-wallet")).toContainText("Team");
+  await expect(v.getByRole("button", { name: "Follow KTC" })).toBeVisible();
+  await expect(v.getByRole("button", { name: "Download the card" })).toBeEnabled();
+  const feed = await v.request.get(`/kept/${TOKEN}/feed.xml`);
+  expect(feed.status()).toBe(200);
+  expect(await feed.text()).toContain("Kept Test Coin: Staking opens Friday");
+  await v.goto("/kept/check?q=" + encodeURIComponent("discord.gg/KtcTeam"));
+  await expect(v.locator(".kept-check-verdict")).toHaveText("On a verified team's official list");
+  await expect(v.locator(".kept-check-row")).toContainText("Kept Test Coin");
+  await v.goto("/kept/check?q=" + encodeURIComponent("discord.gg/ktcteam"));
+  await expect(v.locator(".kept-check-verdict")).toHaveText("Not on any verified team's list");
   await visitor.close();
 });

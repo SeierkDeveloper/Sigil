@@ -69,8 +69,22 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with the last part of stage 04, app scores shared by owners as proofs, claiming only what it does", () => {
+  it("leads with Kept v2, claiming only what it does", () => {
     const r = releases[0];
+    expect(r).toMatchObject({ date: "2026-12-03", area: "Kept", title: "Kept v2, from verified to watched" });
+    const text = [r.title, r.summary, ...r.items].join("\n");
+    expect(text).toContain("Official links");
+    expect(text).toContain("signed in the team's browser");
+    expect(text).toContain("Team wallets");
+    expect(text).toContain("Follow a verified token, with no account");
+    expect(text).toContain("A Kept card each month");
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|\banon|\bsample\b|\bdemo\b|real money|%|telegram/i);
+    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+    expect(r.title).not.toContain(":");
+  });
+
+  it("keeps the last part of stage 04, app scores shared by owners as proofs, claiming only what it does", () => {
+    const r = releases.find((x) => x.title === "App scores, shared by owners as proofs")!;
     expect(r).toMatchObject({ date: "2026-12-02", area: "Proof", title: "App scores, shared by owners as proofs" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("last part of stage 04");
