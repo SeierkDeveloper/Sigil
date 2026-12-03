@@ -10,6 +10,22 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-03",
+    title: "Kept v2, from verified to watched",
+    area: "Kept",
+    summary:
+      "A verified token on Sigil Kept now shows what its team does after you buy. Teams list their official links, post signed updates and name their team wallets, and anyone can check a link, watch those wallets and follow a token.",
+    items: [
+      "Official links: a verified team lists its app, docs, Discord, other contracts and wallets next to the website, X and GitHub it proved at the claim",
+      "Check a link at /kept/check, or from the Kept page: paste a link, an X account or an address and see whose official list it is on. A site that only looks close to a team's site is called out",
+      "Team updates on the token's page, signed in the team's browser with a key made from its claim key, sealed with the hour, and checkable by anyone in their own browser",
+      "Team wallets: every move of the token in or out of the wallets a team names, read from the chain every few minutes, with how long each has gone without sending any out",
+      "Follow a verified token, with no account: a browser notification when its team posts an update, a team wallet sends tokens out, or a promise breaks. The same news is in the token's feed",
+      "A Kept card each month for every verified team, drawn on its page and ready to post: days verified, promises kept, how long its wallets held and its updates",
+      "Teams open these tools at /kept/team with their claim key. Everything stays free",
+    ],
+  },
+  {
     date: "2026-12-02",
     title: "App scores, shared by owners as proofs",
     area: "Proof",

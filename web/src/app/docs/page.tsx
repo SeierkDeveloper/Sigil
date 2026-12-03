@@ -1559,6 +1559,29 @@ if (r.rank >= 2) {
               returns the record, its leaf and the proof; the <Link href="/verify">verify page</Link> checks it. A verified token gets a badge at{" "}
               <code>/kept/badge/&lt;address&gt;.svg</code>.
             </p>
+            <p>
+              <strong>After verification.</strong> A verified team opens its tools at <Link href="/kept/team">/kept/team</Link> with its claim key; every change runs the
+              site check again. <strong>Official links</strong>: besides the website, X and GitHub proven at the claim, the team lists up to 20 more (app, docs, Discord,
+              other contracts, wallets), each a public record. <Link href="/kept/check">/kept/check</Link> (or <code>GET /api/kept/check?q=</code>) matches a pasted
+              link, X account or address against every verified team&apos;s list: links by host and path (X and GitHub names without case, invite codes with it), addresses
+              in lower case. A link on a team&apos;s own website is named as such, and a host one or two letters off a team&apos;s site, or wrapping its name, as a
+              lookalike. It never rates a link, only whether a team listed it.
+            </p>
+            <p>
+              <strong>Updates</strong> are signed in the team&apos;s browser: the signing key is Ed25519 with the seed SHA-256 of <code>sigil-kept-signing-v1</code>, a
+              newline and the claim key, and the message is <code>sigil-kept-update-v1</code>, a newline and the canonical JSON of the statement (version, type, chain id,
+              token, title, body, time and public key). The server checks the claim key, the signature, that the key is that claim&apos;s and that the time is within ten
+              minutes, then writes the update as a sealed record. <code>GET /api/kept/updates/:id</code> returns the statement and signature; the page checks it in the
+              visitor&apos;s browser. <strong>Team wallets</strong> (up to 10) are read every few minutes: the token&apos;s transfers from and to each, starting a week
+              before it was named, and its balance. The page shows each move with its transaction, and how long the wallet has gone without sending any out.
+            </p>
+            <p>
+              <strong>Following</strong> needs no account: the browser gives a Web Push address (only the big push services are accepted) and the node keeps it for that
+              token. Followers hear of a new update, a team wallet sending tokens out after it was named, and a promise period that broke; the same news is in the
+              token&apos;s Atom feed at <code>/kept/&lt;address&gt;/feed.xml</code>. Push keys come from <code>SIGIL_KEPT_VAPID_PUBLIC</code> and{" "}
+              <code>SIGIL_KEPT_VAPID_PRIVATE</code>, or are made once and kept in the database. Each month a verified token&apos;s page draws its <strong>Kept card</strong>{" "}
+              in the browser: days verified, periods kept, how long the team wallets held and the updates of the month.
+            </p>
           </section>
 
           <section id="spec" className="doc-section">
