@@ -168,7 +168,7 @@ describe("signed team updates", () => {
     const u = await postUpdate(h.db, { address: A, key, statement: s, signature: sig }, pages.fetch);
     expect(updatesOf(h.db, A)[0]).toMatchObject({ id: u.id, signature: sig });
     expect(recordsFor(h.db, A).find((r) => r.kind === "update")?.record).toMatchObject({ title: "Staking opens Friday", signature: sig, signingKey: s.signingKey });
-    expect(eventsOf(h.db, A)[0]).toMatchObject({ kind: "update", title: "Alpha: Staking opens Friday", url: `/kept/${A}#update-${u.id}` });
+    expect(eventsOf(h.db, A)[0]).toMatchObject({ kind: "update", title: "Alpha, Staking opens Friday", url: `/kept/${A}#update-${u.id}` });
   });
 });
 
@@ -205,7 +205,7 @@ describe("team wallets", () => {
     expect(after.balance).toBe((7_000n * e18).toString());
     expect(after.lastOutAt).toBe(T0 + b(named + 120) * 1000);
     const [ev] = eventsOf(h.db, A);
-    expect(ev).toMatchObject({ kind: "move", title: "Alpha: team wallet sent ALP", body: "Team sent 2,500,000 ALP to 0x8888...8888." });
+    expect(ev).toMatchObject({ kind: "move", title: "Alpha, team wallet sent ALP", body: "Team sent 2,500,000 ALP to 0x8888...8888." });
 
     // The next round reads only new blocks, and a move it already has is not news twice.
     const ranges = chain.ranges.length;
@@ -254,7 +254,7 @@ describe("following a token", () => {
       return { statusCode: 201 };
     };
     expect(await sendPushes(h.db, send)).toMatchObject({ events: 1, sent: 1, dropped: 1 });
-    expect(JSON.parse(sent[0].payload)).toMatchObject({ title: "Alpha: Staking opens Friday", url: expect.stringContaining(`/kept/${A}#update-`) });
+    expect(JSON.parse(sent[0].payload)).toMatchObject({ title: "Alpha, Staking opens Friday", url: expect.stringContaining(`/kept/${A}#update-`) });
     expect(followerCount(h.db, A)).toBe(1);
     expect(await sendPushes(h.db, send)).toMatchObject({ events: 0, sent: 0 });
     // An event from two days ago is marked, not sent.

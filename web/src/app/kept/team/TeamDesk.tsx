@@ -34,6 +34,7 @@ interface Wallet {
   id: string;
   wallet: string;
   label: string;
+  source: "team" | "chain";
 }
 interface Update {
   id: string;
@@ -395,7 +396,7 @@ function WalletsPanel({ opened, claimKey, onChange }: PanelProps) {
       <h2 id={`${uid}-title`} className="kept-subtitle">
         Team wallets
       </h2>
-      <p className="muted small">Name the wallets that hold your team&apos;s tokens. Every move of {opened.token.symbol} in or out is read from the chain and shown in public, and followers hear when one sends tokens out.</p>
+      <p className="muted small">Name the wallets that hold your team&apos;s tokens. Every move of {opened.token.symbol} in or out is read from the chain and shown in public, and followers hear when one sends tokens out. Kept also finds wallets on the chain around your launch; those stay listed, and naming one gives it your name.</p>
       {opened.wallets.length ? (
         <ul className="kept-team-list">
           {opened.wallets.map((w) => (
@@ -403,9 +404,13 @@ function WalletsPanel({ opened, claimKey, onChange }: PanelProps) {
               <span className="kept-team-list-main">
                 {w.label} <code>{short(w.wallet)}</code>
               </span>
-              <button type="button" className="text-button" disabled={busy} onClick={() => void change({ remove: [w.id] })}>
-                Remove
-              </button>
+              {w.source === "chain" ? (
+                <span className="small faint">Found on chain</span>
+              ) : (
+                <button type="button" className="text-button" disabled={busy} onClick={() => void change({ remove: [w.id] })}>
+                  Remove
+                </button>
+              )}
             </li>
           ))}
         </ul>

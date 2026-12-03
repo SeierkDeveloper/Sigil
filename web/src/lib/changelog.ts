@@ -14,7 +14,7 @@ export const releases: Release[] = [
     title: "Kept v2, from verified to watched",
     area: "Kept",
     summary:
-      "A verified token on Sigil Kept now shows what its team does after you buy. Teams list their official links, post signed updates and name their team wallets, and anyone can check a link, watch those wallets and follow a token.",
+      "A verified token on Sigil Kept now shows what its team does after you buy. Teams list their official links and post signed updates, and Kept watches the rest by itself: team wallets, including ones it finds on the chain, sales in dollars, falling liquidity and copies. Anyone can check a link and follow a token.",
     items: [
       "Official links: a verified team lists its app, docs, Discord, other contracts and wallets next to the website, X and GitHub it proved at the claim",
       "Check a link at /kept/check, or from the Kept page: paste a link, an X account or an address and see whose official list it is on. A site that only looks close to a team's site is called out",
@@ -22,6 +22,12 @@ export const releases: Release[] = [
       "Team wallets: every move of the token in or out of the wallets a team names, read from the chain every few minutes, with how long each has gone without sending any out",
       "Follow a verified token, with no account: a browser notification when its team posts an update, a team wallet sends tokens out, or a promise breaks. The same news is in the token's feed",
       "A Kept card each month for every verified team, drawn on its page and ready to post: days verified, promises kept, how long its wallets held and its updates",
+      "Team wallets found on the chain: the wallet that created the token, wallets given a large share at launch and the biggest buyers of its first minute, watched like the ones a team names, and a team cannot remove them",
+      "Sales shown as sales: a team wallet's move into the token's trading pool reads as sold, with its value in dollars, and followers hear of it",
+      "Liquidity watch: when a verified token's liquidity falls 30 percent or more within an hour, it shows on the page and followers are told at once",
+      "Copy watch: a new token with the same name or ticker as a verified one is flagged on the real token's page, and followers are told with the real contract",
+      "What Kept saw: every token page lists the updates, sales, liquidity drops, copies and broken promises as they happen",
+      "The Sigil browser extension (0.2.0) marks verified tokens on DexScreener, GeckoTerminal and the explorer, warns on copies, and warns before you use a site that only looks like a verified team's. It checks in your own browser and never sends the sites you visit",
       "Teams open these tools at /kept/team with their claim key. Everything stays free",
     ],
   },

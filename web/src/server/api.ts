@@ -187,7 +187,7 @@ import { frozenAt, notifyAgent } from "./telegram/features";
 import { getClaim, getRecord, getToken, isAddress, lookupToken } from "./kept";
 import { readGrowth } from "./growth";
 import { addPromises, adminState, approveClaim, approvePromise, createClaim, hideToken, keptTick, rejectClaim, rejectPromise, revokeToken, runClaimCheck } from "./keptflow";
-import { checkLink, claimByKey, follow, getUpdate, linksOf, newClaimKey, postUpdate, setLinks, setWallets, unfollow, updatesOf, vapidKeys, walletsOf } from "./keptwatch";
+import { checkLink, claimByKey, follow, getUpdate, linksOf, newClaimKey, officialList, postUpdate, setLinks, setWallets, unfollow, updatesOf, vapidKeys, walletsOf } from "./keptwatch";
 import { promiseView, promisesFor, tokenScore } from "./keptchain";
 import { KEPT_FILE } from "./keptproof";
 import {
@@ -2464,6 +2464,12 @@ route("GET", "kept/tokens/:address", (ctx, [address]) => {
 route("GET", "kept/check", (ctx) => {
   rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
   return json(checkLink(ctx.db, ctx.url.searchParams.get("q") ?? ""), 200, { "access-control-allow-origin": "*" });
+});
+
+// Every verified token's official hosts, links and wallets, and listed copies: what the browser extension checks pages against, on the visitor's own device.
+route("GET", "kept/official", (ctx) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  return json({ at: new Date().toISOString(), ...officialList(ctx.db) }, 200, { "access-control-allow-origin": "*", "cache-control": "public, max-age=300" });
 });
 
 // One update with its signature and the key to check it against.
