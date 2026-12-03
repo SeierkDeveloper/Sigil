@@ -8,7 +8,8 @@ export type Message =
   | { type: "sigil:capture-conversation"; conversation: Conversation }
   | { type: "sigil:save-selection"; tabId: number }
   | { type: "sigil:save-page"; tabId: number }
-  | { type: "sigil:status" };
+  | { type: "sigil:status" }
+  | { type: "sigil:kept-check"; host: string; addresses: string[] };
 
 export type Reply = { ok: true; sent: number; message: string } | { ok: false; error: string };
 
@@ -51,6 +52,11 @@ export function parseMessage(raw: unknown): Message | null {
       return isTabId(raw.tabId) ? { type: raw.type, tabId: raw.tabId } : null;
     case "sigil:status":
       return { type: raw.type };
+    case "sigil:kept-check": {
+      if (typeof raw.host !== "string" || !/^[a-z0-9.-]{1,253}$/i.test(raw.host) || !Array.isArray(raw.addresses) || raw.addresses.length > 100) return null;
+      if (!raw.addresses.every((a) => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a))) return null;
+      return { type: raw.type, host: raw.host.toLowerCase(), addresses: (raw.addresses as string[]).map((a) => a.toLowerCase()) };
+    }
     default:
       return null;
   }

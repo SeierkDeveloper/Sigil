@@ -23,10 +23,15 @@ describe("the unpacked extension", () => {
     expect(files.some((f) => /^https?:/.test(f))).toBe(false);
   });
 
-  it("asks for no access to websites beyond the two chat sites it reads", () => {
+  it("reads conversations only on the chat sites, and runs the Kept check everywhere without sending anything", () => {
     const manifest = JSON.parse(readFileSync(path.join(root, "static", "manifest.json"), "utf8"));
     expect(manifest.host_permissions).toBeUndefined();
-    expect(manifest.content_scripts[0].matches).toEqual(["https://chatgpt.com/*", "https://chat.openai.com/*", "https://claude.ai/*"]);
+    expect(manifest.content_scripts[0]).toMatchObject({ matches: ["https://chatgpt.com/*", "https://chat.openai.com/*", "https://claude.ai/*"], js: ["content.js"] });
+    expect(manifest.content_scripts[1]).toMatchObject({ matches: ["https://*/*"], js: ["kept.js"] });
+    expect(manifest.content_scripts).toHaveLength(2);
     expect(manifest.permissions.sort()).toEqual(["activeTab", "contextMenus", "scripting", "storage"]);
+    // The script that runs on every site talks only to the extension's own worker: no fetch, no beacon, no storage.
+    const kept = readFileSync(path.join(dist, "kept.js"), "utf8");
+    expect(kept).not.toMatch(/\bfetch\(|sendBeacon|XMLHttpRequest|WebSocket|chrome\.storage|localStorage|document\.cookie/);
   });
 });

@@ -1,8 +1,8 @@
 {
   "name": "sigil-extension",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Save the selected text, the current page or a ChatGPT or Claude conversation to your Sigil inbox, encrypted in the browser.",
+  "description": "Save the selected text, the current page or a ChatGPT or Claude conversation to your Sigil inbox, encrypted in the browser. Marks tokens verified on Sigil Kept and warns on copies and lookalike sites.",
   "type": "module",
   "license": "MIT",
   "scripts": {

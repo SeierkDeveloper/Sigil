@@ -38,4 +38,9 @@ forget.addEventListener("click", async () => {
   await show();
 });
 
+// Sigil Kept's page checks: on unless turned off here.
+const kept = document.getElementById("kept") as HTMLInputElement;
+void chrome.storage.local.get("keptOff").then(({ keptOff }) => (kept.checked = keptOff !== true));
+kept.addEventListener("change", () => void chrome.storage.local.set({ keptOff: !kept.checked }));
+
 void show();

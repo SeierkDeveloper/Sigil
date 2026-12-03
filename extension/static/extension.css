@@ -580,3 +580,21 @@ input:focus {
     flex: 1 1 140px;
   }
 }
+
+.options h2 {
+  margin: 28px 0 8px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.options label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+}
+
+.options label.check input {
+  width: auto;
+  margin: 0;
+}
