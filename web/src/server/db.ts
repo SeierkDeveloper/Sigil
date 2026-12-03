@@ -9,6 +9,7 @@ import { trackVersions } from "./versions";
 import { trackHolders } from "./holders";
 import { trackTelegram } from "./telegram/store";
 import { trackKept } from "./kept";
+import { trackKeptWatch } from "./keptwatch";
 import { trackQhooks } from "./keptqhooks";
 
 export type Db = DatabaseSync;
@@ -1098,6 +1099,8 @@ export function openDb(file: string): Db {
   trackTelegram(db);
   // Sigil Kept: listed tokens, claims, promises and their periods, public records, the admin passkey.
   trackKept(db);
+  // Kept v2: official links, signed team updates, team wallets and their moves, events and followers.
+  trackKeptWatch(db);
   // Tokens launched on QHooks, each proved by its launch event, and the rules their pool hooks enforce.
   trackQhooks(db);
   // The last sign-in or vault action of the owner: the legacy plan's heartbeat.
