@@ -4,6 +4,7 @@
 
 import { conversationDrafts, extractPage, pageDraft, selectionDraft, siteOf } from "./capture";
 import { allowedFrom, parseMessage, type Reply } from "./messages";
+import { keptVerdict, parseList, type KeptVerdict, type OfficialList } from "./keptcheck";
 import { chromeStore, send } from "./pairing";
 
 const store = chromeStore();
@@ -70,7 +71,44 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   })();
 });
 
-chrome.runtime.onMessage.addListener((raw, sender, respond: (r: Reply) => void) => {
+// ---- Sigil Kept: the list of verified tokens, fetched from the paired vault's site (or sigilvault.fun) and kept for
+// half an hour. Pages are checked against it here; nothing about the pages visited is ever sent.
+
+const KEPT_DEFAULT = "https://sigilvault.fun";
+const KEPT_TTL = 30 * 60_000;
+let keptCache: { at: number; list: OfficialList } | null = null;
+
+async function keptList(): Promise<OfficialList | null> {
+  if (keptCache && Date.now() - keptCache.at < KEPT_TTL) return keptCache.list;
+  const saved = (await chrome.storage.local.get("keptList")).keptList as { at: number; list: unknown } | undefined;
+  const fromSaved = saved ? parseList(saved.list) : null;
+  if (saved && fromSaved && Date.now() - saved.at < KEPT_TTL) {
+    keptCache = { at: saved.at, list: fromSaved };
+    return fromSaved;
+  }
+  try {
+    const base = (await store.get())?.baseUrl ?? KEPT_DEFAULT;
+    const res = await fetch(`${base}/api/kept/official`, { cache: "no-store" });
+    const list = res.ok ? parseList(await res.json()) : null;
+    if (list) {
+      keptCache = { at: Date.now(), list };
+      await chrome.storage.local.set({ keptList: { at: keptCache.at, list } });
+      return list;
+    }
+  } catch {
+    // Offline: the last list still serves.
+  }
+  return fromSaved;
+}
+
+async function keptCheck(host: string, addresses: string[]): Promise<KeptVerdict> {
+  const { keptOff } = await chrome.storage.local.get("keptOff");
+  if (keptOff === true) return null;
+  const list = await keptList();
+  return list ? keptVerdict(list, host, addresses) : null;
+}
+
+chrome.runtime.onMessage.addListener((raw, sender, respond: (r: Reply | KeptVerdict) => void) => {
   // Only this extension's own parts may ask; never a web page.
   if (sender.id !== chrome.runtime.id) return false;
   const msg = parseMessage(raw);
@@ -80,7 +118,11 @@ chrome.runtime.onMessage.addListener((raw, sender, respond: (r: Reply) => void) 
   }
   void (async () => {
     try {
-      if (msg.type === "sigil:capture-conversation") {
+      if (msg.type === "sigil:kept-check") {
+        // Only the page a tab shows may ask about itself, by its own site name.
+        const tabHost = sender.tab?.url ? new URL(sender.tab.url).hostname.toLowerCase() : "";
+        respond(tabHost && tabHost === msg.host ? await keptCheck(msg.host, msg.addresses) : null);
+      } else if (msg.type === "sigil:capture-conversation") {
         // The conversation must come from a page on the site it claims.
         if (!sender.tab?.url || siteOf(sender.tab.url) !== msg.conversation.site) throw new Error("This conversation did not come from its own site.");
         const drafts = conversationDrafts(msg.conversation);
