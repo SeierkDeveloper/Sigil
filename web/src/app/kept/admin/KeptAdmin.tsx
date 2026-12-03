@@ -192,6 +192,50 @@ function Actions({ act, children }: { act: (path: string, reason?: string) => Pr
   );
 }
 
+/** A fresh claim key for a verified token whose team lost its own. Shown once; the old key stops working. */
+function NewKey({ address }: { address: string }) {
+  const [key, setKey] = useState("");
+  const [error, setError] = useState("");
+  const [sure, setSure] = useState(false);
+  if (key) {
+    return (
+      <div className="kept-admin-newkey">
+        <p className="small muted">New claim key, shown only now. Hand it to the team. The old key no longer works.</p>
+        <code className="kept-admin-key">{key}</code>
+      </div>
+    );
+  }
+  return (
+    <div className="kept-admin-newkey">
+      {sure ? (
+        <div className="row">
+          <button
+            type="button"
+            className="button button-small"
+            onClick={async () => {
+              try {
+                setKey((await call<{ key: string }>(`tokens/${address}/rekey`, {})).key);
+              } catch (err) {
+                setError((err as Error).message);
+              }
+            }}
+          >
+            Replace the claim key
+          </button>
+          <button type="button" className="text-button small" onClick={() => setSure(false)}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <button type="button" className="text-button small" onClick={() => setSure(true)}>
+          New claim key
+        </button>
+      )}
+      {error ? <p className="small">{error}</p> : null}
+    </div>
+  );
+}
+
 export function KeptAdmin() {
   const [state, setState] = useState<State | null>(null);
   const [phase, setPhase] = useState<"loading" | "signin" | "off" | "in">("loading");
@@ -379,6 +423,7 @@ export function KeptAdmin() {
                 </>
               )}
             </Actions>
+            <NewKey address={token.address} />
           </article>
         ))}
       </section>
