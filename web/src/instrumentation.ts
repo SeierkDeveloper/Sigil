@@ -136,6 +136,11 @@ export async function register() {
       void keptTick(db)
         .then((summary) => summary && console.log(`[sigil] kept: ${summary}`))
         .catch((err) => console.error("[sigil] kept round failed", err));
+      // Kept v2, every few minutes: team wallets read from the chain, broken promises, and followers told of each.
+      void import("./server/keptwatch")
+        .then((m) => m.keptWatchTick(db))
+        .then((summary) => summary && console.log(`[sigil] kept watch: ${summary}`))
+        .catch((err) => console.error("[sigil] kept watch round failed", err));
       // Tokens launched on QHooks, every five minutes: each proved by its launch event, its rules read from the chain.
       void qhooksTick(db)
         .then((summary) => summary && console.log(`[sigil] kept: ${summary}`))

@@ -187,6 +187,7 @@ import { frozenAt, notifyAgent } from "./telegram/features";
 import { getClaim, getRecord, getToken, isAddress, lookupToken } from "./kept";
 import { readGrowth } from "./growth";
 import { addPromises, adminState, approveClaim, approvePromise, createClaim, hideToken, keptTick, rejectClaim, rejectPromise, revokeToken, runClaimCheck } from "./keptflow";
+import { checkLink, claimByKey, follow, getUpdate, linksOf, newClaimKey, postUpdate, setLinks, setWallets, unfollow, updatesOf, vapidKeys, walletsOf } from "./keptwatch";
 import { promiseView, promisesFor, tokenScore } from "./keptchain";
 import { KEPT_FILE } from "./keptproof";
 import {
@@ -2453,7 +2454,80 @@ route("GET", "kept/tokens/:address", (ctx, [address]) => {
   const token = getToken(ctx.db, keptAddress(address));
   if (!token || token.hidden) throw new HttpError(404, "That token is not in Sigil Kept.", "kept_unknown");
   const promises = token.verified ? promisesFor(ctx.db, token.address).map((p) => promiseView(ctx.db, p)) : [];
-  return json({ token, score: tokenScore(ctx.db, token.address), promises }, 200, { "access-control-allow-origin": "*" });
+  const v2 = token.verified ? { links: linksOf(ctx.db, token.address), wallets: walletsOf(ctx.db, token.address), updates: updatesOf(ctx.db, token.address, 20) } : { links: [], wallets: [], updates: [] };
+  return json({ token, score: tokenScore(ctx.db, token.address), promises, ...v2 }, 200, { "access-control-allow-origin": "*" });
+});
+
+// ---- Kept v2: the link check, a team's own page tools, signed updates, and following a token
+
+// Whose official list a pasted link or address is on.
+route("GET", "kept/check", (ctx) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  return json(checkLink(ctx.db, ctx.url.searchParams.get("q") ?? ""), 200, { "access-control-allow-origin": "*" });
+});
+
+// One update with its signature and the key to check it against.
+route("GET", "kept/updates/:id", (ctx, [updateId]) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  const u = getUpdate(ctx.db, updateId);
+  if (!u) throw new HttpError(404, "That update was not found.", "kept_no_update");
+  return json({ statement: u.statement, signature: u.signature, record: u.recordId, message: "sigil-kept-update-v1\\n + canonical JSON of statement, Ed25519" }, 200, { "access-control-allow-origin": "*" });
+});
+
+const teamShape = z.object({ address: z.string().max(64), key: z.string().max(100) });
+
+// A team opens its tools with its claim key (nothing is written).
+route("POST", "kept/team/open", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`kept-team:${clientIp(ctx.req)}`, 30, 15 * 60_000);
+  const body = parse(teamShape, await readJson(ctx.req, 8 * KB));
+  const { token } = claimByKey(ctx.db, keptAddress(body.address), body.key);
+  return json({ token, links: linksOf(ctx.db, token.address), wallets: walletsOf(ctx.db, token.address), updates: updatesOf(ctx.db, token.address, 20) });
+});
+
+route("POST", "kept/team/links", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`kept-team-write:${clientIp(ctx.req)}`, 20, 3_600_000);
+  const body = parse(
+    teamShape.extend({ add: z.array(z.object({ kind: z.string().max(20), value: z.string().max(300), label: z.string().max(100).optional() })).max(10).optional(), remove: z.array(z.string().max(64)).max(20).optional() }),
+    await readJson(ctx.req, 32 * KB),
+  );
+  return json({ links: await setLinks(ctx.db, { ...body, address: keptAddress(body.address) }) });
+});
+
+route("POST", "kept/team/wallets", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`kept-team-write:${clientIp(ctx.req)}`, 20, 3_600_000);
+  const body = parse(
+    teamShape.extend({ add: z.array(z.object({ wallet: z.string().max(64), label: z.string().max(100).optional() })).max(10).optional(), remove: z.array(z.string().max(64)).max(20).optional() }),
+    await readJson(ctx.req, 16 * KB),
+  );
+  return json({ wallets: await setWallets(ctx.db, { ...body, address: keptAddress(body.address) }) });
+});
+
+route("POST", "kept/team/updates", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`kept-team-write:${clientIp(ctx.req)}`, 20, 3_600_000);
+  const body = parse(teamShape.extend({ statement: z.record(z.string(), z.unknown()), signature: z.string().max(200) }), await readJson(ctx.req, 16 * KB));
+  const update = await postUpdate(ctx.db, { ...body, address: keptAddress(body.address) });
+  return json({ update }, 201);
+});
+
+// Following: the server's public push key, then a browser's push subscription for one token.
+route("GET", "kept/push-key", (ctx) => json({ publicKey: vapidKeys(ctx.db).publicKey }));
+
+route("POST", "kept/follow", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`kept-follow:${clientIp(ctx.req)}`, 60, 3_600_000);
+  const body = parse(z.object({ address: z.string().max(64), subscription: z.unknown() }), await readJson(ctx.req, 8 * KB));
+  return json(follow(ctx.db, keptAddress(body.address), body.subscription));
+});
+
+route("POST", "kept/unfollow", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`kept-follow:${clientIp(ctx.req)}`, 60, 3_600_000);
+  const body = parse(z.object({ address: z.string().max(64), endpoint: z.string().max(1000) }), await readJson(ctx.req, 8 * KB));
+  return json(unfollow(ctx.db, keptAddress(body.address), body.endpoint));
 });
 
 // The admin: the code first, then the one passkey (registered at the first sign-in with the right code).
@@ -2523,6 +2597,10 @@ route("POST", "kept/admin/promises/:id/approve", (ctx, [promiseId]) => {
 route("POST", "kept/admin/promises/:id/reject", async (ctx, [promiseId]) => {
   assertAdmin(ctx.db, ctx.req);
   return json({ promise: rejectPromise(ctx.db, promiseId, await reasonBody(ctx)) });
+});
+route("POST", "kept/admin/tokens/:address/rekey", (ctx, [address]) => {
+  assertAdmin(ctx.db, ctx.req);
+  return json(newClaimKey(ctx.db, keptAddress(address)));
 });
 route("POST", "kept/admin/tokens/:address/revoke", async (ctx, [address]) => {
   assertAdmin(ctx.db, ctx.req);
