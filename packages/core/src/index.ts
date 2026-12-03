@@ -39,6 +39,7 @@ export * from "./proofrequest";
 export * from "./history";
 export * from "./scoreproof";
 export * from "./keptsign";
+export * from "./keptlinks";
 export * from "./emergency";
 export * from "./agreement";
 export * from "./pack";
