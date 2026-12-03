@@ -241,7 +241,7 @@ test("a token is listed, claimed, approved and its burn promise kept on the chai
   await expect(v.getByRole("button", { name: "Download the card" })).toBeEnabled();
   const feed = await v.request.get(`/kept/${TOKEN}/feed.xml`);
   expect(feed.status()).toBe(200);
-  expect(await feed.text()).toContain("Kept Test Coin: Staking opens Friday");
+  expect(await feed.text()).toContain("Kept Test Coin, Staking opens Friday");
   await v.goto("/kept/check?q=" + encodeURIComponent("discord.gg/KtcTeam"));
   await expect(v.locator(".kept-check-verdict")).toHaveText("On a verified team's official list");
   await expect(v.locator(".kept-check-row")).toContainText("Kept Test Coin");

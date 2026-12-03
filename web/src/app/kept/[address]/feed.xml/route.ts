@@ -33,7 +33,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ address
 <feed xmlns="http://www.w3.org/2005/Atom">
   <id>${esc(`${page}/feed.xml`)}</id>
   <title>${esc(`${token.name} (${token.symbol}) on Sigil Kept`)}</title>
-  <subtitle>Team updates, team wallets sending tokens out, and broken promises.</subtitle>
+  <subtitle>Team updates, team wallets selling or sending tokens out, liquidity drops, copies of the token and broken promises.</subtitle>
   <link rel="self" href="${esc(`${page}/feed.xml`)}"/>
   <link href="${esc(page)}"/>
   <updated>${updated}</updated>
