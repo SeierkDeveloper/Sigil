@@ -39,6 +39,21 @@ const how = [
     title: "Promises are checked on the chain",
     text: "Burns, payouts, holdings and releases are checked every hour, with a link to each transaction. Each result is sealed and cannot be changed later.",
   },
+  {
+    label: "Anyone",
+    title: "Any link can be checked",
+    text: "A verified team lists its official links, contracts and wallets. Paste a link or an address into the check and see whose list it is on, or that it only looks close.",
+  },
+  {
+    label: "In public",
+    title: "Updates are signed, wallets watched",
+    text: "Teams post updates signed with their own key and sealed. Every move of their token in or out of the team wallets they name is read from the chain.",
+  },
+  {
+    label: "No account",
+    title: "Follow a token, post its card",
+    text: "Follow a verified token and hear the moment its team posts, a team wallet sends tokens out, or a promise breaks. Each month every team gets a Kept card to post.",
+  },
 ];
 
 /** Page numbers to show: the first, the last, and two either side of the current one. */
@@ -144,6 +159,27 @@ export default async function KeptPage({ searchParams }: { searchParams: Search 
           </div>
           </section>
         ) : null}
+
+        <section className="page-section" id="check" aria-labelledby="check-title">
+          <div className="kept-check-band">
+            <div>
+              <h2 id="check-title" className="section-title">
+                Is this link official?
+              </h2>
+              <p className="muted">Paste a link, an X account or an address. Kept checks it against every verified team&apos;s official list.</p>
+            </div>
+            <form className="kept-search kept-check-form" action="/kept/check" method="get" role="search">
+              <label className="visually-hidden" htmlFor="kept-check-home">
+                Link or address
+              </label>
+              <SearchIcon />
+              <input id="kept-check-home" name="q" className="input" placeholder="https://, @name or 0x" spellCheck={false} autoComplete="off" />
+              <button type="submit" className="button button-primary">
+                Check
+              </button>
+            </form>
+          </div>
+        </section>
 
         <section className="page-section kept-list" id="tokens" aria-labelledby="list-title">
           <div className="kept-section-head">
