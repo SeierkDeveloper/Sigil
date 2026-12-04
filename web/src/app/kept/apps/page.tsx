@@ -98,7 +98,7 @@ export default function KeptAppsPage() {
               <a href={EXTENSION_ZIP} download>
                 Download the extension
               </a>{" "}
-              and unzip it. On a computer, in Chrome, Brave or Edge: browser extensions do not run on phones.
+              and unzip it. It works on a computer, in Chrome, Brave or Edge. Browser extensions do not run on phones.
             </li>
             <li>
               Open <code>chrome://extensions</code>, turn on Developer mode, choose Load unpacked and pick the unzipped folder.
