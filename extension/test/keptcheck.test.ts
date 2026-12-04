@@ -13,6 +13,44 @@ const list: OfficialList = parseList({
   copies: [{ address: COPY, of: REAL }],
 })!;
 
+const NOW = Date.parse("2026-12-04T12:00:00.000Z");
+const OTHER = "0x4444444444444444444444444444444444444444";
+const LISTED = "0x5555555555555555555555555555555555555555";
+const watched: OfficialList = parseList({
+  at: "2026-12-04T12:00:00.000Z",
+  tokens: [
+    { address: REAL, name: "Alpha", symbol: "ALP", hosts: [], pools: [], alerts: [{ kind: "sold", title: "Alpha, team wallet sold ALP", at: NOW - 2 * 3_600_000 }] },
+    { address: OTHER, name: "Beta", symbol: "BET", hosts: [], alerts: [{ kind: "broken", title: "Beta, a promise broke", at: NOW - 9 * 86_400_000 }, { kind: "bogus", title: "x", at: NOW }] },
+  ],
+  copies: [],
+  unclaimed: [LISTED, "not an address"],
+})!;
+
+describe("Kept for apps in the extension", () => {
+  it("shows a verified token's warning of the last week, and drops older or unknown ones", () => {
+    expect(keptVerdict(watched, "dexscreener.com", [REAL], NOW)).toMatchObject({ kind: "warning", token: { symbol: "ALP" }, alert: { kind: "sold" } });
+    expect(keptVerdict(watched, "dexscreener.com", [OTHER], NOW)).toMatchObject({ kind: "verified", token: { symbol: "BET" } });
+    expect(watched.tokens[1].alerts).toHaveLength(1);
+  });
+
+  it("reads FOMO's token pages", () => {
+    expect(keptVerdict(watched, "fomo.family", [REAL], NOW)).toMatchObject({ kind: "warning" });
+  });
+
+  it("says when a page is about one token its team has not claimed, never on a list of them", () => {
+    expect(watched.unclaimed).toEqual([LISTED]);
+    expect(keptVerdict(watched, "dexscreener.com", [LISTED, "0x9999999999999999999999999999999999999999"], NOW)).toEqual({ kind: "unclaimed", address: LISTED });
+    const two = parseList({ at: "", tokens: [], copies: [], unclaimed: [LISTED, COPY] })!;
+    expect(keptVerdict(two, "dexscreener.com", [LISTED, COPY], NOW)).toBeNull();
+    expect(keptVerdict(watched, "alpha-news.example", [LISTED], NOW)).toBeNull();
+  });
+
+  it("still reads a list from before warnings and unclaimed tokens", () => {
+    expect(keptVerdict(list, "dexscreener.com", [REAL], NOW)).toMatchObject({ kind: "verified" });
+    expect(list.unclaimed).toEqual([]);
+  });
+});
+
 describe("the Kept check in the browser", () => {
   it("marks a verified token on a market page, by its contract or its pool", () => {
     expect(keptVerdict(list, "dexscreener.com", [REAL])).toMatchObject({ kind: "verified", token: { name: "Alpha" } });

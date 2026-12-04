@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Sigil",
-  "version": "0.2.0",
-  "description": "Save the selected text, the current page or a ChatGPT or Claude conversation to your Sigil inbox, encrypted in the browser. Marks tokens verified on Sigil Kept and warns on copies and lookalike sites.",
+  "version": "0.3.0",
+  "description": "Save the selected text, the current page or a ChatGPT or Claude conversation to your Sigil inbox, encrypted in the browser. Marks tokens verified on Sigil Kept, shows their warnings of the last week, and warns on copies and lookalike sites.",
   "permissions": [
     "contextMenus",
     "storage",

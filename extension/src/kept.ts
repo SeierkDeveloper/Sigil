@@ -1,7 +1,8 @@
 // Runs on every https page, in the top frame only. On a market page (DexScreener, GeckoTerminal, the
 // explorer) it reads the token addresses the page names; elsewhere only the site's name. It asks the
 // extension's own background worker, which checks them against Sigil Kept's list of verified tokens right
-// here in the browser, and shows a small note: a verified token, a copy of one, or a site that only looks
+// here in the browser, and shows a small note: a verified token, a warning of the last week (a team wallet sold,
+// liquidity fell, a promise broke), a copy of one, a token its team has not claimed yet, or a site that only looks
 // like a verified team's site. Nothing about the page leaves this device.
 
 import { isMarketHost, pageAddresses, type KeptVerdict } from "./keptcheck";
@@ -11,21 +12,27 @@ const HOST_ID = "sigil-kept-note";
 function render(v: KeptVerdict) {
   document.getElementById(HOST_ID)?.remove();
   if (!v) return;
-  const warn = v.kind === "copy" || v.kind === "lookalike";
+  const warn = v.kind === "copy" || v.kind === "lookalike" || v.kind === "warning";
+  const quiet = v.kind === "unclaimed";
   const host = document.createElement("div");
   host.id = HOST_ID;
   host.style.cssText = warn ? "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483646;" : "position:fixed;left:16px;bottom:16px;z-index:2147483646;";
   const root = host.attachShadow({ mode: "closed" });
-  const name = `${v.token.name} (${v.token.symbol})`;
+  const name = v.kind === "unclaimed" ? "" : `${v.token.name} (${v.token.symbol})`;
   const short = (a: string) => `${a.slice(0, 6)}...${a.slice(-4)}`;
   const text =
     v.kind === "copy"
       ? `Not the verified ${name}. The verified contract is ${short(v.token.address)}.`
       : v.kind === "lookalike"
         ? `This site only looks like ${v.official}, the official site of ${name}.`
-        : v.kind === "verified"
-          ? `${name} is verified on Sigil Kept.`
-          : `The official site of ${name}, verified on Sigil Kept.`;
+        : v.kind === "warning"
+          ? `${name} is verified on Sigil Kept. ${v.alert.title.replace(/^[^,]+,\s*/, "").replace(/^./, (c) => c.toUpperCase())} ${ago(v.alert.at)}.`
+          : v.kind === "verified"
+            ? `${name} is verified on Sigil Kept.`
+            : v.kind === "unclaimed"
+              ? "This token's team has not claimed it on Sigil Kept yet."
+              : `The official site of ${name}, verified on Sigil Kept.`;
+  const page = v.kind === "unclaimed" ? v.address : v.token.address;
   root.innerHTML = `
     <style>
       :host { all: initial; }
@@ -37,10 +44,18 @@ function render(v: KeptVerdict) {
     </style>
     <div class="note" role="${warn ? "alert" : "status"}"><span class="mark"></span><span class="text"></span><a class="link" target="_blank" rel="noopener noreferrer">Kept</a><button type="button" aria-label="Close">Close</button></div>`;
   root.querySelector(".text")!.textContent = text;
-  (root.querySelector(".link") as HTMLAnchorElement).href = `https://sigilvault.fun/kept/${v.token.address}`;
+  (root.querySelector(".link") as HTMLAnchorElement).href = `https://sigilvault.fun/kept/${page}`;
   root.querySelector("button")!.addEventListener("click", () => host.remove());
   document.documentElement.appendChild(host);
-  if (!warn) setTimeout(() => host.remove(), 8_000);
+  if (!warn) setTimeout(() => host.remove(), quiet ? 5_000 : 8_000);
+}
+
+function ago(at: number): string {
+  const h = Math.max(0, Math.round((Date.now() - at) / 3_600_000));
+  if (h < 1) return "within the hour";
+  if (h < 24) return `${h} hour${h === 1 ? "" : "s"} ago`;
+  const d = Math.round(h / 24);
+  return `${d} day${d === 1 ? "" : "s"} ago`;
 }
 
 let last = "";
