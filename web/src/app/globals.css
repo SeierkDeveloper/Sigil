@@ -2658,6 +2658,20 @@ a.button:hover svg:last-child {
   line-height: 1.55;
 }
 
+/* The token page's list of burns: every burn, in a box of its own that scrolls, so the page keeps its length. */
+.burns-scroll {
+  max-height: 34rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.burns-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: linear-gradient(rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0.025)), var(--color-surface);
+}
+
 .table td:first-child {
   color: var(--color-text);
 }

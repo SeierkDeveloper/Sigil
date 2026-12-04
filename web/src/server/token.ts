@@ -77,14 +77,14 @@ let cache: { at: number; state: TokenState } | null = null;
 let refreshing: Promise<TokenState> | null = null;
 let scanning: Promise<void> | null = null;
 // Burns never change once mined, so each block range is read once, newest first: the blocks since the last look
-// (up to hi), then further back (from lo down) until every burn the pot counts is listed, or the newest KEEP are.
+// (up to hi), then further back (from lo down) until every burn the pot counts is listed.
 // Progress is kept after every step, so a slow or failing chain node never sends the scan back to the start.
 const scan = { hi: -1n, lo: -1n, burns: [] as Burn[], done: false };
 const blockTimes = new Map<bigint, number>();
 let devBurn: Burn | null | undefined;
 const FRESH_MS = 60_000;
 const FIRST_WAIT_MS = 4_000;
-const KEEP = 50;
+const KEEP = Number.POSITIVE_INFINITY; // every burn, back to the first
 
 const withBurns = (state: TokenState): TokenState => ({
   ...state,
