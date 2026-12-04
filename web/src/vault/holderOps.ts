@@ -13,7 +13,7 @@ export type Tier = keyof typeof TIER_NAME;
 
 /** What each tier gives, in the order shown. Kept in step with server/holders.ts. */
 export const TIERS: { tier: Tier; min: number; perks: string[] }[] = [
-  { tier: "bearer", min: 1_000_000, perks: ["10 included AI answers a day in Ask and your AI self, no API key needed", "The holder mark on your public AI self page and ask links", "Sigil Pass: other apps check your tier and give you perks of their own"] },
+  { tier: "bearer", min: 1_000_000, perks: ["10 included AI answers a day in Ask and your AI self, no API key needed", "The holder mark on your public AI self page and ask links", "Sigil Pass: other apps check your tier and give you perks of their own", "Also yours with 1,000,000 $PAPA, from our partner Paparazzi"] },
   { tier: "keeper", min: 5_000_000, perks: ["30 included AI answers a day", "The holder mark", "Sigil Pass"] },
   {
     tier: "warden",
@@ -21,6 +21,9 @@ export const TIERS: { tier: Tier; min: number; perks: string[] }[] = [
     perks: ["75 included AI answers a day", "A short handle of 3 or 4 letters for your public AI self", "Each day's reads of your vault anchored on chain", "The Warden mark", "Sigil Pass"],
   },
 ];
+
+/** Partners whose token gives a tier, by id. Kept in step with server/holders.ts. */
+export const PARTNER_NAME: Record<string, string> = { papa: "$PAPA, from our partner Paparazzi" };
 
 /** The label the vault shows for a model that is an included answer. */
 export const INCLUDED_MODEL = "included";
@@ -78,6 +81,7 @@ export interface HolderPreview {
   address: string;
   balance: number | null;
   tier: Tier | null;
+  partner?: string | null;
   answersPerDay: number;
   hasVault: boolean;
   linkedElsewhere: boolean;

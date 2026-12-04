@@ -6,6 +6,9 @@
 //   Keeper  5,000,000 or more    30 a day, the holder mark
 //   Warden 10,000,000 or more    75 a day, a 3 or 4 letter handle, the day's reads anchored on chain, the Warden mark
 //
+// Partner tokens: a wallet that holds enough of a partner's token gets that
+// partner's tier too (1,000,000 $PAPA gives Bearer). The higher of the two counts.
+//
 // Included answers: a holder without a model key of their own asks through this
 // node, which calls the model with the node's key and keeps nothing of the
 // question or the answer (only a count and the token usage, for the bill). A
@@ -49,6 +52,33 @@ export const RECHECK_MS = 24 * 3600_000;
 export function tierFor(balance: number): Tier | null {
   for (const [tier, min] of TIER_MIN) if (balance >= min) return tier;
   return null;
+}
+
+/** Partners whose holders get a Sigil tier: whole tokens of their token held in the linked wallet. */
+export interface Partner {
+  id: string;
+  name: string;
+  symbol: string;
+  token: Address;
+  min: number;
+  tier: Tier;
+}
+
+export const PARTNERS: Partner[] = [
+  { id: "papa", name: "Paparazzi", symbol: "$PAPA", token: "0x8adb88f79c991d572d82144ae6ca8516df2420fc", min: 1_000_000, tier: "bearer" },
+];
+
+export function partnerById(id: string | null | undefined): Partner | null {
+  return PARTNERS.find((p) => p.id === id) ?? null;
+}
+
+/** The tier a wallet gets: the higher of its own balance's tier and its partner's tier. */
+export function tierWith(balance: number, partner: string | null): Tier | null {
+  const own = tierFor(balance);
+  const via = partnerById(partner)?.tier ?? null;
+  if (!own) return via;
+  if (!via) return own;
+  return TIER_RANK[via] > TIER_RANK[own] ? via : own;
 }
 
 // ---------------------------------------------------------------- tables
@@ -153,6 +183,39 @@ export function setBalanceReader(fn: BalanceReader | null): void {
   readBalance = fn ?? chainBalance;
 }
 
+/** The partner whose token this wallet holds enough of, or null. */
+export type PartnerReader = (address: Address) => Promise<string | null>;
+
+const chainPartner: PartnerReader = async (address) => {
+  const c = tokenConfig();
+  if (!c.rpc || PARTNERS.length === 0) return null;
+  const client = createPublicClient({ transport: http(c.rpc) });
+  for (const p of PARTNERS) {
+    const [raw, decimals] = await Promise.all([
+      client.readContract({ address: p.token, abi: ERC20, functionName: "balanceOf", args: [address] }),
+      client.readContract({ address: p.token, abi: ERC20, functionName: "decimals" }).catch(() => 18),
+    ]);
+    if (Number(formatUnits(raw, Number(decimals))) >= p.min) return p.id;
+  }
+  return null;
+};
+
+let readPartnerOf: PartnerReader = devTools() && process.env.SIGIL_HOLDER_TEST_BALANCES ? async () => null : chainPartner;
+
+/** Tests read partner holdings from a table instead of a chain. */
+export function setPartnerReader(fn: PartnerReader | null): void {
+  readPartnerOf = fn ?? chainPartner;
+}
+
+/** A partner token that cannot be read right now counts as not held; it is read again with the balance. */
+async function readPartner(address: Address): Promise<string | null> {
+  try {
+    return await readPartnerOf(address);
+  } catch {
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------- linking a wallet
 
 const today = (at = new Date()) => at.toISOString().slice(0, 10);
@@ -178,8 +241,8 @@ export function holderChallenge(db: Db, userId: string, address: string): { chal
 export async function linkHolder(db: Db, userId: string, input: { challengeId: string; address: string; signature: string }, at = new Date()): Promise<HolderStatus> {
   const addr = await signedBy(db, "holder", userId, input);
   assertFree(db, userId, addr);
-  const balance = await readBalance(addr as Address);
-  storeLink(db, userId, addr, balance, at, at);
+  const [balance, partner] = await Promise.all([readBalance(addr as Address), readPartner(addr as Address)]);
+  storeLink(db, userId, addr, balance, partner, at, at);
   return holderStatus(db, userId, at);
 }
 
@@ -197,6 +260,8 @@ export interface HolderPreview {
   /** null when the balance could not be read right now; the tier is read again after linking. */
   balance: number | null;
   tier: Tier | null;
+  /** The partner whose token gives the tier, when it is not the wallet's own balance. */
+  partner: string | null;
   answersPerDay: number;
   /** A vault already opens with this wallet: sign in instead of making one. */
   hasVault: boolean;
@@ -221,17 +286,18 @@ export async function previewHolder(db: Db, input: { challengeId: string; addres
   } catch {
     // The chain did not answer, or the token is not set up here: the tier is read again after linking.
   }
-  const tier = balance == null ? null : tierFor(balance);
+  const partner = await readPartner(addr as Address);
+  const tier = tierWith(balance ?? 0, partner);
   const hasVault = !!db.prepare("SELECT 1 FROM keyslots WHERE kind = 'wallet' AND lower(ref) = ?").get(addr);
   const linkedElsewhere = !!db.prepare("SELECT 1 FROM holder_links WHERE address = ?").get(addr);
-  const proof = saveChallenge(db, `${addr}|${balance ?? ""}`, "holder-proof", null, PROOF_MS);
-  return { address: addr, balance, tier, answersPerDay: tier ? ANSWERS_PER_DAY[tier] : 0, hasVault, linkedElsewhere, proof };
+  const proof = saveChallenge(db, `${addr}|${balance ?? ""}|${partner ?? ""}`, "holder-proof", null, PROOF_MS);
+  return { address: addr, balance, tier, partner: partnerFor(balance ?? 0, partner), answersPerDay: tier ? ANSWERS_PER_DAY[tier] : 0, hasVault, linkedElsewhere, proof };
 }
 
 /** Links the previewed wallet to the vault just made, with no second signature. */
 export async function claimHolder(db: Db, userId: string, proof: string, at = new Date()): Promise<HolderStatus> {
   const c = takeChallenge(db, proof, "holder-proof");
-  const [addr, seen] = c.challenge.split("|");
+  const [addr, seen, seenPartner] = c.challenge.split("|");
   assertFree(db, userId, addr);
   let balance: number | null = null;
   try {
@@ -239,8 +305,9 @@ export async function claimHolder(db: Db, userId: string, proof: string, at = ne
   } catch {
     balance = seen ? Number(seen) : null;
   }
+  const partner = (await readPartner(addr as Address)) ?? (partnerById(seenPartner) ? seenPartner : null);
   // A balance that could not be read is read again on the next daily round.
-  storeLink(db, userId, addr, balance ?? 0, balance == null ? new Date(0) : at, at);
+  storeLink(db, userId, addr, balance ?? 0, partner, balance == null ? new Date(0) : at, at);
   return holderStatus(db, userId, at);
 }
 
@@ -264,13 +331,21 @@ function assertFree(db: Db, userId: string, addr: string): void {
   if (other && String(other.user_id) !== userId) throw new HttpError(409, "That wallet is already linked to another vault. Unlink it there first.", "wallet_taken");
 }
 
-function storeLink(db: Db, userId: string, addr: string, balance: number, checkedAt: Date, at: Date): void {
+function storeLink(db: Db, userId: string, addr: string, balance: number, partner: string | null, checkedAt: Date, at: Date): void {
   assertFree(db, userId, addr);
   const iso = at.toISOString();
   db.prepare(
-    `INSERT INTO holder_links (user_id, address, balance, tier, linked_at, checked_at) VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT (user_id) DO UPDATE SET address = excluded.address, balance = excluded.balance, tier = excluded.tier, linked_at = excluded.linked_at, checked_at = excluded.checked_at`,
-  ).run(userId, addr, balance, tierFor(balance), iso, checkedAt.toISOString());
+    `INSERT INTO holder_links (user_id, address, balance, tier, partner, linked_at, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (user_id) DO UPDATE SET address = excluded.address, balance = excluded.balance, tier = excluded.tier, partner = excluded.partner, linked_at = excluded.linked_at, checked_at = excluded.checked_at`,
+  ).run(userId, addr, balance, tierWith(balance, partner), partner, iso, checkedAt.toISOString());
+}
+
+/** The partner to name: only when its tier is higher than the wallet's own balance gives. */
+function partnerFor(balance: number, partner: string | null): string | null {
+  const p = partnerById(partner);
+  if (!p) return null;
+  const own = tierFor(balance);
+  return !own || TIER_RANK[p.tier] > TIER_RANK[own] ? p.id : null;
 }
 
 export function unlinkHolder(db: Db, userId: string): void {
@@ -283,8 +358,8 @@ export function unlinkHolder(db: Db, userId: string): void {
 export async function refreshHolder(db: Db, userId: string, at = new Date()): Promise<HolderStatus> {
   const r = db.prepare("SELECT address FROM holder_links WHERE user_id = ?").get(userId) as Row | undefined;
   if (r) {
-    const balance = await readBalance(String(r.address) as Address);
-    db.prepare("UPDATE holder_links SET balance = ?, tier = ?, checked_at = ? WHERE user_id = ?").run(balance, tierFor(balance), at.toISOString(), userId);
+    const [balance, partner] = await Promise.all([readBalance(String(r.address) as Address), readPartner(String(r.address) as Address)]);
+    db.prepare("UPDATE holder_links SET balance = ?, tier = ?, partner = ?, checked_at = ? WHERE user_id = ?").run(balance, tierWith(balance, partner), partner, at.toISOString(), userId);
   }
   return holderStatus(db, userId, at);
 }
@@ -295,8 +370,8 @@ export async function holderTick(db: Db, at = new Date()): Promise<number> {
   let n = 0;
   for (const r of due) {
     try {
-      const balance = await readBalance(String(r.address) as Address);
-      db.prepare("UPDATE holder_links SET balance = ?, tier = ?, checked_at = ? WHERE user_id = ?").run(balance, tierFor(balance), at.toISOString(), String(r.user_id));
+      const [balance, partner] = await Promise.all([readBalance(String(r.address) as Address), readPartner(String(r.address) as Address)]);
+      db.prepare("UPDATE holder_links SET balance = ?, tier = ?, partner = ?, checked_at = ? WHERE user_id = ?").run(balance, tierWith(balance, partner), partner, at.toISOString(), String(r.user_id));
       n++;
     } catch {
       // The chain did not answer; this wallet is tried again on the next tick.
@@ -312,6 +387,8 @@ export interface HolderStatus {
   address: string | null;
   balance: number;
   tier: Tier | null;
+  /** The partner whose token gives the tier, when it is not the wallet's own balance. */
+  partner: string | null;
   answersPerDay: number;
   answersUsedToday: number;
   /** Whether this node offers included answers at all (it has a model key for them). */
@@ -340,6 +417,7 @@ export function holderStatus(db: Db, userId: string, at = new Date()): HolderSta
     address: r ? String(r.address) : null,
     balance: r ? Number(r.balance) : 0,
     tier,
+    partner: r ? partnerFor(Number(r.balance), r.partner ? String(r.partner) : null) : null,
     answersPerDay: tier ? ANSWERS_PER_DAY[tier] : 0,
     answersUsedToday: Number(used?.used ?? 0),
     includedOn: !!answerSettings().apiKey || (devTools() && !!process.env.SIGIL_ANSWERS_STANDIN),

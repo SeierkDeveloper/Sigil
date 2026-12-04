@@ -314,6 +314,8 @@ export interface HolderView {
   address: string | null;
   balance: number;
   tier: "bearer" | "keeper" | "warden" | null;
+  /** The partner whose token gives the tier, when it is not the wallet's own balance. */
+  partner?: string | null;
   answersPerDay: number;
   answersUsedToday: number;
   includedOn: boolean;

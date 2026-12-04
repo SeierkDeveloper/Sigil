@@ -10,18 +10,21 @@ import type { ModelCaller, ModelRequest } from "@sigil/core";
 import { dumpDb, harness, signedUp, type Harness } from "./helpers";
 import * as ops from "../src/vault/ops";
 import * as holderOps from "../src/vault/holderOps";
-import { setAnchorSender, setAnswerModel, setBalanceReader, holderTick, wardenAnchorTick, tierFor } from "../src/server/holders";
+import { setAnchorSender, setAnswerModel, setBalanceReader, setPartnerReader, holderTick, wardenAnchorTick, tierFor, tierWith } from "../src/server/holders";
 
 const CANARY = "CANARY-included-question-4m";
 let h: Harness;
 const balances = new Map<string, number>();
+const partners = new Map<string, string>();
 const asked: ModelRequest[] = [];
 
 beforeEach(() => {
   h = harness();
   balances.clear();
+  partners.clear();
   asked.length = 0;
   setBalanceReader(async (a) => balances.get(a.toLowerCase()) ?? 0);
+  setPartnerReader(async (a) => partners.get(a.toLowerCase()) ?? null);
   setAnswerModel(
     (): ModelCaller => ({
       provider: "anthropic",
@@ -36,14 +39,16 @@ beforeEach(() => {
 });
 afterEach(() => {
   setBalanceReader(null);
+  setPartnerReader(null);
   setAnswerModel(null);
   setAnchorSender(undefined);
 });
 
-async function holder(tokens: number) {
+async function holder(tokens: number, partner?: string) {
   const s = await signedUp(h);
   const account = privateKeyToAccount(generatePrivateKey());
   balances.set(account.address.toLowerCase(), tokens);
+  if (partner) partners.set(account.address.toLowerCase(), partner);
   const { challengeId, message } = await s.b.api.post<{ challengeId: string; message: string }>("holder/challenge", { address: account.address });
   const signature = await account.signMessage({ message });
   const status = await s.b.api.post<ops.HolderView>("holder/link", { challengeId, address: account.address, signature });
@@ -91,6 +96,33 @@ describe("holder tiers", () => {
     balances.set(s.account.address.toLowerCase(), 1_100_000);
     expect((await holderOps.refreshHolder(s.b.api)).tier).toBe("bearer");
     expect((await holderOps.unlinkWallet(s.b.api)).linked).toBe(false);
+  });
+});
+
+describe("partner tokens", () => {
+  it("gives the higher of the own tier and the partner's tier", () => {
+    expect(tierWith(0, "papa")).toBe("bearer");
+    expect(tierWith(0, null)).toBeNull();
+    expect(tierWith(0, "unknown")).toBeNull();
+    expect(tierWith(5_000_000, "papa")).toBe("keeper");
+  });
+
+  it("makes a $PAPA holder a Bearer with included answers, names the partner, and follows the daily read", async () => {
+    const { status, account, userId } = await holder(0, "papa");
+    expect(status.tier).toBe("bearer");
+    expect(status.partner).toBe("papa");
+    expect(status.answersPerDay).toBe(10);
+    partners.delete(account.address.toLowerCase());
+    h.db.prepare("UPDATE holder_links SET checked_at = ? WHERE user_id = ?").run(new Date(Date.now() - 2 * 86_400_000).toISOString(), userId);
+    await holderTick(h.db);
+    const after = (h.db.prepare("SELECT tier, partner FROM holder_links WHERE user_id = ?").get(userId) as { tier: string | null; partner: string | null });
+    expect(after).toEqual({ tier: null, partner: null });
+  });
+
+  it("does not name the partner when the own balance gives as much", async () => {
+    const { status } = await holder(1_000_000, "papa");
+    expect(status.tier).toBe("bearer");
+    expect(status.partner).toBeNull();
   });
 });
 
