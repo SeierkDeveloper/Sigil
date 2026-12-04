@@ -187,7 +187,7 @@ export default async function TokenPage() {
                 Every burn
               </h2>
               {s && s.burns.length ? (
-                <div className="table-wrap">
+                <div className="table-wrap burns-scroll" tabIndex={0} role="region" aria-label="Every burn, newest first">
                   <table className="table">
                     <thead>
                       <tr>
