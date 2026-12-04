@@ -12,6 +12,14 @@ export interface KeptToken {
   /** The token's trading pools, so a market page about a pool still finds its token. */
   pools?: string[];
   wallets?: string[];
+  /** Warnings of the last week, newest first: a team wallet sold, liquidity fell, a promise broke. */
+  alerts?: KeptAlert[];
+}
+
+export interface KeptAlert {
+  kind: "sold" | "liquidity" | "broken";
+  title: string;
+  at: number;
 }
 
 export interface OfficialList {
@@ -19,6 +27,8 @@ export interface OfficialList {
   tokens: KeptToken[];
   /** Listed tokens that share a verified token's name or ticker. */
   copies: { address: string; of: string }[];
+  /** Every other listed token: its team has not claimed it on Kept yet. */
+  unclaimed?: string[];
 }
 
 type Who = Pick<KeptToken, "address" | "name" | "symbol">;
@@ -26,12 +36,14 @@ type Who = Pick<KeptToken, "address" | "name" | "symbol">;
 export type KeptVerdict =
   | { kind: "copy"; token: Who; copy: string }
   | { kind: "lookalike"; token: Who; official: string }
+  | { kind: "warning"; token: Who; alert: KeptAlert }
   | { kind: "verified"; token: Who }
   | { kind: "official"; token: Who }
+  | { kind: "unclaimed"; address: string }
   | null;
 
 /** Sites where a page is about one token: there the addresses on the page are read. */
-export const MARKET_HOSTS = ["dexscreener.com", "geckoterminal.com", "robinhoodchain.blockscout.com"];
+export const MARKET_HOSTS = ["dexscreener.com", "geckoterminal.com", "robinhoodchain.blockscout.com", "fomo.family"];
 
 export const isMarketHost = (host: string) => MARKET_HOSTS.some((m) => hostKey(host) === m || hostKey(host).endsWith(`.${m}`));
 
@@ -51,17 +63,24 @@ export function parseList(raw: unknown): OfficialList | null {
       hosts: t.hosts.filter((h) => typeof h === "string").map(hostKey),
       pools: (t.pools ?? []).filter(addr),
       wallets: (t.wallets ?? []).filter(addr),
+      alerts: (Array.isArray(t.alerts) ? t.alerts : [])
+        .filter((a) => a && (a.kind === "sold" || a.kind === "liquidity" || a.kind === "broken") && typeof a.title === "string" && Number.isFinite(a.at))
+        .slice(0, 3)
+        .map((a) => ({ kind: a.kind, title: a.title.slice(0, 140), at: a.at })),
     }));
   const copies = v.copies.filter((c) => c && addr(c.address) && addr(c.of));
-  return { at: String(v.at ?? ""), tokens, copies };
+  const unclaimed = Array.isArray(v.unclaimed) ? v.unclaimed.filter(addr).slice(0, 10_000) : [];
+  return { at: String(v.at ?? ""), tokens, copies, unclaimed };
 }
 
 /**
  * What to tell the visitor about this page, the most important first: the page is about a copy of a verified
- * token; the site only looks like a verified team's site; the page is about a verified token; the page is on a
- * verified team's own site. Null when Kept has nothing to say.
+ * token; the site only looks like a verified team's site; the page is about a verified token with a warning of the
+ * last week (a team wallet sold, liquidity fell, a promise broke); the page is about a verified token; the page is on
+ * a verified team's own site; the page is about one listed token its team has not claimed yet. Null when Kept has
+ * nothing to say.
  */
-export function keptVerdict(list: OfficialList, host: string, addresses: string[]): KeptVerdict {
+export function keptVerdict(list: OfficialList, host: string, addresses: string[], now = Date.now()): KeptVerdict {
   const h = hostKey(host);
   const seen = new Set(addresses.map((a) => a.toLowerCase()));
   const market = isMarketHost(h);
@@ -73,7 +92,15 @@ export function keptVerdict(list: OfficialList, host: string, addresses: string[
       const real = list.tokens.find((t) => t.address === copy.of);
       if (real) return { kind: "copy", token: who(real), copy: copy.address };
     }
-    if (verified) return { kind: "verified", token: who(verified) };
+    if (verified) {
+      // A warning older than a week, or from the list's own past, is not shown.
+      const alert = (verified.alerts ?? []).find((a) => a.at >= now - 7 * 86_400_000);
+      return alert ? { kind: "warning", token: who(verified), alert } : { kind: "verified", token: who(verified) };
+    }
+    // A page about one listed token its team has not claimed yet. A list of many tokens says nothing.
+    const unclaimed = new Set(list.unclaimed ?? []);
+    const named = [...seen].filter((a) => unclaimed.has(a));
+    if (named.length === 1) return { kind: "unclaimed", address: named[0] };
     return null;
   }
   for (const t of list.tokens) {
