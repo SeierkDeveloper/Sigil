@@ -83,6 +83,11 @@ export function HolderTab() {
                 <dd>{holder.checkedAt ? formatDateTime(holder.checkedAt) : "Not yet"}</dd>
               </div>
             </dl>
+            {tier && holder.partner && holderOps.PARTNER_NAME[holder.partner] ? (
+              <p className="small muted" data-testid="holder-partner">
+                Your {holderOps.TIER_NAME[tier]} tier comes with your {holderOps.PARTNER_NAME[holder.partner]}.
+              </p>
+            ) : null}
             {next && tier !== "warden" ? (
               <p className="small muted">
                 {holderOps.TIER_NAME[next.tier]} starts at {whole(next.min)}. {holder.balance < next.min ? `${whole(next.min - holder.balance)} more to go.` : ""}

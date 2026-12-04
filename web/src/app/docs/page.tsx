@@ -421,7 +421,7 @@ export default function Docs() {
                   <tr>
                     <td>Bearer</td>
                     <td>1,000,000 or more</td>
-                    <td>10 included AI answers a day, the holder mark on your public AI self page and ask links</td>
+                    <td>10 included AI answers a day, the holder mark on your public AI self page and ask links. Also yours with 1,000,000 $PAPA, from our partner Paparazzi</td>
                   </tr>
                   <tr>
                     <td>Keeper</td>

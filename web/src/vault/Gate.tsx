@@ -13,7 +13,7 @@ import { Notice } from "./ui";
 import { PairNewDevice } from "./PairNewDevice";
 import { DeviceRevoked, signInWithDevice } from "./deviceOps";
 import { thisDevice } from "./offline";
-import { claimHolder, previewHolder, TIER_NAME, TIERS, type HolderPreview } from "./holderOps";
+import { claimHolder, PARTNER_NAME, previewHolder, TIER_NAME, TIERS, type HolderPreview } from "./holderOps";
 import { tokenSymbol } from "@/lib/site";
 
 /** A vault just made: the recovery phrase to offer inside it, and the holder link when the wallet path came first. */
@@ -368,7 +368,9 @@ function HolderPanel({
       </p>
       <p className="small muted">
         {tier
-          ? "Yours from the moment your vault is made:"
+          ? preview.partner && PARTNER_NAME[preview.partner]
+            ? `Yours with your ${PARTNER_NAME[preview.partner]}, from the moment your vault is made:`
+            : "Yours from the moment your vault is made:"
           : preview.balance == null
             ? "Your tier is read again once your vault is made, and every day after. Holding 1,000,000 or more unlocks:"
             : "Tiers start at 1,000,000. Your vault is the same without one. Holding 1,000,000 or more unlocks:"}

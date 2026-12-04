@@ -1095,6 +1095,7 @@ export function openDb(file: string): Db {
   trackVersions(db);
   // Holder tiers: the linked wallet, included answers counted per day, Warden anchors.
   trackHolders(db);
+  addColumn(db, "holder_links", "partner", "TEXT");
   // The Telegram bot: links, sealed items for the owner's vault or node, drafts shown in the bot chat, agents' questions.
   trackTelegram(db);
   // Sigil Kept: listed tokens, claims, promises and their periods, public records, the admin passkey.

@@ -25,7 +25,7 @@ const num = (n: number, d = 0) => n.toLocaleString("en-US", { maximumFractionDig
 const when = (t: number) => new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
 
 const tiers = [
-  { name: "Bearer", min: "1,000,000+", perks: ["10 included AI answers a day in Ask and your AI self, no API key needed", "The holder mark on your public AI self page and ask links", "Sigil Pass: other apps check your tier and give you perks of their own"] },
+  { name: "Bearer", min: "1,000,000+", perks: ["10 included AI answers a day in Ask and your AI self, no API key needed", "The holder mark on your public AI self page and ask links", "Sigil Pass: other apps check your tier and give you perks of their own", "Also yours with 1,000,000 $PAPA, from our partner Paparazzi"] },
   { name: "Keeper", min: "5,000,000+", perks: ["30 included AI answers a day", "The holder mark", "Sigil Pass"] },
   {
     name: "Warden",
