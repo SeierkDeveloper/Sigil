@@ -69,8 +69,23 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with Kept v2, claiming only what it does", () => {
+  it("leads with Kept for apps, claiming only what it does", () => {
     const r = releases[0];
+    expect(r).toMatchObject({ date: "2026-12-04", area: "Kept", title: "Kept for apps, Kept where people trade" });
+    const text = [r.title, r.summary, ...r.items].join("\n");
+    expect(text).toContain("extension 0.3.0");
+    expect(text).toContain("FOMO");
+    expect(text).toContain("/kept/embed.js");
+    expect(text).toContain("GET /api/kept/status");
+    expect(text).toContain("withdraw an approved promise");
+    expect(text).toContain("the pages you visit are never sent");
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|\banon|\bsample\b|\bdemo\b|real money|%|telegram/i);
+    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+    expect(r.title).not.toContain(":");
+  });
+
+  it("keeps Kept v2, claiming only what it does", () => {
+    const r = releases.find((x) => x.title === "Kept v2, from verified to watched")!;
     expect(r).toMatchObject({ date: "2026-12-03", area: "Kept", title: "Kept v2, from verified to watched" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("Official links");

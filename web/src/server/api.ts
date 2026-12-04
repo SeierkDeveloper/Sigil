@@ -186,8 +186,8 @@ import { telegramRoutes } from "./telegram/routes";
 import { frozenAt, notifyAgent } from "./telegram/features";
 import { getClaim, getRecord, getToken, isAddress, lookupToken } from "./kept";
 import { readGrowth } from "./growth";
-import { addPromises, adminState, approveClaim, approvePromise, createClaim, hideToken, keptTick, rejectClaim, rejectPromise, revokeToken, runClaimCheck } from "./keptflow";
-import { checkLink, claimByKey, follow, getUpdate, linksOf, newClaimKey, officialList, postUpdate, setLinks, setWallets, unfollow, updatesOf, vapidKeys, walletsOf } from "./keptwatch";
+import { addPromises, adminState, approveClaim, approvePromise, createClaim, hideToken, keptTick, rejectClaim, rejectPromise, revokeToken, runClaimCheck, withdrawnOf, withdrawPromise } from "./keptflow";
+import { alertsOf, statusOf, checkLink, claimByKey, follow, getUpdate, linksOf, newClaimKey, officialList, postUpdate, setLinks, setWallets, unfollow, updatesOf, vapidKeys, walletsOf } from "./keptwatch";
 import { promiseView, promisesFor, tokenScore } from "./keptchain";
 import { KEPT_FILE } from "./keptproof";
 import {
@@ -2455,7 +2455,9 @@ route("GET", "kept/tokens/:address", (ctx, [address]) => {
   if (!token || token.hidden) throw new HttpError(404, "That token is not in Sigil Kept.", "kept_unknown");
   const promises = token.verified ? promisesFor(ctx.db, token.address).map((p) => promiseView(ctx.db, p)) : [];
   const v2 = token.verified ? { links: linksOf(ctx.db, token.address), wallets: walletsOf(ctx.db, token.address), updates: updatesOf(ctx.db, token.address, 20) } : { links: [], wallets: [], updates: [] };
-  return json({ token, score: tokenScore(ctx.db, token.address), promises, ...v2 }, 200, { "access-control-allow-origin": "*" });
+  const alerts = token.verified ? alertsOf(ctx.db, token.address) : [];
+  const withdrawn = token.verified ? withdrawnOf(ctx.db, token.address) : [];
+  return json({ token, score: tokenScore(ctx.db, token.address), promises, alerts, withdrawn, ...v2 }, 200, { "access-control-allow-origin": "*" });
 });
 
 // ---- Kept v2: the link check, a team's own page tools, signed updates, and following a token
@@ -2470,6 +2472,16 @@ route("GET", "kept/check", (ctx) => {
 route("GET", "kept/official", (ctx) => {
   rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
   return json({ at: new Date().toISOString(), ...officialList(ctx.db) }, 200, { "access-control-allow-origin": "*", "cache-control": "public, max-age=300" });
+});
+
+// Kept for apps: what Kept knows about up to 50 tokens at once (verified, warnings, not claimed, a copy), for launchpads,
+// DEXs and wallets that show it next to the tokens they list. Open to any site.
+route("GET", "kept/status", (ctx) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  const tokens = (ctx.url.searchParams.get("tokens") ?? "").split(",").map((a) => a.trim()).filter(Boolean);
+  if (!tokens.length) throw new HttpError(400, "Add ?tokens= with up to 50 token addresses, separated by commas.", "invalid");
+  if (tokens.length > 50) throw new HttpError(400, "Up to 50 tokens at once.", "invalid");
+  return json({ at: new Date().toISOString(), tokens: statusOf(ctx.db, tokens) }, 200, { "access-control-allow-origin": "*", "cache-control": "public, max-age=60" });
 });
 
 // One update with its signature and the key to check it against.
@@ -2603,6 +2615,11 @@ route("POST", "kept/admin/promises/:id/approve", (ctx, [promiseId]) => {
 route("POST", "kept/admin/promises/:id/reject", async (ctx, [promiseId]) => {
   assertAdmin(ctx.db, ctx.req);
   return json({ promise: rejectPromise(ctx.db, promiseId, await reasonBody(ctx)) });
+});
+// An approved promise that was a mistake: it leaves the score, Kept stops checking it, and the page says why.
+route("POST", "kept/admin/promises/:id/withdraw", async (ctx, [promiseId]) => {
+  assertAdmin(ctx.db, ctx.req);
+  return json({ promise: withdrawPromise(ctx.db, promiseId, await reasonBody(ctx)) });
 });
 route("POST", "kept/admin/tokens/:address/rekey", (ctx, [address]) => {
   assertAdmin(ctx.db, ctx.req);

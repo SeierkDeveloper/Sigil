@@ -20,7 +20,7 @@ import { HttpError } from "./store";
 import { site } from "@/lib/site";
 import { addRecord, approvedClaim, getMeta, getToken, isAddress, KEPT_CHAIN_ID, keptConfig, setMeta, upsertToken, type KeptClaim, type KeptToken } from "./kept";
 import { checkClaimSite } from "./keptproof";
-import { blockAtTime, blockTime, headBlock, readBalance, readDecimals, readLogs, rpcClient, TRANSFER, type Rpc } from "./keptchain";
+import { blockAtTime, blockTime, headBlock, readBalance, readDecimals, readLogs, rpcClient, tokenScore, TRANSFER, type Rpc } from "./keptchain";
 
 type Row = Record<string, unknown>;
 type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
@@ -1211,7 +1211,89 @@ export async function discoverWallets(db: Db, address: string, deps: WatchDeps =
 // ---------------------------------------------------------------- what the extension reads
 
 /** Every verified token with its official hosts, links and wallets, and the listed tokens that share a verified one's name. */
-export function officialList(db: Db) {
+/** How long a warning shows next to a token in the extension and on the badge. */
+export const ALERT_DAYS = 7;
+
+export interface KeptAlert {
+  kind: "sold" | "liquidity" | "broken";
+  title: string;
+  at: number;
+  url: string;
+}
+
+/**
+ * The warnings a visitor should see next to a token right now, newest first: a team wallet sold, liquidity fell
+ * sharply, or a promise broke, in the last week. A broken period of a promise Kept later withdrew is left out.
+ */
+export function alertsOf(db: Db, address: string, nowMs = Date.now()): KeptAlert[] {
+  const since = nowMs - ALERT_DAYS * 86_400_000;
+  const rows = db
+    .prepare("SELECT * FROM kept_events WHERE address = ? AND at >= ? AND kind IN ('move', 'liquidity', 'broken') ORDER BY at DESC LIMIT 20")
+    .all(address.toLowerCase(), since) as Row[];
+  const out: KeptAlert[] = [];
+  for (const r of rows) {
+    const kind = String(r.kind);
+    const title = String(r.title);
+    if (kind === "move" && !title.includes("team wallet sold")) continue;
+    if (kind === "broken") {
+      const rec = db.prepare("SELECT record FROM kept_records WHERE id = ?").get(String(r.ref)) as Row | undefined;
+      const promiseId = rec ? (JSON.parse(String(rec.record)) as { promise?: string }).promise : undefined;
+      const state = promiseId ? (db.prepare("SELECT state FROM kept_promises WHERE id = ?").get(promiseId) as Row | undefined)?.state : undefined;
+      if (state !== "approved") continue;
+    }
+    out.push({ kind: kind === "move" ? "sold" : (kind as "liquidity" | "broken"), title, at: Number(r.at), url: String(r.url) });
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
+export interface KeptStatus {
+  address: string;
+  /** verified: its team proved it; unclaimed: listed, not claimed yet; unknown: not in Kept. */
+  state: "verified" | "unclaimed" | "unknown";
+  name: string | null;
+  symbol: string | null;
+  score: { kept: number; decided: number } | null;
+  alerts: KeptAlert[];
+  /** A verified token this one copies by name or ticker, when it is a copy. */
+  copyOf: string | null;
+  page: string;
+}
+
+/** What Kept knows about each address, for apps that show it next to the tokens they list. Up to 50 at once. */
+export function statusOf(db: Db, addresses: string[], nowMs = Date.now()): KeptStatus[] {
+  const out: KeptStatus[] = [];
+  for (const raw of [...new Set(addresses.map((a) => a.toLowerCase()))].slice(0, 50)) {
+    if (!isAddress(raw)) continue;
+    const t = getToken(db, raw);
+    const page = `${site.url}/kept/${raw}`;
+    if (!t || t.hidden) {
+      out.push({ address: raw, state: "unknown", name: null, symbol: null, score: null, alerts: [], copyOf: null, page });
+      continue;
+    }
+    const verified = t.verified && Boolean(approvedClaim(db, t.address));
+    let copyOf: string | null = null;
+    if (!verified) {
+      const real = db
+        .prepare("SELECT address FROM kept_tokens WHERE (name_key = ? OR lower(symbol) = lower(?)) AND address <> ? AND verified = 1 AND hidden = 0 LIMIT 1")
+        .get(t.name.trim().toLowerCase().replace(/\s+/g, " "), t.symbol, t.address) as Row | undefined;
+      copyOf = real ? String(real.address) : null;
+    }
+    out.push({
+      address: raw,
+      state: verified ? "verified" : "unclaimed",
+      name: t.name,
+      symbol: t.symbol,
+      score: verified ? tokenScore(db, t.address) : null,
+      alerts: verified ? alertsOf(db, t.address, nowMs) : [],
+      copyOf,
+      page,
+    });
+  }
+  return out;
+}
+
+export function officialList(db: Db, nowMs = Date.now()) {
   const tokens = (db.prepare("SELECT address FROM kept_tokens WHERE verified = 1 AND hidden = 0 ORDER BY name_key").all() as Row[]).flatMap((r) => {
     const t = getToken(db, String(r.address))!;
     const claim = approvedClaim(db, t.address);
@@ -1226,6 +1308,8 @@ export function officialList(db: Db) {
         values: [...new Set([x, ...(claim.github ? [`github.com/${claim.github.toLowerCase()}`] : []), ...linksOf(db, t.address).map((l) => l.value)])],
         wallets: walletsOf(db, t.address).map((w) => w.wallet),
         pools: marketOf(db, t.address)?.pools ?? [],
+        score: tokenScore(db, t.address),
+        alerts: alertsOf(db, t.address, nowMs),
       },
     ];
   });
@@ -1236,5 +1320,7 @@ export function officialList(db: Db) {
       .all(t.name.trim().toLowerCase().replace(/\s+/g, " "), t.symbol, t.address) as Row[];
     for (const c of rows) copies.push({ address: String(c.address), of: t.address });
   }
-  return { tokens, copies };
+  // Every other listed token: a market page about one of them says the team has not claimed it yet.
+  const unclaimed = (db.prepare("SELECT address FROM kept_tokens WHERE verified = 0 AND hidden = 0 ORDER BY address LIMIT 5000").all() as Row[]).map((r) => String(r.address));
+  return { tokens, copies, unclaimed };
 }

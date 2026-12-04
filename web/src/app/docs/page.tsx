@@ -1592,10 +1592,16 @@ if (r.rank >= 2) {
               name or ticker; each is listed, and a copy whose pool is newer than the verification is announced to the real token&apos;s followers.
             </p>
             <p>
-              <strong>The browser extension</strong> (0.2.0) fetches <code>GET /api/kept/official</code> every half hour: each verified token&apos;s official hosts,
-              links, wallets and pools, and the listed tokens that share a verified token&apos;s name. On DexScreener, GeckoTerminal and the explorer it marks a page
-              about a verified token and warns on a page about a copy; on any other site it names a verified team&apos;s own site and warns on one that only looks
-              like it. The check runs in the browser: the sites visited and the addresses on them are never sent.
+              <strong>The browser extension</strong> (0.3.0) fetches <code>GET /api/kept/official</code> every half hour: each verified token&apos;s official hosts,
+              links, wallets, pools, score and warnings of the last week, the listed tokens that share a verified token&apos;s name, and every other listed token. On
+              DexScreener, FOMO, GeckoTerminal and the explorer it marks a page about a verified token, with its newest warning (a team wallet sold, liquidity fell,
+              a promise broke), warns on a page about a copy, and says when a token&apos;s team has not claimed it yet; on any other site it names a verified team&apos;s
+              own site and warns on one that only looks like it. The check runs in the browser: the sites visited and the addresses on them are never sent.
+            </p>
+            <p>
+              <strong>Kept for apps.</strong> Any site shows the same marks with <code>&lt;script src=&quot;/kept/embed.js&quot;&gt;</code> and an element with{" "}
+              <code>data-sigil-kept=&quot;0x...&quot;</code> next to each token, or asks <code>GET /api/kept/status?tokens=</code> for up to 50 tokens at once. See{" "}
+              <Link href="/kept/apps">Kept for apps</Link>.
             </p>
           </section>
 
