@@ -10,6 +10,22 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-04",
+    title: "Kept for apps, Kept where people trade",
+    area: "Kept",
+    summary:
+      "Sigil Kept now shows up where people trade, not only on sigilvault.fun. The extension marks verified teams and their warnings right on DexScreener and FOMO, and any launchpad, DEX or wallet can show the same next to every token it lists with one line of code.",
+    items: [
+      "The Sigil extension 0.3.0 shows a verified token's warnings of the last week on its DexScreener, FOMO, GeckoTerminal and explorer page: a team wallet sold, liquidity fell, a promise broke. It also says when a token's team has not claimed it yet",
+      "FOMO joins DexScreener, GeckoTerminal and the explorer as a site the extension reads. As before, the check runs in your browser and the pages you visit are never sent",
+      "The extension is a download on the new page /kept/apps, ready to load in Chrome",
+      "One line for any site: /kept/embed.js marks every token on a page that names its contract with data-sigil-kept, as verified, with its newest warning, as a copy of a verified token, or as not claimed yet",
+      "An open API, GET /api/kept/status, answers for up to 50 tokens at once: verified or not, the score, the warnings of the last week and the token it copies",
+      "A verified team's badge now shows its newest warning while there is one",
+      "Sigil can withdraw an approved promise that was a mistake, such as a wallet that cannot hold the token. It leaves the score, its records stay sealed, and the token's page says it was withdrawn and why",
+    ],
+  },
+  {
     date: "2026-12-03",
     title: "Kept v2, from verified to watched",
     area: "Kept",

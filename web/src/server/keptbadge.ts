@@ -1,14 +1,21 @@
 // The badge a verified team shows on its own site: "Sigil Kept | Verified", or
-// "Sigil Kept | Promises kept N of M" once periods were decided. A token that is
-// not claimed gets no badge.
+// "Sigil Kept | Promises kept N of M" once periods were decided, and the newest
+// warning of the last week while there is one. A token that is not claimed gets no badge.
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // Width of a line of 11px sans text, close enough for a badge: wide letters count more.
 const textWidth = (s: string) => [...s].reduce((w, c) => w + (/[MW]/.test(c) ? 9.5 : /[A-Z0-9]/.test(c) ? 7.4 : /[il.,: ]/.test(c) ? 3.4 : 6.2), 0);
 
-export function badgeSvg(score: { kept: number; decided: number }): string {
+/** What a warning reads like on the badge and next to a token. */
+export const ALERT_LABEL: Record<"sold" | "liquidity" | "broken", string> = {
+  sold: "Team wallet sold",
+  liquidity: "Liquidity fell",
+  broken: "Promise broke",
+};
+
+export function badgeSvg(score: { kept: number; decided: number }, alert?: "sold" | "liquidity" | "broken"): string {
   const left = "Sigil Kept";
-  const right = score.decided > 0 ? `Promises kept ${score.kept} of ${score.decided}` : "Verified";
+  const right = alert ? `Verified, ${ALERT_LABEL[alert].toLowerCase()}` : score.decided > 0 ? `Promises kept ${score.kept} of ${score.decided}` : "Verified";
   const lw = Math.round(textWidth(left) + 20);
   const rw = Math.round(textWidth(right) + 20);
   const w = lw + rw;

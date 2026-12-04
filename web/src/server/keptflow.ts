@@ -247,6 +247,33 @@ export function rejectPromise(db: Db, id: string, reason: unknown): KeptPromise 
   return getPromise(db, id)!;
 }
 
+/**
+ * Withdraws an approved promise that was a mistake (a wallet that cannot hold tokens, a wrong address). Its periods
+ * leave the score and Kept stops checking it; the records sealed so far stay sealed, and a public record says it was
+ * withdrawn and why. The token page shows that line.
+ */
+export function withdrawPromise(db: Db, id: string, reason: unknown, nowMs = Date.now()): KeptPromise {
+  const why = reasonOf(reason);
+  if (!why) throw new HttpError(400, "Say why the promise is withdrawn: it shows on the token page.", "invalid");
+  return tx(db, () => {
+    const p = getPromise(db, id);
+    if (!p) throw new HttpError(404, "That promise was not found.", "kept_no_promise");
+    if (p.state !== "approved") throw new HttpError(409, "Only an approved promise can be withdrawn.", "kept_state");
+    const at = new Date(nowMs).toISOString();
+    db.prepare("UPDATE kept_promises SET state = 'rejected', reason = ?, decided_at = ? WHERE id = ?").run(`Withdrawn: ${why}`, at, id);
+    addRecord(db, p.address, "withdrawn", id, { promise: id, result: "withdrawn", reason: why }, nowMs);
+    return getPromise(db, id)!;
+  });
+}
+
+/** The promises Kept withdrew from a token, newest first, with the reason given. */
+export function withdrawnOf(db: Db, address: string): { promise: string; reason: string; at: string }[] {
+  return (db.prepare("SELECT ref, record, created_at FROM kept_records WHERE address = ? AND kind = 'withdrawn' ORDER BY created_at DESC").all(address.toLowerCase()) as Row[]).map((r) => {
+    const rec = JSON.parse(String(r.record)) as { reason?: string };
+    return { promise: String(r.ref), reason: String(rec.reason ?? ""), at: String(r.created_at) };
+  });
+}
+
 /** Withdraws a verification. The records sealed so far stay sealed; the page shows the token as not claimed again. */
 export function revokeToken(db: Db, address: string, reason: unknown, nowMs = Date.now()): KeptToken {
   const why = reasonOf(reason);
@@ -288,7 +315,11 @@ export function adminState(db: Db) {
   });
   const verified = (db.prepare("SELECT address FROM kept_tokens WHERE verified = 1 ORDER BY name_key").all() as Row[]).map((r) => {
     const token = getToken(db, String(r.address))!;
-    return { token, claim: approvedClaim(db, token.address), promises: Number((db.prepare("SELECT COUNT(*) AS n FROM kept_promises WHERE address = ? AND state = 'approved'").get(token.address) as Row).n) };
+    const approved = (db.prepare("SELECT * FROM kept_promises WHERE address = ? AND state = 'approved' ORDER BY decided_at, created_at").all(token.address) as Row[]).map((x) => {
+      const p = toPromise(x);
+      return { promise: p, text: describePromise(p, token.symbol) };
+    });
+    return { token, claim: approvedClaim(db, token.address), promises: approved.length, approved };
   });
   const hidden = (db.prepare("SELECT address FROM kept_tokens WHERE hidden = 1 ORDER BY name_key").all() as Row[]).map((r) => getToken(db, String(r.address))!);
   return {

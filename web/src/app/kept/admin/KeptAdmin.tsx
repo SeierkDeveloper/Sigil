@@ -34,7 +34,7 @@ interface State {
   waiting: { claim: Claim; token: Token | null; promises: PromiseRow[] }[];
   proving: { claim: Claim; token: Token | null; promises: PromiseRow[] }[];
   waitingPromises: PromiseRow[];
-  verified: { token: Token; claim: Claim | null; promises: number }[];
+  verified: { token: Token; claim: Claim | null; promises: number; approved?: PromiseRow[] }[];
   hidden: Token[];
   lastRun: string | null;
   lastResult: string | null;
@@ -407,10 +407,22 @@ export function KeptAdmin() {
         <h2 id="verified-title" className="kept-subtitle">
           Verified tokens <span className="faint">{state.verified.length}</span>
         </h2>
-        {state.verified.map(({ token, promises }) => (
+        {state.verified.map(({ token, promises, approved }) => (
           <article key={token.address} className="kept-admin-card">
             {tokenLine(token, token.address)}
             <p className="small muted">{promises === 1 ? "One approved promise" : `${promises} approved promises`}</p>
+            {(approved ?? []).map(({ promise, text }) => (
+              <div key={promise.id} className="kept-admin-promise">
+                <p className="small">{text}</p>
+                <Actions act={act}>
+                  {(run) => (
+                    <button type="button" className="button button-small button-ghost" onClick={() => run(`promises/${promise.id}/withdraw`, true)}>
+                      Withdraw this promise
+                    </button>
+                  )}
+                </Actions>
+              </div>
+            ))}
             <Actions act={act}>
               {(run) => (
                 <>

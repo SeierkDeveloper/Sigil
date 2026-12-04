@@ -2,6 +2,7 @@ import { getDb } from "@/server/db";
 import { approvedClaim, getToken } from "@/server/kept";
 import { tokenScore } from "@/server/keptchain";
 import { badgeSvg } from "@/server/keptbadge";
+import { alertsOf } from "@/server/keptwatch";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,11 +18,11 @@ export async function GET(_req: Request, { params }: Params): Promise<Response> 
   if (!token || token.hidden || !token.verified || !approvedClaim(db, token.address)) {
     return new Response("Not claimed yet: this token has no Sigil Kept badge.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300" } });
   }
-  return new Response(badgeSvg(tokenScore(db, token.address)), {
+  return new Response(badgeSvg(tokenScore(db, token.address), alertsOf(db, token.address)[0]?.kind), {
     status: 200,
     headers: {
       "content-type": "image/svg+xml; charset=utf-8",
-      "cache-control": "public, max-age=900, stale-while-revalidate=3600",
+      "cache-control": "public, max-age=300, stale-while-revalidate=900",
       "access-control-allow-origin": "*",
       "cross-origin-resource-policy": "cross-origin",
     },

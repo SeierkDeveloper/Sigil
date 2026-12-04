@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { harness, type Harness } from "./helpers";
 import { chainStub, siteStub } from "./kept-helpers";
 import { setDb } from "../src/server/db";
-import { getToken, upsertToken } from "../src/server/kept";
-import { approveClaim, createClaim, runClaimCheck } from "../src/server/keptflow";
-import { rpcClient } from "../src/server/keptchain";
+import { addRecord, getToken, upsertToken } from "../src/server/kept";
+import { approveClaim, createClaim, runClaimCheck, withdrawnOf, withdrawPromise } from "../src/server/keptflow";
+import { rpcClient, tokenScore } from "../src/server/keptchain";
 import {
+  addEvent,
+  alertsOf,
   discoverWallets,
   eventsOf,
   findCopies,
@@ -18,6 +20,7 @@ import {
   readMarket,
   setLinks,
   setWallets,
+  statusOf,
   walletsOf,
   watchWallet,
 } from "../src/server/keptwatch";
@@ -207,8 +210,76 @@ describe("the list the extension reads", () => {
     upsertToken(h.db, { address: COPY, name: "Alpha", symbol: "ALPHA", liquidityUsd: 12_000, volumeUsd: 1, pools: 1, links: [] });
     const l = officialList(h.db);
     expect(l.tokens).toEqual([
-      { address: A, name: "Alpha", symbol: "ALP", hosts: ["alpha.example", "app.alpha.example"], values: ["x.com/alpha_team", "app.alpha.example", "discord.gg/AbC"], wallets: [TEAM], pools: [POOL] },
+      {
+        address: A,
+        name: "Alpha",
+        symbol: "ALP",
+        hosts: ["alpha.example", "app.alpha.example"],
+        values: ["x.com/alpha_team", "app.alpha.example", "discord.gg/AbC"],
+        wallets: [TEAM],
+        pools: [POOL],
+        score: { kept: 0, decided: 0 },
+        alerts: [],
+      },
     ]);
     expect(l.copies).toEqual([{ address: COPY, of: A }]);
+    expect(l.unclaimed).toEqual([COPY]);
+  });
+});
+
+describe("Kept for apps", () => {
+  /** An approved promise of A with one broken period, as the hourly check leaves it. */
+  function brokenPromise(atMs: number) {
+    const id = "p_test_hold";
+    h.db
+      .prepare("INSERT INTO kept_promises (id, address, claim_id, kind, params, state, created_at, decided_at) VALUES (?, ?, ?, 'hold', '{}', 'approved', ?, ?)")
+      .run(id, A, approvedClaimId(), new Date(atMs).toISOString(), new Date(atMs).toISOString());
+    const rec = addRecord(h.db, A, "period", `${id}:0`, { promise: id, kind: "hold", result: "broken" }, atMs);
+    addEvent(h.db, A, "broken", rec.id, "Alpha, a promise broke", "A hold promise was not kept.", `/kept/${A}`, atMs);
+    return id;
+  }
+  const approvedClaimId = () => String((h.db.prepare("SELECT id FROM kept_claims WHERE address = ? AND state = 'approved'").get(A) as { id: string }).id);
+
+  it("lists a verified token's warnings of the last week: sales, liquidity and broken promises, not plain sends", async () => {
+    const now = Date.now();
+    await verified(now - 30 * DAY);
+    addEvent(h.db, A, "move", "m1", "Alpha, team wallet sent ALP", "Team sent 5 ALP.", `/kept/${A}`, now - 3_600_000);
+    addEvent(h.db, A, "move", "m2", "Alpha, team wallet sold ALP", "Team sold 5 ALP.", `/kept/${A}`, now - 2 * 3_600_000);
+    addEvent(h.db, A, "liquidity", "l1", "Alpha, liquidity fell 40%", "Liquidity fell.", `/kept/${A}`, now - 9 * DAY);
+    brokenPromise(now - DAY);
+    const alerts = alertsOf(h.db, A, now);
+    expect(alerts.map((x) => x.kind)).toEqual(["sold", "broken"]);
+    expect(officialList(h.db, now).tokens[0].alerts).toHaveLength(2);
+  });
+
+  it("answers for many tokens at once: verified, a copy, not claimed and unknown", async () => {
+    const now = Date.now();
+    await verified(now - DAY);
+    upsertToken(h.db, { address: COPY, name: "Alpha", symbol: "ALPHA", liquidityUsd: 12_000, volumeUsd: 1, pools: 1, links: [] });
+    upsertToken(h.db, { address: OLD_COPY, name: "Gamma", symbol: "GAM", liquidityUsd: 12_000, volumeUsd: 1, pools: 1, links: [] });
+    const s = statusOf(h.db, [A, COPY, OLD_COPY, SMALL, "nonsense", A.toUpperCase().replace("0X", "0x")], now);
+    expect(s.map((x) => [x.address, x.state, x.copyOf])).toEqual([
+      [A, "verified", null],
+      [COPY, "unclaimed", A],
+      [OLD_COPY, "unclaimed", null],
+      [SMALL, "unknown", null],
+    ]);
+    expect(s[0]).toMatchObject({ name: "Alpha", score: { kept: 0, decided: 0 }, alerts: [] });
+    expect(s[0].page).toMatch(new RegExp(`/kept/${A}$`));
+  });
+
+  it("withdraws a mistaken promise: it leaves the score and the warnings, its records stay, and the reason is public", async () => {
+    const now = Date.now();
+    await verified(now - 30 * DAY);
+    const id = brokenPromise(now - DAY);
+    h.db.prepare("INSERT INTO kept_periods (promise_id, idx, starts_at, ends_at, state) VALUES (?, 0, ?, ?, 'broken')").run(id, now - 2 * DAY, now - DAY);
+    expect(tokenScore(h.db, A)).toEqual({ kept: 0, decided: 1 });
+    expect(() => withdrawPromise(h.db, id, "")).toThrow(/reason/);
+    withdrawPromise(h.db, id, "The wallet named was the token contract itself, which cannot hold the token.", now);
+    expect(tokenScore(h.db, A)).toEqual({ kept: 0, decided: 0 });
+    expect(alertsOf(h.db, A, now)).toEqual([]);
+    expect(withdrawnOf(h.db, A)).toEqual([{ promise: id, reason: "The wallet named was the token contract itself, which cannot hold the token.", at: expect.any(String) }]);
+    expect(eventsOf(h.db, A).map((e) => e.kind)).toContain("broken");
+    expect(() => withdrawPromise(h.db, id, "again")).toThrow(/approved/);
   });
 });

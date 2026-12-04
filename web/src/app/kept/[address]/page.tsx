@@ -13,6 +13,7 @@ import { addressUrl, promisesFor, promiseView, tokenScore, txUrl, type PeriodVie
 import { day, dayShort, dayTime, SealedLine, shortAddr, StatusBadge, usd } from "../shared";
 import { TokenLogo } from "../TokenLogo";
 import { amountText, cardStats, decimalsOf, eventsOf, followerCount, LINK_KIND_LABEL, linksOf, movesOf, updatesOf, usdText, walletsOf, type KeptEvent, type KeptLink, type KeptWallet } from "@/server/keptwatch";
+import { withdrawnOf } from "@/server/keptflow";
 import { FollowButton } from "./FollowButton";
 import { KeptCard } from "./KeptCard";
 import { SignatureCheck } from "./SignatureCheck";
@@ -447,6 +448,7 @@ export default async function KeptTokenPage({ params }: Params) {
   const claim = token.verified ? approvedClaim(db, token.address) : null;
   const verified = !!claim;
   const views = verified ? promisesFor(db, token.address).map((p) => promiseView(db, p)) : [];
+  const withdrawn = verified ? withdrawnOf(db, token.address) : [];
   const checked = views.filter((v) => v.checked);
   const notes = views.filter((v) => !v.checked);
   const others = sameName(db, token);
@@ -671,6 +673,11 @@ export default async function KeptTokenPage({ params }: Params) {
                   ) : (
                     <p className="muted">The team has not made a promise here yet. Promises show once Sigil approves them.</p>
                   )}
+                  {withdrawn.map((w) => (
+                    <p key={w.promise} className="small muted kept-section-note">
+                      A promise was withdrawn by Sigil on {day(w.at)}: {w.reason} Its periods no longer count in the score, and its records stay sealed.
+                    </p>
+                  ))}
                 </section>
 
                 {card ? (
@@ -784,7 +791,9 @@ export default async function KeptTokenPage({ params }: Params) {
                                           ? "Official link listed"
                                           : r.kind === "wallet"
                                             ? "Team wallet named"
-                                            : `Period ${String(r.record.result)}`}
+                                            : r.kind === "withdrawn"
+                                              ? "Promise withdrawn"
+                                              : `Period ${String(r.record.result)}`}
                             </a>
                           </td>
                           <td>{dayTime(r.createdAt)}</td>
