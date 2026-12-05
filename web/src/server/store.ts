@@ -343,6 +343,42 @@ export function listMemories(db: Db, userId: string): (StoredMemory & { updatedA
   }));
 }
 
+/**
+ * Every memory's head without its body, for a fast unlock: titles, tags and
+ * first lines are enough to draw every list. With `since` (the newest
+ * updated_at a device already holds), a memory not changed after it comes
+ * without its head too: the device has it.
+ */
+export function listMemoryHeads(db: Db, userId: string, since: string | null): (Omit<StoredMemory, "body"> & { updatedAt: string; deleteAfter: string | null })[] {
+  // Heads the device already holds are not even read from disk.
+  const rows = (
+    since
+      ? db.prepare("SELECT id, folder_id, CASE WHEN updated_at > ? THEN head ELSE '' END AS head, updated_at, delete_after FROM memories WHERE user_id = ? ORDER BY updated_at DESC, id").all(since, userId)
+      : db.prepare("SELECT id, folder_id, head, updated_at, delete_after FROM memories WHERE user_id = ? ORDER BY updated_at DESC, id").all(userId)
+  ) as Row[];
+  return rows.map((r) => {
+    const updatedAt = String(r.updated_at);
+    return {
+      id: String(r.id),
+      folderId: String(r.folder_id),
+      head: String(r.head),
+      updatedAt,
+      deleteAfter: str(r.delete_after),
+    };
+  });
+}
+
+/** The bodies of some of the owner's memories, for the bodies a fast unlock left out. Ids that are not theirs are skipped. */
+export function memoryBodies(db: Db, userId: string, ids: string[]): { id: string; body: string; updatedAt: string }[] {
+  const out: { id: string; body: string; updatedAt: string }[] = [];
+  const stmt = db.prepare("SELECT id, body, updated_at FROM memories WHERE user_id = ? AND id = ?");
+  for (const id of ids) {
+    const r = stmt.get(userId, id) as Row | undefined;
+    if (r) out.push({ id: String(r.id), body: String(r.body), updatedAt: String(r.updated_at) });
+  }
+  return out;
+}
+
 export function vaultUsage(db: Db, userId: string) {
   const r = db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM memories WHERE user_id = ?").get(userId) as Row;
   return { memories: Number(r.n), bytes: Number(r.bytes) };

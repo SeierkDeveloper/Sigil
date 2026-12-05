@@ -16,7 +16,10 @@ Sigil does its work where the plaintext is: the owner's browser decrypts, search
 | Step | Before, 10,000 | First run, 100,000 | After, 100,000 | Budget, 100,000 |
 | --- | --- | --- | --- | --- |
 | The vault's answer at unlock (`GET /api/vault`, 170 MB) | 269 ms | 3.9 s | 4.4 s | 5 s |
-| Unlock: every memory decrypted (`loadVault`) | 3.0 s | 21.5 s (batched already) | 23.4 s | 25 s |
+| Unlock: every memory decrypted (`loadVault`) | 3.0 s | 21.5 s (batched already) | 16.1 s | 25 s |
+| Fast unlock, heads first, from this device's index (`loadVaultFast`) | | | 1.6 s | 2 s |
+| Fast unlock, heads first, on a device that never opened it | | | 8.3 s | 15 s |
+| Every body in, in the background after a fast unlock (`loadBodies`) | | | 13.5 s | 30 s |
 | Search by words, first search (builds the word index) | 201 ms | 2.3 s | 5.3 s | 6 s |
 | Search by words, each keystroke after that | 214 ms | 1.9 s | 201 ms | 250 ms |
 | Search by meaning (words plus 100,000 vectors) | 206 ms | 2.5 s | 860 ms | 1 s |
@@ -78,6 +81,6 @@ The budgets above are for a laptop at 100,000 memories. They scale with the numb
 
 ## What is still slow, and the next step
 
-Unlocking a vault of 100,000 memories takes over 20 seconds, and the server's answer is 170 MB. Both grow with the vault, because the vault page fetches and decrypts every memory body when it opens. The next step is to load the heads first (titles, tags, first lines: enough to draw every list), show the vault, and fetch and decrypt the bodies in the background in pages, with search by words working on the first lines until the bodies are in. That changes what many screens may assume about a memory's body, so it was left for a round of its own rather than done here in a hurry. Until then, the budget for unlock at 100,000 memories is 25 seconds on a laptop, and the vault shows "Decrypting your vault" while it works.
+Unlocking a vault of 100,000 memories by decrypting every memory takes about 16 seconds, and the server's answer is 170 MB. From 5,000 memories the vault now opens heads first instead (web/src/vault/fastUnlock.ts): the server sends each memory's encrypted head without its body (`GET /api/vault?heads=1`), the vault shows at once, and the bodies are fetched in pages of 500 (`POST /api/vault/bodies`) and decrypted in the background, the one the owner opens first. The device keeps an index of the heads it opened, in parts of 2,000 encrypted with the vault key and stored as bytes, so the next unlock asks the server only for heads changed since (`&since=`) and reads the rest from the index while the server answers: 1.6 s at 100,000 (index 1.2 s and the server's answer 0.6 s side by side, then 0.4 s to build the list). A memory still opening is `pending`: it shows its first lines, search by words reads those, and encryptMemory refuses to save it. The AI self, live sync, Telegram, backups, the weekly brief and search by meaning wait until every body is in. Measured in Node on a laptop; not yet measured in a browser or on a phone.
 
 Searching by words the first time also builds the index (5 s at 100,000); doing that in a worker after unlock, before the first search, is part of the same step.

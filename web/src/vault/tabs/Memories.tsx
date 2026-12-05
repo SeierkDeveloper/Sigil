@@ -267,7 +267,11 @@ export function MemoriesTab() {
           ) : current?.sharedFrom ? (
             <SharedView key={current.id} memory={current} folder={folderName.get(current.folderId) ?? ""} onClose={() => setSelected(null)} />
           ) : current ? (
-            <Editor key={current.id} memory={current} defaultFolder={current.folderId} onClose={(id) => setSelected(id ?? null)} />
+            current.pending ? (
+              <OpeningView key={current.id} memory={current} onClose={() => setSelected(null)} />
+            ) : (
+              <Editor key={current.id} memory={current} defaultFolder={current.folderId} onClose={(id) => setSelected(id ?? null)} />
+            )
           ) : (
             <div className="editor editor-idle">
               <p className="muted small">Choose a memory to read or edit it, or write a new one.</p>
@@ -293,6 +297,28 @@ function fromDateInput(value: string): string | null {
 
 function matchLabel(match: MatchKind): string {
   return match === "meaning" ? "By meaning" : "Words and meaning";
+}
+
+/** A memory whose body is still on its way, at a fast unlock: its first lines now, and its body fetched before any other. */
+function OpeningView({ memory, onClose }: { memory: Memory; onClose(): void }) {
+  const { needBodies } = useVault();
+  useEffect(() => {
+    needBodies([memory.id]);
+  }, [needBodies, memory.id]);
+  return (
+    <article className="editor editor-readonly" aria-label="Memory opening" aria-busy="true">
+      <h3 className="editor-title">{memory.title}</h3>
+      <p className="editor-meta" role="status">
+        Opening this memory on your device. Edited {formatDateTime(memory.editedAt)}.
+      </p>
+      <div className="editor-body">{memory.body}...</div>
+      <div className="form-actions">
+        <button type="button" className="button button-ghost" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </article>
+  );
 }
 
 function SharedView({ memory, folder, onClose }: { memory: ListedMemory; folder: string; onClose(): void }) {

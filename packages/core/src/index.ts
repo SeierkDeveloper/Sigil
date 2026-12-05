@@ -59,3 +59,5 @@ export * from "./telegram/index";
 /** The version of the Sigil open standard this code follows (docs/spec). */
 export const SPEC_VERSION = "1.11.0";
 export * from "./you";
+export * from "./lifemap";
+export * from "./brief";

@@ -13,6 +13,8 @@ import * as ops from "../src/vault/ops";
 import * as sync from "../src/vault/syncOps";
 import { groupByMonth } from "../src/vault/timelineGroups";
 import { askPool } from "../src/vault/askOps";
+import { loadBodies, loadVaultFast, mergeBodies, setIndexStore, stillOpening } from "../src/vault/fastUnlock";
+import { buildLifeMap } from "@sigil/core";
 import { sealPending, proofFor } from "../src/server/seal";
 import { listLog, logEntry, logRead } from "../src/server/store";
 import { bundleBody } from "../src/server/bundles";
@@ -24,6 +26,13 @@ const N = Number(process.env.SIGIL_PERF_MEMORIES ?? 100_000);
 const BUDGET = {
   vaultResponse: 5000,
   unlock: 25000,
+  /** Heads first, with this device's index: the vault shows. */
+  unlockFast: 2000,
+  /** Heads first on a device that has never opened the vault. */
+  unlockFastCold: 15000,
+  /** Every body in, in the background after a fast unlock. */
+  bodies: 30000,
+  lifeMap: 6000,
   keyword: 250,
   keywordCold: 6000,
   semantic: 1000,
@@ -78,6 +87,34 @@ describe(`a vault of ${N.toLocaleString("en-US")} memories`, () => {
     expect(data.memories.length).toBe(N);
     within("vaultResponse");
     within("unlock");
+  });
+
+  it("opens heads first in under two seconds, then brings every body in", async () => {
+    const kept = new Map<string, unknown>();
+    setIndexStore({ get: async <T,>(k: string) => (kept.get(k) as T) ?? null, put: async (k, v) => void kept.set(k, v), del: async (k) => void kept.delete(k) });
+    const cold = await timeAsync("unlockFastCold", () => loadVaultFast(seeded.b.api, seeded.vault));
+    await cold.indexed;
+    expect(cold.data.memories.length).toBe(N);
+    expect(cold.data.memories.every((m) => m.pending)).toBe(true);
+    const warm = await timeAsync("unlockFast", () => loadVaultFast(seeded.b.api, seeded.vault));
+    results.unlockFastFromIndex = warm.stats.fromIndex;
+    results.unlockFastSteps = JSON.stringify(warm.stats.steps);
+    expect(warm.stats.fromIndex).toBe(N);
+    expect(warm.data.memories.length).toBe(N);
+    let full = warm.data;
+    await timeAsync("bodies", () => loadBodies(seeded.b.api, full.folders, stillOpening(full), warm.updated, (page) => (full = mergeBodies(full, page.memories))));
+    expect(full.opening).toBeUndefined();
+    expect(full.memories.find((m) => m.pending)).toBeUndefined();
+    expect(full.memories.map((m) => m.body).sort()).toEqual(data.memories.map((m) => m.body).sort());
+    within("unlockFastCold");
+    within("unlockFast");
+    within("bodies");
+  }, 10 * 60_000);
+
+  it("builds the map of people, projects and places", () => {
+    const map = time("lifeMap", () => buildLifeMap(data.memories));
+    results.lifeMapEntities = map.people.length + map.projects.length + map.places.length;
+    within("lifeMap");
   });
 
   it("finds by words, the first time and while typing", () => {

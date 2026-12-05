@@ -178,3 +178,10 @@ export async function dropCaptures(n: number): Promise<void> {
   const list = (await get<{ id: string; sealed: string }[]>("captures")) ?? [];
   await put("captures", list.slice(n));
 }
+
+/** The same small store, for other things this device keeps encrypted (the fast-open index, fastUnlock.ts). */
+export const deviceStore = {
+  get: <T,>(key: string) => get<T>(key).catch(() => null),
+  put: (key: string, value: unknown) => put(key, value).catch(() => undefined),
+  del: (key: string) => del(key).catch(() => undefined),
+};

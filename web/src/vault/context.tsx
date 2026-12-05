@@ -16,6 +16,8 @@ export interface VaultCtx {
   update(fn: (d: VaultData) => VaultData): void;
   /** Fetch and decrypt everything again. */
   reload(): Promise<void>;
+  /** At a fast unlock: these memories' bodies are fetched before the rest. Does nothing when every body is in. */
+  needBodies(ids: string[]): void;
   goTo(tab: TabId): void;
   /** Opens one memory in the Memories tab. */
   openMemory(id: string): void;
@@ -38,6 +40,7 @@ export interface VaultCtx {
 export type TabId =
   | "memories"
   | "ask"
+  | "life"
   | "inbox"
   | "self"
   | "work"
