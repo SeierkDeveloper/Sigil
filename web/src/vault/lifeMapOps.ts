@@ -152,7 +152,10 @@ export async function briefFor(
   model: ModelCaller | null,
   deps: { embedQuery?: (q: string) => Promise<Float32Array | null>; vectors?: Map<string, Float32Array>; now?: number } = {},
 ): Promise<Brief> {
-  const pool = askPool(data, deps.now);
+  // Kept briefs (and the Briefs folder) are never read back into a new brief: they would repeat its own lines.
+  const briefs = new Set(data.folders.filter((f) => f.name.toLowerCase() === BRIEFS_FOLDER.toLowerCase()).map((f) => f.id));
+  const skip = new Set(data.memories.filter((m) => briefs.has(m.folderId) || (m.source.kind === "note" && m.source.ref === BRIEF_REF) || m.tags.includes("brief")).map((m) => m.id));
+  const pool = askPool(data, deps.now).filter((m) => !skip.has(m.id));
   const folderIds = askFolders(data)
     .filter((f) => !f.protect)
     .map((f) => f.id);
