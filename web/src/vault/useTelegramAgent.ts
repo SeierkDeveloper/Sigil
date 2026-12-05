@@ -77,7 +77,10 @@ export function useTelegramAgent(api: Api, vault: Unlocked, data: VaultData | nu
         const r = await tg.telegramOnce(api, vault, d, st, { model: modelCaller(d), embedQuery: s.embedQuery, vectors: s.vectors });
         done += r.done;
         // Something the owner sent the bot reached the inbox: show it now, not at the next half-minute check.
-        if (r.inbox !== null && inbox !== null && r.inbox > inbox && reload) void reload();
+        // On the first check the count is compared with what the open vault shows, so a capture that
+        // arrived between opening the vault and this check is not taken as the starting point and missed.
+        const shown = inbox ?? d.proposals.length;
+        if (r.inbox !== null && r.inbox > shown && reload) void reload();
         if (r.inbox !== null) inbox = r.inbox;
         if (r.settings !== d.telegram || r.data.memories !== d.memories || r.data.folders !== d.folders) {
           update((x) => ({ ...x, telegram: r.settings, memories: r.data.memories, folders: r.data.folders }));
