@@ -70,8 +70,11 @@ describe("Life", () => {
     const saved = after.memories.find((m) => m.id === kept.memory.id)!;
     expect(saved.title).toBe("Brief: Atlas weekly");
     expect(saved.body).toContain("Still open");
-    // A kept brief is not read back into the map.
+    // A kept brief is not read back into the map, nor into the next brief.
     expect(life.lifeInputs(after).find((m) => m.id === saved.id)).toBeUndefined();
+    const next = await life.briefFor(after, { kind: "meeting", meeting: meetings[0] }, null);
+    expect(next.sources.map((s) => s.id)).not.toContain(saved.id);
+    expect(next.promised).toHaveLength(brief.promised.length);
   });
 
   it("briefs a decision the owner names", async () => {
