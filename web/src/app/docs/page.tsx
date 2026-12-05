@@ -27,11 +27,14 @@ const toc = [
   ["tools", "Tools"],
   ["ai-self", "Your AI self"],
   ["raeto", "Raeto: every model, one key"],
+  ["local", "Local mode: a model on your machine"],
   ["holder", "Holder tiers"],
   ["pass", "Sigil Pass"],
   ["ask-links", "Ask links"],
   ["inbox", "Memory inbox"],
   ["meaning", "Search by meaning"],
+  ["life", "Life and briefs"],
+  ["fast-unlock", "Opening a large vault"],
   ["ask", "Ask your whole life"],
   ["self-card", "Self card"],
   ["model-of-you", "A model of you"],
@@ -380,7 +383,7 @@ export default function Docs() {
             </p>
             <ol>
               <li>
-                <strong>Model.</strong> Choose Anthropic (the default), OpenAI or Raeto, a model, and paste your own API key. The key is encrypted with
+                <strong>Model.</strong> Choose Anthropic (the default), OpenAI, Raeto or a model on your own machine (see Local mode), a model, and paste your own API key. The key is encrypted with
                 your vault key in your browser before it is saved. Calls go from your browser straight to the provider and are billed to your key.
               </li>
               <li>
@@ -399,6 +402,34 @@ export default function Docs() {
               </li>
             </ol>
             <p>The rules and the key are saved as encrypted settings. Changing them updates every app you allowed.</p>
+          </section>
+
+          <section id="local" className="doc-section">
+            <h2>Local mode: a model on your own machine</h2>
+            <p>
+              Choose <strong>Your own machine</strong> under AI self, Model, and Ask, briefs, timelines and your AI self are written by a model running on
+              your computer: Ollama, LM Studio, llama.cpp or anything else that answers the OpenAI chat format. Your questions and your memories never leave
+              the computer, not even to a model provider. There is no key and no bill.
+            </p>
+            <ol>
+              <li>
+                <strong>Ollama.</strong> Install it, start it so this site may reach it with <code>OLLAMA_ORIGINS=https://sigilvault.fun ollama serve</code>,
+                and pull a model, for example <code>ollama pull llama3.1</code>. The address is <code>http://localhost:11434/v1</code>.
+              </li>
+              <li>
+                <strong>LM Studio.</strong> Load a model, turn on the local server and CORS in its developer settings. The address is{" "}
+                <code>http://localhost:1234/v1</code>.
+              </li>
+              <li>
+                <strong>Test it.</strong> Under AI self, Model, choose Your own machine, pick the preset, check the model name and press Test it. The model
+                answers before anything is saved.
+              </li>
+            </ol>
+            <p>
+              Only addresses on this computer are accepted (<code>localhost</code>, <code>127.0.0.1</code>), so the setting cannot point a model call anywhere
+              else. A smaller local model writes shorter, plainer answers than a large one in the cloud; every sentence still has to name the memories it came
+              from, or it is dropped.
+            </p>
           </section>
 
           <section id="holder" className="doc-section">
@@ -628,6 +659,52 @@ if (r.rank >= 2) {
               The server fetches the model files once from the public model hub and keeps them in its data folder; set{" "}
               <code>SIGIL_MODEL_FETCH=off</code> and put the files in <code>SIGIL_MODEL_DIR</code> yourself to keep it offline, or{" "}
               <code>SIGIL_SEMANTIC=off</code> to search by words only.
+            </p>
+          </section>
+
+          <section id="life" className="doc-section">
+            <h2>Life and briefs</h2>
+            <p>
+              <strong>Life</strong> in the vault shows the people, projects and places in your memories, each with a timeline by month and what most often
+              comes up with it. Everything is worked out on your device, again whenever your vault changes, so it is always current.
+            </p>
+            <ul>
+              <li>
+                <strong>Where they come from.</strong> People from calendar guests and organisers, mail senders and full names in your notes; places from a
+                meeting&apos;s location and cities and countries in the text; projects from tags, hashtags and named projects. Something shows up once it is
+                in two memories or more. Protected folders, saved answers and briefs are left out.
+              </li>
+              <li>
+                <strong>Read deeper.</strong> With a model of your own (or local mode), your model reads your memories for names the rules miss, twenty at a
+                time. What it finds is kept on this device only, encrypted with your vault key, and each memory is read once until it changes.
+              </li>
+              <li>
+                <strong>A brief before every meeting.</strong> Each meeting in the next seven days from your calendar gets a brief in three parts: what was
+                promised, what changed since the last meeting with the same title or guests, and what is still open. Every line links to the memories it
+                came from.
+              </li>
+              <li>
+                <strong>A brief for a decision.</strong> Name a decision and the same three parts come from every folder you can read without a yes. Keep a
+                brief as an encrypted memory in Briefs.
+              </li>
+            </ul>
+            <p>
+              Without a model, a brief is the sentences from your memories that promise, ask or changed. With one, it is written in short lines, and a line
+              that names no memory is dropped, as in Ask.
+            </p>
+          </section>
+
+          <section id="fast-unlock" className="doc-section">
+            <h2>Opening a large vault</h2>
+            <p>
+              From 5,000 memories the vault opens titles first. Every memory is stored with an encrypted head (title, tags, dates and first lines) apart
+              from its encrypted body, so the vault can show every list from the heads alone and decrypt the bodies on your device in the background, the one
+              you open first. A memory still opening shows its first lines and cannot be edited until its body is in.
+            </p>
+            <p>
+              Your device also keeps an encrypted index of the heads it has opened, under your vault key. The next time, only heads that changed come from the
+              server. In the performance check a vault of 100,000 memories opened in 1.6 seconds this way, against 16 seconds when every memory is decrypted at
+              once. The first time on a new device it takes about 8 seconds.
             </p>
           </section>
 

@@ -12013,3 +12013,50 @@ body:has(.vault[data-consent]) .site-header-inner {
     margin-right: 0;
   }
 }
+
+/* A fast unlock: bodies still decrypting on this device. */
+.opening-line { display: flex; align-items: center; gap: .75rem; margin: 0 0 1rem; }
+.opening-bar { flex: 0 0 7rem; height: 3px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
+.opening-bar span { display: block; height: 100%; background: var(--color-silver, #c9c9d0); transition: width .3s ease; }
+
+/* Life: people, projects and places through time, and briefs. */
+.life .subpanel + .subpanel { margin-top: 1.25rem; }
+.life-list { list-style: none; margin: 0 0 .75rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .5rem; }
+.life-row { width: 100%; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .15rem .75rem; text-align: left; padding: .7rem .85rem; border: 1px solid var(--color-border, #26262b); border-radius: 8px; background: rgba(255,255,255,.015); color: inherit; cursor: pointer; }
+.life-row:hover, .life-row:focus-visible { border-color: rgba(220,220,228,.45); background: rgba(255,255,255,.035); }
+.life-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.life-meta { grid-column: 1; font-size: .78rem; color: var(--color-faint, #8f8f95); }
+.life-recent { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-family: var(--font-mono, monospace); font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: #d9d9e0; border: 1px solid rgba(220,220,228,.3); border-radius: 999px; padding: .15rem .5rem; }
+.life-months { list-style: none; margin: 1rem 0 0; padding: 0; }
+.life-months > li + li { margin-top: 1rem; }
+.life-items { list-style: none; margin: .4rem 0 0; padding: 0 0 0 .9rem; border-left: 1px dotted rgba(220,220,228,.3); }
+.life-item { display: block; width: 100%; text-align: left; padding: .45rem .6rem; border: 0; background: none; color: inherit; cursor: pointer; border-radius: 6px; }
+.life-item:hover, .life-item:focus-visible { background: rgba(255,255,255,.04); }
+.life-item-title { display: block; font-weight: 500; }
+.life-item-text { display: block; font-size: .82rem; color: var(--color-faint, #8f8f95); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.life-deeper { margin: 1rem 0 0; }
+.life-deeper .device-line { align-items: center; }
+.life-deeper .device-line .button { margin-left: auto; flex: none; }
+.life-meetings { list-style: none; margin: 0 0 1rem; padding: 0; }
+.life-meeting { border-top: 1px dotted rgba(220,220,228,.22); padding: .75rem 0; }
+.life-meeting:first-child { border-top: 0; }
+.life-meeting-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .8rem; }
+.life-meeting-when { font-family: var(--font-mono, monospace); font-size: .78rem; color: #b9b9c0; min-width: 9.5rem; }
+.life-meeting-title { font-weight: 500; }
+.life-meeting-guests, .life-meeting-place { font-size: .82rem; color: var(--color-faint, #8f8f95); }
+.life-meeting-head .button { margin-left: auto; }
+.life-decision { margin-top: .5rem; }
+.life-decision .row { gap: .5rem; }
+.life-decision .input { flex: 1; min-width: 0; }
+.life-brief { margin: .75rem 0 .25rem; padding: 1rem 1.1rem; border: 1px solid rgba(220,220,228,.18); border-radius: 8px; background: rgba(5,5,5,.6); }
+.life-brief-part + .life-brief-part { margin-top: .85rem; }
+.life-brief-label { margin: 0 0 .35rem; font-family: var(--font-mono, monospace); font-size: .7rem; font-weight: 500; letter-spacing: .24em; text-transform: uppercase; color: #9a9aa1; }
+.life-brief ul { margin: 0; padding-left: 1.1rem; }
+.life-brief li + li { margin-top: .3rem; }
+.life-brief .cite { border: 0; background: none; padding: 0 .1rem; color: #c9c9d0; font-family: var(--font-mono, monospace); font-size: .78rem; cursor: pointer; }
+.life-brief .cite:hover { color: #fff; text-decoration: underline; }
+.chip[data-on="true"] { border-color: rgba(220,220,228,.6); color: #fff; }
+@media (max-width: 640px) {
+  .life-meeting-head .button { margin-left: 0; }
+  .life-decision .row { flex-direction: column; align-items: stretch; }
+}

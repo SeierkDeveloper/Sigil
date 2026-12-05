@@ -2,9 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  cleanLocalUrl,
   cleanRules,
+  createModelCaller,
   DEFAULT_MODELS,
   DEFAULT_RULES,
+  isLocalModel,
+  LOCAL_DEFAULT_URL,
+  LOCAL_PRESETS,
   maskKey,
   PROVIDER_NAMES,
   RAETO_MODELS,
@@ -84,9 +89,29 @@ function ModelSection() {
   const [provider, setProvider] = useState<ModelProvider>(data.model?.provider ?? "anthropic");
   const [model, setModel] = useState(data.model?.model ?? DEFAULT_MODELS.anthropic);
   const [key, setKey] = useState("");
+  const [baseUrl, setBaseUrl] = useState(data.model?.baseUrl ?? LOCAL_DEFAULT_URL);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const local = provider === "local";
+
+  /** One short question to the model on this machine, so the owner knows it answers before saving it. */
+  const testLocal = async () => {
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    try {
+      const url = cleanLocalUrl(baseUrl);
+      if (!url) throw new Error("The address must be on this computer, like http://localhost:11434/v1.");
+      const caller = createModelCaller({ provider: "local", model: model.trim() || DEFAULT_MODELS.local, apiKey: key.trim(), baseUrl: url });
+      const text = await caller.complete({ system: "Answer in five words or fewer.", messages: [{ role: "user", content: "Say hello." }], maxTokens: 20 });
+      setNote(`The model on this machine answered: "${text.slice(0, 80)}"`);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,8 +119,10 @@ function ModelSection() {
     setError(null);
     setNote(null);
     try {
-      const settings = { provider, model: model.trim() || DEFAULT_MODELS[provider], apiKey: key.trim() };
-      if (!settings.apiKey) throw new Error("Paste your key.");
+      const url = local ? cleanLocalUrl(baseUrl) : null;
+      if (local && !url) throw new Error("The address must be on this computer, like http://localhost:11434/v1.");
+      const settings = { provider, model: model.trim() || DEFAULT_MODELS[provider], apiKey: key.trim(), ...(url ? { baseUrl: url } : {}) };
+      if (!local && !settings.apiKey) throw new Error("Paste your key.");
       await selfOps.saveModel(api, vault, settings);
       const next = { ...data, model: settings };
       update((d) => ({ ...d, model: settings }));
@@ -138,10 +165,18 @@ function ModelSection() {
         <>
           <div className="self-model">
             <span className="mark" aria-hidden="true">
-              {data.model.provider === "openai" ? <ChatGptIcon /> : data.model.provider === "raeto" ? <RaetoIcon /> : <ClaudeIcon />}
+              {data.model.provider === "openai" ? <ChatGptIcon /> : data.model.provider === "raeto" ? <RaetoIcon /> : data.model.provider === "local" ? <DeviceIcon /> : <ClaudeIcon />}
             </span>
             <p className="self-model-line">
-              {PROVIDER_NAMES[data.model.provider]}, <span className="mono">{data.model.model}</span>, key <span className="mono">{maskKey(data.model.apiKey)}</span>
+              {data.model.provider === "local" ? (
+                <>
+                  {PROVIDER_NAMES.local}, <span className="mono">{data.model.model}</span> at <span className="mono">{data.model.baseUrl}</span>
+                </>
+              ) : (
+                <>
+                  {PROVIDER_NAMES[data.model.provider]}, <span className="mono">{data.model.model}</span>, key <span className="mono">{maskKey(data.model.apiKey)}</span>
+                </>
+              )}
             </p>
             <div className="self-model-actions">
               <button type="button" className="button button-small" onClick={() => setEditing(true)}>
@@ -152,10 +187,20 @@ function ModelSection() {
               </button>
             </div>
           </div>
-          <p className="device-line">
-            <DeviceIcon />
-            <span>Encrypted in this browser with your vault key. Answers are requested straight from the provider and billed to this key.</span>
-          </p>
+          {isLocalModel(data.model) ? (
+            <p className="device-line" data-testid="local-mode">
+              <DeviceIcon />
+              <span>
+                <strong>Fully local.</strong> Ask, briefs, timelines and your AI self are written by the model on this computer. Your questions and memories never
+                leave it, not even to a model provider.
+              </span>
+            </p>
+          ) : (
+            <p className="device-line">
+              <DeviceIcon />
+              <span>Encrypted in this browser with your vault key. Answers are requested straight from the provider and billed to this key.</span>
+            </p>
+          )}
         </>
       ) : (
         <form onSubmit={save} aria-label="Model key">
@@ -172,11 +217,13 @@ function ModelSection() {
                   const p = e.target.value as ModelProvider;
                   setProvider(p);
                   setModel(DEFAULT_MODELS[p]);
+                  if (p === "local") setBaseUrl(LOCAL_DEFAULT_URL);
                 }}
               >
                 <option value="anthropic">Anthropic</option>
                 <option value="openai">OpenAI</option>
                 <option value="raeto">Raeto (400+ models, one key)</option>
+                <option value="local">Your own machine (Ollama, LM Studio)</option>
               </select>
             </div>
             <div className="field">
@@ -214,20 +261,64 @@ function ModelSection() {
               </span>
             </p>
           ) : null}
-          <div className="field">
-            <label className="field-label" htmlFor="self-key">
-              API key
-            </label>
-            <input id="self-key" className="input mono" type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} />
-            <span className="field-hint">
-              Encrypted in this browser with your vault key before it is saved. Answers are requested from this browser (or the connector, for apps you allow)
-              straight from the provider, and are billed to this key.
-            </span>
-          </div>
+          {local ? (
+            <>
+              <div className="field">
+                <span className="field-label">Runs on</span>
+                <div className="chips" role="group" aria-label="Presets">
+                  {LOCAL_PRESETS.map((p) => (
+                    <button
+                      key={p.name}
+                      type="button"
+                      className="chip"
+                      data-on={baseUrl === p.baseUrl ? "true" : undefined}
+                      onClick={() => {
+                        setBaseUrl(p.baseUrl);
+                        setModel(p.model);
+                      }}
+                    >
+                      {p.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="field">
+                <label className="field-label" htmlFor="self-local-url">
+                  Address on this computer
+                </label>
+                <input id="self-local-url" className="input mono" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} autoComplete="off" spellCheck={false} />
+                <span className="field-hint">
+                  Only addresses on this computer are accepted (localhost). For Ollama, start it so this site may reach it:{" "}
+                  <span className="mono">OLLAMA_ORIGINS={typeof window === "undefined" ? "https://sigilvault.fun" : window.location.origin} ollama serve</span>, then{" "}
+                  <span className="mono">ollama pull {model || DEFAULT_MODELS.local}</span>. In LM Studio, turn on the local server and CORS.
+                </span>
+              </div>
+              <p className="device-line" data-testid="local-note">
+                <DeviceIcon />
+                <span>Fully local: answers are written on this computer. Nothing you ask and no memory leaves it, not even to a model provider. No key, no bill.</span>
+              </p>
+            </>
+          ) : (
+            <div className="field">
+              <label className="field-label" htmlFor="self-key">
+                API key
+              </label>
+              <input id="self-key" className="input mono" type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} />
+              <span className="field-hint">
+                Encrypted in this browser with your vault key before it is saved. Answers are requested from this browser (or the connector, for apps you allow)
+                straight from the provider, and are billed to this key.
+              </span>
+            </div>
+          )}
           <div className="form-actions">
-            <button type="submit" className="button button-primary" disabled={busy || !key.trim()}>
-              {busy ? "Saving" : "Save key"}
+            <button type="submit" className="button button-primary" disabled={busy || (!local && !key.trim())}>
+              {busy ? "Saving" : local ? "Use this machine" : "Save key"}
             </button>
+            {local ? (
+              <button type="button" className="button" onClick={() => void testLocal()} disabled={busy}>
+                Test it
+              </button>
+            ) : null}
             {data.model ? (
               <button type="button" className="button button-ghost" onClick={() => setEditing(false)} disabled={busy}>
                 Cancel

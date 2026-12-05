@@ -10,6 +10,24 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-05",
+    title: "Your life by people, projects and places, briefs, and a fully local mode",
+    area: "Vault",
+    summary:
+      "The vault now knows the people, projects and places in your life and keeps a timeline of each, writes you a brief before every meeting and decision, can run entirely on a model on your own machine, and opens a vault of 100,000 memories in under two seconds.",
+    items: [
+      "Life, a new section of the vault: the people, projects and places in your memories, found on your device from calendar guests, mail, names, places and tags, each with its own timeline by month and what most often comes up with it",
+      "Kept current by itself: the map is worked out again whenever your vault changes, so a new meeting or note shows up at once",
+      "Read deeper: your own model, or the one on your own machine, can read memories for names the rules miss. What it finds stays on your device, encrypted with your vault key",
+      "A brief before every meeting: for each meeting in the next seven days, what was promised, what changed since the last meeting like it, and what is still open, each line linked to the memories it came from",
+      "A brief for any decision: name it, and the same three parts come from every folder you can read without a yes. Protected folders stay closed",
+      "Keep a brief as an encrypted memory in Briefs",
+      "A fully local mode: choose Your own machine under AI self, Model, and Ask, briefs, timelines and your AI self are written by Ollama, LM Studio or llama.cpp on your computer. Only addresses on this computer are accepted, so nothing you ask and no memory leaves it, not even to a model provider",
+      "A large vault opens titles first: from 5,000 memories, the vault shows at once from each memory's encrypted head, and the bodies are decrypted on your device in the background, the one you open first",
+      "Your device keeps an encrypted index of those titles, so the next time only what changed comes from the server: a vault of 100,000 memories opened in 1.6 seconds in the performance check, against 16 before",
+    ],
+  },
+  {
     date: "2026-12-04",
     title: "Kept for apps, Kept where people trade",
     area: "Kept",

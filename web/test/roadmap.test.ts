@@ -35,7 +35,7 @@ describe("the roadmap", () => {
   it("marks done only stages with nothing left to build, and leaves the rest as they were", () => {
     for (const s of stages) if (s.done) expect(s.items).toEqual([]);
     expect(stages).toHaveLength(10);
-    expect(stages[0]).toMatchObject({ title: "Ask your whole life", horizon: "now" });
+    expect(stages[0]).toMatchObject({ title: "Ask your whole life", horizon: "built", done: "5 Dec" });
     expect(stages.slice(4).every((s) => s.horizon === "later" || s.horizon === "vision")).toBe(true);
   });
 
@@ -69,8 +69,23 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with Kept for apps, claiming only what it does", () => {
+  it("leads with Life, briefs and the local mode, claiming only what it does", () => {
     const r = releases[0];
+    expect(r).toMatchObject({ date: "2026-12-05", area: "Vault" });
+    const text = [r.title, r.summary, ...r.items].join("\n");
+    expect(text).toContain("people, projects and places");
+    expect(text).toContain("brief before every meeting");
+    expect(text).toContain("Your own machine");
+    expect(text).toContain("1.6 seconds");
+    // Never called a phase or a stage in release copy.
+    expect(text).not.toMatch(/\bphase\b|\bstage\b/i);
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|\banon|\bsample\b|\bdemo\b|real money|%|telegram/i);
+    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+    expect(r.title).not.toContain(":");
+  });
+
+  it("keeps Kept for apps, claiming only what it does", () => {
+    const r = releases.find((x) => x.title === "Kept for apps, Kept where people trade")!;
     expect(r).toMatchObject({ date: "2026-12-04", area: "Kept", title: "Kept for apps, Kept where people trade" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("extension 0.3.0");

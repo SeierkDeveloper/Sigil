@@ -8,6 +8,7 @@ import { Notice, Spinner } from "./ui";
 import { formatBytes, plural } from "@/lib/format";
 import { MemoriesTab } from "./tabs/Memories";
 import { AskTab } from "./tabs/Ask";
+import { LifeTab } from "./tabs/Life";
 import { FoldersTab } from "./tabs/Folders";
 import { AppsTab } from "./tabs/Apps";
 import { LogTab } from "./tabs/Log";
@@ -29,7 +30,8 @@ import { MeetTab } from "./tabs/Meet";
 import { useLiveSync } from "./useLiveSync";
 import { useLiveVault } from "./useLiveVault";
 import { sendPresence } from "./lifeOps";
-import { saveOfflineCopy } from "./offline";
+import { offlineWanted, saveOfflineCopy } from "./offline";
+import { loadBodies, loadVaultFast, mergeBodies, stillOpening, wantsFastUnlock } from "./fastUnlock";
 import { flushCaptures, pinVaultKey } from "./deviceOps";
 import { useSemanticIndex } from "./semantic";
 import { useSelfAgent } from "./useSelfAgent";
@@ -63,6 +65,7 @@ const TAB_GROUPS: { label: string; tabs: { id: TabId; label: string }[] }[] = [
     tabs: [
       { id: "memories", label: "Memories" },
       { id: "ask", label: "Ask" },
+      { id: "life", label: "Life" },
       { id: "inbox", label: "Inbox" },
       { id: "timeline", label: "Timeline" },
       { id: "review", label: "Review" },
@@ -144,6 +147,11 @@ function tabFromHash(): TabId {
   return (TABS.find((t) => t.id === h)?.id ?? "memories") as TabId;
 }
 
+/** A fast unlock's bodies loader, per open vault: what changed when, the queue the owner's clicks move to the front, and its stop. */
+const FAST = new WeakMap<ops.Unlocked, { updated: Map<string, string>; abort: AbortController; first: string[] }>();
+/** The last data shown for an open vault: a reload keeps the bodies already open. */
+const LAST = new WeakMap<ops.Unlocked, ops.VaultData>();
+
 /** Every load keeps the ciphertext for offline reading, when the owner turned that on for this device. */
 const keepCopy = { onRaw: (raw: ops.ServerVault) => void saveOfflineCopy(raw) };
 
@@ -174,26 +182,80 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
     });
   }, []);
 
+  // A large vault opens heads first (fastUnlock.ts); its bodies follow in the background, the ones the owner opens first.
+  // The loader and the last data are kept per open vault, outside React: locking makes a new vault and leaves them behind.
+  useEffect(() => {
+    if (data) LAST.set(vault, data);
+  }, [vault, data]);
+  useEffect(() => () => FAST.get(vault)?.abort.abort(), [vault]);
+
+  const startBodies = useCallback(
+    (d: ops.VaultData, updated: Map<string, string>) => {
+      const prev = FAST.get(vault);
+      prev?.abort.abort();
+      const run = { updated, abort: new AbortController(), first: prev?.first ?? [] };
+      FAST.set(vault, run);
+      const pending = stillOpening(d);
+      if (!pending.length) return;
+      void loadBodies(api, d.folders, pending, updated, (page) => setData((x) => (x ? mergeBodies(x, page.memories) : x)), {
+        signal: run.abort.signal,
+        first: () => run.first,
+      })
+        .then(() => {
+          // Every body is in: a full copy for offline reading, when this device keeps one.
+          if (!run.abort.signal.aborted && offlineWanted()) void api.get<ops.ServerVault>("vault").then((raw) => saveOfflineCopy(raw)).catch(() => undefined);
+        })
+        .catch(() => undefined);
+    },
+    [api, vault],
+  );
+
+  /** Opens the vault: everything at once for most vaults, heads first for a large one. */
+  const openVault = useCallback(async (): Promise<ops.VaultData> => {
+    const usage = await api.get<ops.VaultData["usage"]>("usage").catch(() => null);
+    if (!usage || !wantsFastUnlock(usage.memories)) {
+      FAST.get(vault)?.abort.abort();
+      FAST.delete(vault);
+      return ops.loadVault(api, vault, keepCopy);
+    }
+    const before = LAST.get(vault);
+    const beforeUpdated = FAST.get(vault)?.updated;
+    const fast = await loadVaultFast(api, vault);
+    let d = fast.data;
+    // Bodies already open and unchanged since are kept: a reload does not fetch them again.
+    if (before && beforeUpdated) d = mergeBodies(d, before.memories.filter((m) => !m.pending && beforeUpdated.get(m.id) === fast.updated.get(m.id)));
+    startBodies(d, fast.updated);
+    return d;
+  }, [api, vault, startBodies]);
+
+  /** A memory the owner opens comes first in the bodies queue. */
+  const needBodies = useCallback(
+    (ids: string[]) => {
+      const run = FAST.get(vault);
+      if (run) run.first = [...ids, ...run.first.filter((id) => !ids.includes(id))].slice(0, 200);
+    },
+    [vault],
+  );
+
   const reload = useCallback(async () => {
     try {
-      setData(await ops.loadVault(api, vault, keepCopy));
+      setData(await openVault());
       setError(null);
     } catch (err) {
       setError(errorText(err));
     }
-  }, [api, vault]);
+  }, [openVault]);
 
   useEffect(() => {
     let alive = true;
-    ops
-      .loadVault(api, vault, keepCopy)
+    openVault()
       .then((d) => {
         if (!alive) return;
         setData(d);
         pinVaultKey(d.boxPublic);
         // Captures sealed on this device while it was offline go to the inbox now.
         void flushCaptures(api)
-          .then((n) => (n > 0 ? ops.loadVault(api, vault).then((x) => alive && setData(x)) : undefined))
+          .then((n) => (n > 0 ? openVault().then((x) => alive && setData(x)) : undefined))
           .catch(() => undefined);
       })
       .catch((err) => alive && setError(errorText(err)));
@@ -203,7 +265,12 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
       alive = false;
       window.removeEventListener("hashchange", sync);
     };
+    // Opened once per vault; openVault is stable for it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, vault]);
+
+  // While bodies are still coming in, what needs whole memories waits: the AI self, live sync, Telegram, backups, the weekly brief and search by meaning.
+  const settled = data && !data.opening ? data : null;
 
   // The encrypted size comes from the server; refresh it whenever the contents change.
   const memories = data?.memories;
@@ -257,53 +324,54 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
   }, []);
 
   // Everything readable in the vault, own memories and accepted shared folders, is understood on this device.
-  const incoming = data?.shares.incoming;
+  const incoming = settled?.shares.incoming;
+  const settledMemories = settled?.memories;
   const indexed = useMemo(
-    () => [...(memories ?? NO_MEMORIES), ...(incoming ?? []).filter((s) => s.acceptedAt).flatMap((s) => s.memories)],
-    [memories, incoming],
+    () => [...(settledMemories ?? NO_MEMORIES), ...(incoming ?? []).filter((s) => s.acceptedAt).flatMap((s) => s.memories)],
+    [settledMemories, incoming],
   );
   // Stable, so effects that update the data now and then are not restarted by every change.
   const updateData = useCallback((fn: (d: ops.VaultData) => ops.VaultData) => setData((d) => (d ? fn(d) : d)), []);
   const semantic = useSemanticIndex(api, vault, indexed);
-  const agent = useSelfAgent(api, vault, data, semantic, updateData);
-  const liveSync = useLiveSync(api, vault, data, setData);
-  const telegram = useTelegramAgent(api, vault, data, semantic, updateData, reload);
+  const agent = useSelfAgent(api, vault, settled, semantic, updateData);
+  const liveSync = useLiveSync(api, vault, settled, setData);
+  const telegram = useTelegramAgent(api, vault, settled, semantic, updateData, reload);
   // What agents, apps and other devices change shows up by itself; the read log refreshes on logTick.
   const logTick = useLiveVault(api, !!data, data?.memories.length ?? 0, reload);
 
   // Knowledge packs this vault follows: new versions are checked and taken in once per opening.
   const packsTried = useRef(false);
   useEffect(() => {
-    if (!data || packsTried.current || data.follows.length === 0) return;
+    if (!settled || packsTried.current || settled.follows.length === 0) return;
     packsTried.current = true;
-    refreshPacks(api, data, vault)
-      .then((r) => (r.updated.length ? ops.loadVault(api, vault).then((d) => setData(d)) : undefined))
+    refreshPacks(api, settled, vault)
+      .then((r) => (r.updated.length ? openVault().then((d) => setData(d)) : undefined))
       .catch(() => undefined);
-  }, [api, vault, data]);
+  }, [api, vault, settled, openVault]);
 
   // A copy of the vault to the owner's own storage, once per opening, when the schedule says one is due.
   const backupTried = useRef(false);
   useEffect(() => {
-    if (!data || backupTried.current) return;
+    if (!settled || backupTried.current) return;
     backupTried.current = true;
-    const s = data.backups.settings;
-    if (!s.targets.length || !backupDue(s.every, lastBackupAt(data.backups))) return;
-    runBackup(api, vault, data)
-      .then(() => ops.loadVault(api, vault).then((d) => setData(d)))
+    const s = settled.backups.settings;
+    if (!s.targets.length || !backupDue(s.every, lastBackupAt(settled.backups))) return;
+    runBackup(api, vault, settled)
+      .then(() => openVault().then((d) => setData(d)))
       .catch(() => undefined);
-  }, [api, vault, data]);
+  }, [api, vault, settled, openVault]);
 
   // The weekly brief, once per opening, when it is due and the owner wants it.
   const briefTried = useRef(false);
   useEffect(() => {
-    if (!data || briefTried.current) return;
+    if (!settled || briefTried.current) return;
     briefTried.current = true;
-    if (!shouldMakeBrief(data)) return;
-    const model = data.thinking.briefWithModel ? modelCaller(data) : null;
-    makeBrief(api, vault, data, model)
+    if (!shouldMakeBrief(settled)) return;
+    const model = settled.thinking.briefWithModel ? modelCaller(settled) : null;
+    makeBrief(api, vault, settled, model)
       .then((r) => setData((d) => (d ? { ...d, folders: r.createdFolder ? [...d.folders, r.folder] : d.folders, memories: [r.memory, ...d.memories] } : d)))
       .catch(() => undefined);
-  }, [api, vault, data]);
+  }, [api, vault, settled]);
 
 
   const ctx = useMemo<VaultCtx | null>(
@@ -315,6 +383,7 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
             data,
             update: updateData,
             reload,
+            needBodies,
             goTo,
             openMemory,
             focus,
@@ -327,7 +396,7 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
             signOut: onSignOut,
           }
         : null,
-    [api, vault, data, updateData, reload, goTo, openMemory, focus, semantic, agent, liveSync, logTick, telegram, onLock, onSignOut],
+    [api, vault, data, updateData, reload, needBodies, goTo, openMemory, focus, semantic, agent, liveSync, logTick, telegram, onLock, onSignOut],
   );
 
   if (error && !data) {
@@ -484,8 +553,18 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
         ) : null}
 
         <div role="tabpanel" id={`panel-${tab}`} hidden={more} aria-labelledby={`tab-${tab}`} className="tab-panel">
+          {data.opening ? (
+            <p className="opening-line small muted" role="status" data-testid="opening">
+              <span className="opening-bar" aria-hidden="true">
+                <span style={{ width: `${Math.round(((data.opening.total - data.opening.left) / data.opening.total) * 100)}%` }} />
+              </span>
+              Opened in a moment from titles first. Bodies decrypting on this device: {(data.opening.total - data.opening.left).toLocaleString("en-US")} of{" "}
+              {data.opening.total.toLocaleString("en-US")}. Search reads first lines until they are in.
+            </p>
+          ) : null}
           {tab === "memories" ? <MemoriesTab /> : null}
           {tab === "ask" ? <AskTab /> : null}
+          {tab === "life" ? <LifeTab /> : null}
           {tab === "inbox" ? <InboxTab /> : null}
           {tab === "self" ? <SelfTab /> : null}
           {tab === "work" ? <WorkTab /> : null}

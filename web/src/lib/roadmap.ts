@@ -19,15 +19,17 @@ export const HORIZON_LABEL: Record<Horizon, string> = { built: "Built", now: "In
 export const stages: Stage[] = [
   {
     title: "Ask your whole life",
-    horizon: "now",
-    built: ["Ask: one question answered from every folder at once, every sentence linked to the memories it came from (live 24 Nov)"],
+    horizon: "built",
+    done: "5 Dec",
     summary: "Your whole life within reach of one question: the people, projects and places in it, a brief before every meeting, and all of it on your own machine.",
-    items: [
-      "Living timelines of the people, projects and places in your life, built and kept current by the vault",
-      "A brief before every meeting and decision: what was promised, what changed, what was left open",
-      "A fully local mode: a model on your own machine, so nothing leaves it, not even to a model provider",
-      "Unlock in under two seconds with a vault of 100,000 memories: headers first, bodies decrypted as you read",
+    built: [
+      "Ask: one question answered from every folder at once, every sentence linked to the memories it came from (live 24 Nov)",
+      "Living timelines of the people, projects and places in your life, found on your device and kept current as your vault changes (live 5 Dec)",
+      "A brief before every meeting and decision: what was promised, what changed and what is still open, each line linked to the memories it came from (live 5 Dec)",
+      "A fully local mode: a model on your own machine (Ollama, LM Studio or llama.cpp), so nothing leaves it, not even to a model provider (live 5 Dec)",
+      "A vault of 100,000 memories opens in under two seconds on a device that has opened it before: titles first from the device's encrypted index, bodies decrypted as you read (live 5 Dec)",
     ],
+    items: [],
   },
   {
     title: "A model of you",

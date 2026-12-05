@@ -72,6 +72,8 @@ import {
   listKeyslots,
   listLog,
   listMemories,
+  listMemoryHeads,
+  memoryBodies,
   logEntry,
   logRead,
   purgeExpired,
@@ -650,15 +652,24 @@ route("GET", "vault/changes", (ctx) => {
   return json(vaultStamp(ctx.db, userId), 200, { "cache-control": "no-store" });
 });
 
+/** Bodies asked for in one request, at most. */
+const BODIES_PAGE = 500;
+
 route("GET", "vault", (ctx) => {
   const userId = userOf(ctx);
   purgeExpired(ctx.db);
   const inbox = appInboxStates(ctx.db, userId);
   const selfApps = selfAppIds(ctx.db, userId);
   const actApps = actAppIds(ctx.db, userId);
+  // ?heads=1: every memory's head without its body, for a fast unlock; the bodies follow from vault/bodies.
+  // &since=<time>: heads the device already holds are left out too.
+  const headsOnly = ctx.url.searchParams.get("heads") === "1";
+  const sinceRaw = ctx.url.searchParams.get("since");
+  const since = sinceRaw && Number.isFinite(Date.parse(sinceRaw)) && sinceRaw.length <= 40 ? sinceRaw : null;
   return json({
     folders: listFolders(ctx.db, userId),
-    memories: listMemories(ctx.db, userId),
+    memories: headsOnly ? listMemoryHeads(ctx.db, userId, since) : listMemories(ctx.db, userId),
+    ...(headsOnly ? { headsOnly: true } : {}),
     apps: listApps(ctx.db, userId).map((a) => ({ ...a, canPropose: !a.revokedAt && inbox.get(a.id) === true, canAskSelf: !a.revokedAt && selfApps.has(a.id), canAct: !a.revokedAt && actApps.has(a.id) })),
     settings: listSettings(ctx.db, userId),
     askLinks: listLinks(ctx.db, userId),
@@ -693,6 +704,14 @@ route("GET", "vault", (ctx) => {
     nodes: vaultNodes(ctx.db, userId, siteOrigin(ctx.req)),
     sessions: ownerSessions(ctx.db, userId),
   });
+});
+
+// The bodies a fast unlock left out, a page at a time. Only the owner's own memories; nothing readable leaves the server.
+route("POST", "vault/bodies", async (ctx) => {
+  const userId = userOf(ctx);
+  assertNotCrossSite(ctx.req);
+  const body = parse(z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(BODIES_PAGE) }), await readJson(ctx.req, 64 * KB));
+  return json({ bodies: memoryBodies(ctx.db, userId, [...new Set(body.ids)]) }, 200, { "cache-control": "no-store" });
 });
 
 function getSignKeyFor(db: Db, userId: string): string | null {

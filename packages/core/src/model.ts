@@ -12,26 +12,63 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 
-export type ModelProvider = "anthropic" | "openai" | "raeto";
+export type ModelProvider = "anthropic" | "openai" | "raeto" | "local";
 
 export interface ModelSettings {
   provider: ModelProvider;
   /** The model id at the provider. */
   model: string;
+  /** Empty for a model on the owner's own machine that needs no key. */
   apiKey: string;
+  /** For a model on the owner's own machine: where it answers, on this computer only (localhost). */
+  baseUrl?: string;
 }
 
 export const DEFAULT_MODELS: Record<ModelProvider, string> = {
   anthropic: "claude-opus-5-5",
   openai: "gpt-5",
   raeto: "raeto/auto",
+  local: "llama3.1",
 };
 
 export const PROVIDER_NAMES: Record<ModelProvider, string> = {
   anthropic: "Anthropic",
   openai: "OpenAI",
   raeto: "Raeto",
+  local: "Your own machine",
 };
+
+/**
+ * A model on the owner's own machine: Ollama, LM Studio, llama.cpp or anything
+ * else that answers the OpenAI chat format on this computer. Only addresses on
+ * this computer are accepted, so a question and its memories never leave it.
+ */
+export const LOCAL_DEFAULT_URL = "http://localhost:11434/v1";
+export const LOCAL_PRESETS = [
+  { name: "Ollama", baseUrl: "http://localhost:11434/v1", model: "llama3.1" },
+  { name: "LM Studio", baseUrl: "http://localhost:1234/v1", model: "local-model" },
+  { name: "llama.cpp", baseUrl: "http://localhost:8080/v1", model: "local-model" },
+] as const;
+
+/** A base address on this computer only (localhost, 127.0.0.1 or ::1), without a trailing slash; anything else is refused. */
+export function cleanLocalUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return null;
+  if (url.username || url.password || url.search || url.hash) return null;
+  return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, "")}`;
+}
+
+/** True when answers are written on the owner's own machine and nothing goes to a provider. */
+export function isLocalModel(settings: Pick<ModelSettings, "provider"> | null | undefined): boolean {
+  return settings?.provider === "local";
+}
 
 /** Raeto's own routes: each picks the cheapest model that can do the call. Any model id Raeto lists works too. */
 export const RAETO_MODELS = ["raeto/auto", "raeto/auto:cheap", "raeto/auto:fast", "raeto/auto:reason", "raeto/auto:long"] as const;
@@ -87,10 +124,17 @@ export interface CallerOptions {
 export function cleanModelSettings(value: unknown): ModelSettings | null {
   if (!value || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
-  const provider = v.provider === "openai" ? "openai" : v.provider === "anthropic" ? "anthropic" : v.provider === "raeto" ? "raeto" : null;
+  const provider =
+    v.provider === "openai" ? "openai" : v.provider === "anthropic" ? "anthropic" : v.provider === "raeto" ? "raeto" : v.provider === "local" ? "local" : null;
   const apiKey = typeof v.apiKey === "string" ? v.apiKey.trim() : "";
-  if (!provider || !apiKey) return null;
-  const model = typeof v.model === "string" && /^[A-Za-z0-9._:/-]{1,100}$/.test(v.model.trim()) ? v.model.trim() : DEFAULT_MODELS[provider];
+  if (!provider) return null;
+  const model = typeof v.model === "string" && /^[A-Za-z0-9._:/@-]{1,100}$/.test(v.model.trim()) ? v.model.trim() : DEFAULT_MODELS[provider];
+  if (provider === "local") {
+    const baseUrl = cleanLocalUrl(v.baseUrl ?? LOCAL_DEFAULT_URL);
+    if (!baseUrl) return null;
+    return { provider, model, apiKey: apiKey.slice(0, 400), baseUrl };
+  }
+  if (!apiKey) return null;
   return { provider, model, apiKey: apiKey.slice(0, 400) };
 }
 
@@ -148,11 +192,14 @@ function anthropicCaller(settings: ModelSettings, opts: CallerOptions): ModelCal
 
 type ChatReply = { choices?: { message?: { content?: string; refusal?: string | null } }[]; raeto?: { model?: unknown; cost_usd?: unknown } } | null;
 
-/** OpenAI and Raeto speak the same chat format; Raeto adds the model it picked and the cost. */
+/** OpenAI, Raeto and a model on the owner's machine speak the same chat format; Raeto adds the model it picked and the cost. */
 function chatCaller(settings: ModelSettings, opts: CallerOptions): ModelCaller {
   const doFetch: FetchLike = opts.fetch ?? ((i, init) => fetch(i, init));
   const raeto = settings.provider === "raeto";
-  const url = raeto ? `${RAETO_BASE_URL}/chat/completions` : "https://api.openai.com/v1/chat/completions";
+  const local = settings.provider === "local";
+  const localBase = local ? cleanLocalUrl(settings.baseUrl ?? LOCAL_DEFAULT_URL) : null;
+  if (local && !localBase) throw new ModelError("A model on your own machine must answer on this computer (localhost).", "provider");
+  const url = local ? `${localBase}/chat/completions` : raeto ? `${RAETO_BASE_URL}/chat/completions` : "https://api.openai.com/v1/chat/completions";
   const caller = {
     provider: settings.provider,
     model: settings.model,
@@ -163,16 +210,23 @@ function chatCaller(settings: ModelSettings, opts: CallerOptions): ModelCaller {
       try {
         res = await doFetch(url, {
           method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${settings.apiKey}` },
+          headers: { "content-type": "application/json", ...(settings.apiKey ? { authorization: `Bearer ${settings.apiKey}` } : {}) },
           body: JSON.stringify({
             model: settings.model,
-            ...(raeto ? { max_tokens: req.maxTokens ?? MAX_TOKENS } : { max_completion_tokens: req.maxTokens ?? MAX_TOKENS }),
+            ...(raeto || local ? { max_tokens: req.maxTokens ?? MAX_TOKENS } : { max_completion_tokens: req.maxTokens ?? MAX_TOKENS }),
+            ...(local ? { stream: false } : {}),
             messages: [{ role: "system", content: req.system }, ...req.messages],
           }),
         });
       } catch {
-        throw new ModelError("The model provider could not be reached.", "network");
+        throw new ModelError(
+          local
+            ? "The model on this machine did not answer. Check that it is running and lets this site reach it (Docs, Local mode)."
+            : "The model provider could not be reached.",
+          "network",
+        );
       }
+      if (local && res.status === 404) throw new ModelError(`The model "${settings.model}" is not on this machine. Pull it first, or pick one it has.`, "provider");
       if (res.status === 401 || res.status === 403) throw new ModelError("The model key was not accepted. Check it under AI self, Model.", "auth");
       if (raeto && res.status === 402) throw new ModelError("Your Raeto balance is used up. Top it up at raeto.cc and ask again.", "balance");
       if (res.status === 429) throw new ModelError("The model provider is busy or your key is over its limit. Try again in a moment.", "rate");

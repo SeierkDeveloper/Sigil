@@ -198,7 +198,10 @@ export interface IncomingShareView {
 
 export interface VaultData {
   folders: OpenFolder[];
+  /** At a fast unlock, memories still `pending` carry only their first lines until `opening` is gone. */
   memories: Memory[];
+  /** Set while a fast unlock is still bringing in bodies: how many are left of how many. */
+  opening?: { left: number; total: number };
   apps: AppView[];
   keyslots: KeyslotView[];
   usage: { memories: number; bytes: number };
@@ -539,8 +542,8 @@ export async function loadVault(api: Api, vault: Unlocked, opts: { onRaw?: (raw:
  * this device for offline reading) nothing is sent back: a vault from before
  * box keys or signing keys existed simply stays without them until it is next opened online.
  */
-export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api | null): Promise<VaultData> {
-  let unreadable = 0;
+export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api | null, opened?: { memories: Memory[]; unreadable: number; opening: VaultData["opening"] }): Promise<VaultData> {
+  let unreadable = opened?.unreadable ?? 0;
   const folders: OpenFolder[] = [];
   for (const f of data.folders) {
     try {
@@ -553,8 +556,9 @@ export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api |
   }
   const byId = new Map(folders.map((f) => [f.id, f]));
   // Decrypted in batches that run side by side: one memory after another would wait on each in turn.
-  const memories: Memory[] = [];
-  for (let i = 0; i < data.memories.length; i += DECRYPT_BATCH) {
+  // A fast unlock opens the memories itself, from their heads (fastUnlock.ts).
+  const memories: Memory[] = opened ? opened.memories : [];
+  for (let i = 0; opened ? false : i < data.memories.length; i += DECRYPT_BATCH) {
     const opened = await Promise.all(
       data.memories.slice(i, i + DECRYPT_BATCH).map(async (m) => {
         const folder = byId.get(m.folderId);
@@ -777,6 +781,7 @@ export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api |
     certificates: data.certificates ?? [],
     folders,
     memories,
+    ...(opened?.opening ? { opening: opened.opening } : {}),
     apps,
     keyslots: data.keyslots,
     usage: data.usage,

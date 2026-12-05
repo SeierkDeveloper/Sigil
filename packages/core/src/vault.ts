@@ -117,8 +117,15 @@ export function cleanImage(value: unknown): MemoryImage | undefined {
 export interface Memory extends MemoryHead {
   id: string;
   folderId: string;
+  /** While `pending`, only the first lines (the head's snippet): the full body is still being fetched and decrypted. */
   body: string;
   image?: MemoryImage;
+  /**
+   * Set on a memory opened from its head alone, at a fast unlock: lists and
+   * titles can show it, but it must not be written back or used as the whole
+   * text until its body is in. encryptMemory refuses it.
+   */
+  pending?: true;
 }
 
 export interface MemoryDraft {
@@ -333,6 +340,8 @@ export function cleanExpiry(value: string | null | undefined): string | undefine
 
 export async function encryptMemory(folder: Pick<OpenFolder, "id" | "key">, memory: Memory): Promise<StoredMemory> {
   if (memory.folderId !== folder.id) throw new Error("Memory and folder do not match.");
+  // A memory opened from its head alone carries only its first lines: saving it would cut the body short.
+  if (memory.pending) throw new Error("This memory is still opening. Try again in a moment.");
   const head: MemoryHead = {
     title: memory.title,
     tags: memory.tags,
@@ -355,6 +364,20 @@ export async function encryptMemory(folder: Pick<OpenFolder, "id" | "key">, memo
 
 export async function decryptHead(folder: Pick<OpenFolder, "key">, stored: Pick<StoredMemory, "id" | "head">): Promise<MemoryHead> {
   return decryptJson<MemoryHead>(folder.key, stored.head, AAD.memoryHead(stored.id));
+}
+
+/** A memory from its head alone, for a fast unlock: the body is the head's first lines until openBody fills it in. */
+export async function decryptHeadOnly(folder: Pick<OpenFolder, "key">, stored: Pick<StoredMemory, "id" | "folderId" | "head">): Promise<Memory> {
+  const head = await decryptHead(folder, stored);
+  return { ...head, id: stored.id, folderId: stored.folderId, body: head.snippet, pending: true };
+}
+
+/** The full memory once its body has come: the head as opened before, the body and image from the body envelope. */
+export async function openBody(folder: Pick<OpenFolder, "key">, memory: Memory, body: string): Promise<Memory> {
+  const { body: text, image } = await decryptJson<{ body: string; image?: unknown }>(folder.key, body, AAD.memoryBody(memory.id));
+  const img = cleanImage(image);
+  const { pending: _p, ...rest } = memory;
+  return { ...rest, body: text, ...(img ? { image: img } : {}) };
 }
 
 export async function decryptMemory(folder: Pick<OpenFolder, "key">, stored: StoredMemory): Promise<Memory> {
