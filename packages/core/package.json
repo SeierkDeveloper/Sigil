@@ -14,7 +14,7 @@
     "circuits": "SIGIL_WRITE_CIRCUITS=1 vitest run test/zk-circuits.test.ts && SIGIL_WRITE_CIRCUITS=fixtures vitest run test/zk-circuits.test.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.11.0",
+    "@anthropic-ai/sdk": "^1.16.0",
     "@noble/ciphers": "^2.4.0",
     "@noble/curves": "^2.4.0",
     "@noble/hashes": "^2.4.0",
@@ -27,10 +27,10 @@
     "@huggingface/tokenizers": "^0.2.0",
     "@noir-lang/noir_js": "1.0.0",
     "@noir-lang/noir_wasm": "1.0.0",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "onnxruntime-web": "^1.31.1",
     "typescript": "^5.9.3",
-    "viem": "^2.58.1",
-    "vitest": "^5.1.1"
+    "viem": "^2.58.8",
+    "vitest": "^5.1.2"
   }
 }
