@@ -62,7 +62,7 @@ export default function StatusPage() {
           <CodeBlock code={`curl ${site.url}/api/status\ncurl ${site.url}/api/stats`} label="Terminal" />
         </section>
 
-        <PageLinks hrefs={["/seals", "/docs/api", "/security"]} />
+        <PageLinks hrefs={["/stats", "/seals", "/docs/api"]} />
       </div>
     </div>
   );

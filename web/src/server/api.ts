@@ -5,6 +5,8 @@
 //   the vault page   -> session cookie, same-origin checked
 //   a connected app  -> "Authorization: Bearer <app token>", reads and suggestions only, every call logged
 
+import { recordRequest } from "./serverhours";
+import { statsDetail } from "./statsdetail";
 import { z } from "zod";
 import {
   isBoxPublicKey,
@@ -437,6 +439,12 @@ route("POST", "ready-self/ask", async (ctx) => {
 route("GET", "stats", (ctx) => {
   rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
   return json(publicStats(ctx.db));
+});
+
+// The numbers behind /stats: every hour of the last day, every day of the last ninety, and how the server answered.
+route("GET", "stats/detail", (ctx) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  return json(statsDetail(ctx.db, STARTED_AT), 200, { "cache-control": "no-store" });
 });
 
 // How far each piece of the site's art is lit, and the public numbers behind it (lib/growth.ts).
@@ -2745,6 +2753,17 @@ function match(pattern: string, path: string[]): string[] | null {
 }
 
 export async function handleApi(req: Request, path: string[], db: Db = getDb()): Promise<Response> {
+  const t0 = performance.now();
+  const res = await answerApi(req, path, db);
+  try {
+    recordRequest(db, performance.now() - t0, res.status);
+  } catch {
+    // Counting must never change an answer.
+  }
+  return res;
+}
+
+async function answerApi(req: Request, path: string[], db: Db): Promise<Response> {
   const ctx: Ctx = { req, db, method: req.method.toUpperCase(), path, url: new URL(req.url) };
   // Bearer-only routes: connectors, capture keys and node-to-node calls never use a cookie, so any origin may call them.
   // The published roots are public and read without a cookie: an app checking a proof in its own page reads them too.

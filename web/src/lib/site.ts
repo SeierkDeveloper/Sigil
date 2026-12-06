@@ -74,6 +74,7 @@ export const navGroups: NavGroup[] = [
       { href: "/scores", label: "App scores", text: "How apps read, from privacy scores owners shared" },
       { href: "/privacy", label: "Privacy", text: "What is stored, and for how long" },
       { href: "/status", label: "Status", text: "Live health of the service and the seal job" },
+      { href: "/stats", label: "Stats", text: "Every hour and every day, read live from the server" },
     ],
   },
   {

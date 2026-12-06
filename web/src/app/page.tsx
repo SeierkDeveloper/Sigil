@@ -250,6 +250,9 @@ export default function Home() {
           </div>
           <LiveStats />
           <p className="stats-foot">
+            <Link href="/stats" className="arrow-link">
+              More stats <ArrowIcon />
+            </Link>
             <Link href="/status" className="arrow-link">
               Service status <ArrowIcon />
             </Link>
