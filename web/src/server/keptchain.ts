@@ -7,7 +7,7 @@
 // only reads the blocks that are new since the last one.
 
 import { z } from "zod";
-import { decodeAbiParameters, encodeAbiParameters, encodePacked, formatUnits, keccak256, parseUnits } from "viem";
+import { decodeAbiParameters, encodeAbiParameters, encodePacked, formatUnits, keccak256, parseUnits, stringToBytes } from "viem";
 import type { Db } from "./db";
 import { addRecord, getToken, keptConfig, KEPT_EXPLORER, v4PoolManager } from "./kept";
 
@@ -45,7 +45,17 @@ export const promiseShape = z.discriminatedUnion("kind", [
       .regex(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/, "Expected owner/name of a GitHub repository"),
     by: day,
   }),
-  z.object({ kind: z.literal("lock"), locker: addr }),
+  z.object({
+    kind: z.literal("lock"),
+    locker: addr,
+    /** In a shared locker (one contract holding many projects' locks, such as Tidewell's LP Locker): the project's lock. */
+    lockId: z
+      .string()
+      .trim()
+      .regex(/^\d{1,12}$/, "Expected the lock's number")
+      .optional()
+      .transform((v) => (v ? String(Number(v)) : undefined)),
+  }),
   z.object({ kind: z.literal("note"), text: z.string().trim().min(3, "Write the promise").max(280, "At most 280 characters") }),
 ]);
 
@@ -95,6 +105,8 @@ export interface PromiseStatus {
   floor?: string;
   /** A lock: the last check that found the liquidity at its highest. */
   goodAt?: number;
+  /** A numbered lock whose unlock time has passed: its days are all judged. */
+  unlocked?: boolean;
   holds?: { token: string; pair: string; pairSymbol: string };
 }
 
@@ -145,8 +157,11 @@ export function describePromise(p: { kind: PromiseKind; params: PromiseParams },
       return `Wallet ${shortAddress(q.wallet)} keeps at least ${plainAmount(q.amount)} ${symbol} until ${fmtDay(Date.parse(`${q.until}T00:00:00Z`))}.`;
     case "release":
       return `The GitHub repository ${q.repo} publishes a release by ${fmtDay(Date.parse(`${q.by}T00:00:00Z`))}.`;
-    case "lock":
-      return `The ${symbol} liquidity locked in ${shortAddress(q.locker)} never goes down.`;
+    case "lock": {
+      const where = q.lockId ? `lock #${q.lockId} of ${shortAddress(q.locker)}` : shortAddress(q.locker);
+      const until = q.lockId && q.unlocksAt ? ` until it unlocks on ${fmtDay(q.unlocksAt)}` : q.lockId && q.unlocksAt === undefined ? " until it unlocks" : "";
+      return `The ${symbol} liquidity locked in ${where} never goes down${until}.`;
+    }
     case "note":
       return q.text;
   }
@@ -369,10 +384,13 @@ export async function readBalance(rpc: Rpc, token: string, wallet: string): Prom
 // ---------------------------------------------------------------- liquidity locked in a locker
 
 /**
- * A locker (Tidewell's, or any contract built like it) owns one Uniswap v4 position and names its pool and ticks.
- * Nothing it reports is taken on trust: the pool id is worked out here from the pool key it names, the position
- * key from the locker's own address, and the liquidity is read from the pool manager's storage, where the pool
- * keeps it. Only the ticks come from the locker; wrong ticks point at an empty position and the check fails.
+ * A locker owns Uniswap v4 positions and names their pool and ticks. Two kinds are read:
+ *  - a locker of one position (such as Tidewell's own protocol locker): lpPoolKey(), tickLower(), tickUpper();
+ *  - a shared locker of many numbered locks (such as Tidewell's LP Locker): lockOf(id) names the token, the quote
+ *    token, the unlock time and the fee tier, poolKey(token, quote, tier) the pool and tickRange(tier) the ticks.
+ * Nothing it reports is taken on trust: the pool id is worked out here from the pool key it names (which has to
+ * hold this token), the position key from the locker's own address and the lock's number, and the liquidity is read
+ * from the pool manager's storage, where the pool keeps it. Wrong ticks point at an empty position and fail.
  */
 export interface LockerFacts {
   poolManager: string;
@@ -385,6 +403,8 @@ export interface LockerFacts {
   tickLower: number;
   tickUpper: number;
   tokenIs0: boolean;
+  /** A numbered lock: when it unlocks (ms), or null for a permanent lock. */
+  unlocksAt?: number | null;
 }
 
 const POOLS_SLOT = 6n; // Uniswap v4 PoolManager: mapping(PoolId => Pool.State) _pools
@@ -409,42 +429,86 @@ async function slotOf(rpc: Rpc, poolManager: string, slot: string): Promise<bigi
   return BigInt(await ethCall(rpc, poolManager, `0x1e2eaeaf${slot.slice(2)}`)); // extsload(bytes32)
 }
 
-/** Reads what a locker holds for a token and checks it against the pool. Throws a LockerError a team can act on. */
-export async function inspectLocker(rpc: Rpc, locker: string, token: string): Promise<LockerFacts & { liquidity: bigint }> {
-  const words = await lockerCall(rpc, locker, "0x0bfe8fcd", "pool"); // lpPoolKey()
-  let key: readonly [string, string, number, number, string];
+const KEY_TYPES = [{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }] as const;
+type PoolKey = readonly [`0x${string}`, `0x${string}`, number, number, `0x${string}`];
+const word = (n: number | bigint) => BigInt(n).toString(16).padStart(64, "0");
+/** A shared locker writes this unlock time for a lock that never unlocks. */
+const PERMANENT = (1n << 64n) - 1n;
+
+function decodeKey(words: string, locker: string): PoolKey {
   try {
-    key = decodeAbiParameters([{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }], words as `0x${string}`) as unknown as typeof key;
+    return decodeAbiParameters(KEY_TYPES, words as `0x${string}`) as unknown as PoolKey;
   } catch {
     throw new LockerError(`${shortAddress(locker)} is not a locker Kept can read: its pool could not be read.`);
   }
-  const [c0, c1, fee, spacing, hooks] = key;
+}
+
+const int24 = (out: string, at = 0) => Number(BigInt.asIntN(24, BigInt(`0x${out.replace(/^0x/, "").slice(at * 64, at * 64 + 64)}`)));
+
+/** Reads what a locker holds for a token and checks it against the pool. Throws a LockerError a team can act on. */
+export async function inspectLocker(rpc: Rpc, locker: string, token: string, lockId?: string): Promise<LockerFacts & { liquidity: bigint }> {
   const t = token.toLowerCase();
+  let key: PoolKey;
+  let tickLower: number;
+  let tickUpper: number;
+  let salt = `0x${"0".repeat(64)}` as `0x${string}`;
+  let unlocksAt: number | null | undefined;
+  if (lockId) {
+    const id = BigInt(lockId);
+    const lock = (await lockerCall(rpc, locker, `0x${LOCK_OF}${word(id)}`, "locks")).replace(/^0x/, "");
+    if (lock.length < 8 * 64) throw new LockerError(`${shortAddress(locker)} is not a locker Kept can read: its locks could not be read.`);
+    const w = (i: number) => BigInt(`0x${lock.slice(i * 64, i * 64 + 64)}`);
+    const lockToken = `0x${lock.slice(2 * 64 + 24, 3 * 64)}`;
+    const quote = `0x${lock.slice(3 * 64 + 24, 4 * 64)}`;
+    if (w(0) === 0n && w(2) === 0n) throw new LockerError(`There is no lock #${lockId} in ${shortAddress(locker)}.`);
+    if (lockToken !== t) throw new LockerError(`Lock #${lockId} in ${shortAddress(locker)} holds liquidity of another token, not this one.`);
+    const tier = w(7);
+    if (tier > 255n) throw new LockerError(`${shortAddress(locker)} is not a locker Kept can read: its locks could not be read.`);
+    key = decodeKey(await lockerCall(rpc, locker, `0x${POOL_KEY}${word(BigInt(t))}${word(BigInt(quote))}${word(tier)}`, "pool"), locker);
+    const range = await lockerCall(rpc, locker, `0x${TICK_RANGE}${word(tier)}`, "range");
+    tickLower = int24(range, 0);
+    tickUpper = int24(range, 1);
+    salt = `0x${word(id)}`;
+    unlocksAt = w(4) >= PERMANENT ? null : Number(w(4)) * 1000;
+  } else {
+    key = decodeKey(await lockerCall(rpc, locker, "0x0bfe8fcd", "pool"), locker); // lpPoolKey()
+    const [lo, hi] = await Promise.all([lockerCall(rpc, locker, "0x59c4f905", "range"), lockerCall(rpc, locker, "0x55b812a8", "range")]); // tickLower(), tickUpper()
+    tickLower = int24(lo);
+    tickUpper = int24(hi);
+  }
+  const [c0, c1] = key;
   const tokenIs0 = c0.toLowerCase() === t;
   if (!tokenIs0 && c1.toLowerCase() !== t) throw new LockerError(`The locker ${shortAddress(locker)} holds liquidity of another token, not this one.`);
-  const [lo, hi] = await Promise.all([lockerCall(rpc, locker, "0x59c4f905", "range"), lockerCall(rpc, locker, "0x55b812a8", "range")]); // tickLower(), tickUpper()
-  const tickLower = Number(decodeAbiParameters([{ type: "int24" }], lo as `0x${string}`)[0]);
-  const tickUpper = Number(decodeAbiParameters([{ type: "int24" }], hi as `0x${string}`)[0]);
-  const poolId = keccak256(encodeAbiParameters([{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }], [c0 as `0x${string}`, c1 as `0x${string}`, fee, spacing, hooks as `0x${string}`]));
+  const poolId = keccak256(encodeAbiParameters(KEY_TYPES, key));
   const stateSlot = keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [poolId, POOLS_SLOT]));
-  const positionKey = keccak256(encodePacked(["address", "int24", "int24", "bytes32"], [locker as `0x${string}`, tickLower, tickUpper, `0x${"0".repeat(64)}`]));
+  const positionKey = keccak256(encodePacked(["address", "int24", "int24", "bytes32"], [locker as `0x${string}`, tickLower, tickUpper, salt]));
   const positionSlot = keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [positionKey, BigInt(stateSlot) + POSITIONS_OFFSET]));
   const poolManager = v4PoolManager();
   const liquidity = (await slotOf(rpc, poolManager, positionSlot)) & U128;
-  if (liquidity === 0n) throw new LockerError(`The locker ${shortAddress(locker)} holds no liquidity in the pool.`);
+  if (liquidity === 0n) throw new LockerError(lockId ? `Lock #${lockId} in ${shortAddress(locker)} holds no liquidity in the pool.` : `The locker ${shortAddress(locker)} holds no liquidity in the pool.`);
   const pair = (tokenIs0 ? c1 : c0).toLowerCase();
   const native = pair === ZERO;
   const pairDecimals = native ? 18 : await readDecimals(rpc, pair);
   const pairSymbol = native ? "ETH" : ((await readSymbol(rpc, pair)) ?? shortAddress(pair));
-  return { poolManager, poolId, stateSlot, positionSlot, pair, pairSymbol, pairDecimals, tickLower, tickUpper, tokenIs0, liquidity };
+  return { poolManager, poolId, stateSlot, positionSlot, pair, pairSymbol, pairDecimals, tickLower, tickUpper, tokenIs0, liquidity, ...(lockId ? { unlocksAt } : {}) };
 }
+
+async function readUnlock(rpc: Rpc, locker: string, lockId: string): Promise<number | null> {
+  const lock = (await ethCall(rpc, locker, `0x${LOCK_OF}${word(BigInt(lockId))}`)).replace(/^0x/, "");
+  const at = BigInt(`0x${lock.slice(4 * 64, 5 * 64) || "0"}`);
+  return at >= PERMANENT ? null : Number(at) * 1000;
+}
+
+const LOCK_OF = keccak256(stringToBytes("lockOf(uint256)")).slice(2, 10);
+const POOL_KEY = keccak256(stringToBytes("poolKey(address,address,uint8)")).slice(2, 10);
+const TICK_RANGE = keccak256(stringToBytes("tickRange(uint8)")).slice(2, 10);
 
 /** Every lock in a list of promises has to point at a locker that holds this token's liquidity. */
 export async function checkLockers(promises: PromiseInput[], token: string, rpc: Rpc = rpcClient(keptConfig.rpc)): Promise<void> {
   for (const [i, p] of promises.entries()) {
     if (p.kind !== "lock") continue;
     try {
-      await inspectLocker(rpc, p.locker, token);
+      await inspectLocker(rpc, p.locker, token, p.lockId);
     } catch (err) {
       if (err instanceof LockerError) throw new LockerError(`Promise ${i + 1}: ${err.message}`);
       throw new Error(`Promise ${i + 1}: the locker could not be read from the chain just now. Please try again.`);
@@ -557,11 +621,30 @@ export async function checkPromise(db: Db, p: KeptPromise, deps: CheckDeps = {})
 
   if (q.kind === "lock") {
     if (q.positionSlot === undefined || q.decimals === undefined) {
-      const { liquidity: _first, ...facts } = await inspectLocker(rpc, q.locker, p.address);
+      const { liquidity: _first, ...facts } = await inspectLocker(rpc, q.locker, p.address, q.lockId);
       Object.assign(q, facts, { decimals: await readDecimals(rpc, p.address) });
       db.prepare("UPDATE kept_promises SET params = ? WHERE id = ?").run(JSON.stringify(q), p.id);
+    } else if (q.lockId && q.unlocksAt != null && now < q.unlocksAt) {
+      // A lock can be extended: its unlock time is read again until it has passed.
+      const later = await readUnlock(rpc, q.locker, q.lockId);
+      if (later !== q.unlocksAt && (later === null || later > q.unlocksAt)) {
+        q.unlocksAt = later;
+        db.prepare("UPDATE kept_promises SET params = ? WHERE id = ?").run(JSON.stringify(q), p.id);
+      }
     }
     const head = await headBlock(rpc);
+    // A numbered lock that has unlocked may be withdrawn: the promise covers the days up to the unlock.
+    const end = q.unlocksAt ?? null;
+    if (end !== null && now >= end) {
+      // Days already broken stay broken; the rest are kept unless the last check before the unlock found the liquidity lower.
+      const lastDropped = BigInt(p.status.liquidity ?? "0") < BigInt(p.status.floor ?? "0");
+      for (const r of periodsUpTo(p.startsAt, "day", end - 1)) {
+        const state = lastDropped ? "broken" : "kept";
+        savePeriod(db, p, { ...r, endsAt: Math.min(r.endsAt, end), state, total: BigInt(p.status.liquidity ?? "0"), txs: [] }, (v) => `${v} liquidity`, now);
+      }
+      saveStatus(db, p.id, { ...p.status, checkedAt: now, unlocked: true });
+      return;
+    }
     const liquidity = (await slotOf(rpc, q.poolManager!, q.positionSlot!)) & U128;
     const sqrtPrice = (await slotOf(rpc, q.poolManager!, q.stateSlot!)) & U160;
     const highest = p.status.floor ? BigInt(p.status.floor) : 0n;

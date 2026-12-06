@@ -10,6 +10,20 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-06",
+    title: "Kept checks locked liquidity from the pool itself",
+    area: "Kept",
+    summary:
+      "Teams can now promise that their locked liquidity never goes down, and Kept checks it every hour from the pool itself, not from what the locker says. Built with Tidewell, whose lockers work with it first.",
+    items: [
+      "Locked LP, a new kind of promise: a team names its locker, such as Tidewell's, and Kept reads the position's liquidity from the Uniswap v4 pool manager every hour",
+      "A locker shared by many projects, such as Tidewell's LP Locker, takes the number of the team's own lock, and Kept reads that lock alone until it unlocks, following it when the lock is extended",
+      "Nothing the locker reports is taken on trust: the pool id is worked out from the pool it names, the position key from the locker's own address and the lock's number, and the liquidity is read from the pool manager's storage",
+      "A day is kept while the liquidity stays at its highest, and broken the moment it drops. The token's page shows the days kept and roughly what the lock holds",
+      "A locker that holds another token's liquidity, holds none, or cannot be read is refused when the promise is made, with the reason",
+    ],
+  },
+  {
     date: "2026-12-05",
     title: "Your life by people, projects and places, briefs, and a fully local mode",
     area: "Vault",
