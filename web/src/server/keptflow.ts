@@ -24,7 +24,7 @@ import {
 } from "./kept";
 import { checkClaimSite, siteOf } from "./keptproof";
 import { refreshLogos } from "./keptlogo";
-import { checkDates, checkPromises, describePromise, getPromise, promiseShape, startOf, toPromise, type CheckDeps, type KeptPromise, type PromiseInput } from "./keptchain";
+import { checkDates, checkLockers, checkPromises, describePromise, getPromise, LockerError, promiseShape, startOf, toPromise, type CheckDeps, type KeptPromise, type PromiseInput, type Rpc } from "./keptchain";
 
 type Row = Record<string, unknown>;
 type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
@@ -67,6 +67,17 @@ export function parsePromises(list: unknown, nowMs = Date.now()): PromiseInput[]
     if (bad) throw new HttpError(400, `Promise ${i + 1}: ${bad}`, "invalid");
     return r.data;
   });
+}
+
+/** A lock has to point at a locker that holds this token's liquidity; the team hears at once when it does not. */
+export async function assertLockers(list: unknown, address: string, rpc?: Rpc): Promise<void> {
+  const promises = parsePromises(list ?? []);
+  if (!promises.some((p) => p.kind === "lock")) return;
+  try {
+    await checkLockers(promises, address, rpc);
+  } catch (err) {
+    throw new HttpError(err instanceof LockerError ? 400 : 503, (err as Error).message, err instanceof LockerError ? "invalid" : "kept_chain");
+  }
 }
 
 function insertPromises(db: Db, claim: KeptClaim, promises: PromiseInput[], nowMs = Date.now()): KeptPromise[] {
@@ -159,7 +170,7 @@ export async function runClaimCheck(db: Db, id: string, fetcher?: Fetcher): Prom
 }
 
 /** A verified team adds promises: its claim key, and the same site file still in place. */
-export async function addPromises(db: Db, input: { address: string; key: string; promises: unknown }, fetcher?: Fetcher, nowMs = Date.now()): Promise<KeptPromise[]> {
+export async function addPromises(db: Db, input: { address: string; key: string; promises: unknown }, fetcher?: Fetcher, nowMs = Date.now(), rpc?: Rpc): Promise<KeptPromise[]> {
   const token = assertToken(db, input.address);
   const claim = token.verified ? approvedClaim(db, token.address) : null;
   if (!claim) throw new HttpError(409, "Promises are added to a verified token. Claim the token first.", "kept_not_verified");
@@ -168,6 +179,7 @@ export async function addPromises(db: Db, input: { address: string; key: string;
   if (!timingSafeEqual(given, Buffer.from(String(stored.key_hash), "hex"))) throw new HttpError(403, "That claim key does not belong to this token's claim.", "kept_key");
   const promises = parsePromises(input.promises, nowMs);
   if (promises.length === 0) throw new HttpError(400, "Add at least one promise.", "invalid");
+  await assertLockers(input.promises, token.address, rpc);
   const checks = await checkClaimSite(claim.website, claim.address, claim.proofToken, fetcher);
   db.prepare("UPDATE kept_claims SET checks = ?, checked_at = ? WHERE id = ?").run(JSON.stringify(checks), checks.at, claim.id);
   if (!checks.file.ok || !checks.home.ok) throw new HttpError(409, `The site check did not pass. ${!checks.file.ok ? checks.file.detail : checks.home.detail}`, "kept_check");

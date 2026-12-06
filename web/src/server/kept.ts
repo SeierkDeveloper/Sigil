@@ -138,7 +138,7 @@ export function trackKept(db: Db): void {
       id TEXT PRIMARY KEY,
       address TEXT NOT NULL,
       claim_id TEXT NOT NULL,
-      kind TEXT NOT NULL CHECK (kind IN ('burn', 'send', 'hold', 'release', 'note')),
+      kind TEXT NOT NULL CHECK (kind IN ('burn', 'send', 'hold', 'release', 'lock', 'note')),
       params TEXT NOT NULL,
       state TEXT NOT NULL CHECK (state IN ('waiting', 'approved', 'rejected')),
       reason TEXT,
@@ -222,6 +222,26 @@ export function trackKept(db: Db): void {
   // A logo address from the listings (DexScreener, then GeckoTerminal).
   const cols = db.prepare("PRAGMA table_info(kept_tokens)").all() as { name: string }[];
   if (!cols.some((c) => c.name === "image_url")) db.exec("ALTER TABLE kept_tokens ADD COLUMN image_url TEXT");
+  migratePromiseKinds(db);
+}
+
+/** Promises gained the kind "lock" (liquidity locked in a locker, read from the pool). Rebuild the table, keeping every row. */
+function migratePromiseKinds(db: Db): void {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'kept_promises'").get() as { sql?: string } | undefined;
+  if (!row?.sql || row.sql.includes("'lock'")) return;
+  const sql = row.sql.replace("'release', 'note'", "'release', 'lock', 'note'").replace(/^CREATE TABLE "?kept_promises"?/, "CREATE TABLE kept_promises");
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.exec("ALTER TABLE kept_promises RENAME TO kept_promises_old");
+    db.exec(sql);
+    db.exec("INSERT INTO kept_promises SELECT * FROM kept_promises_old");
+    db.exec("DROP TABLE kept_promises_old");
+    db.exec("CREATE INDEX IF NOT EXISTS kept_promises_by_token ON kept_promises (address, state)");
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
 }
 
 export function getMeta(db: Db, key: string): string | null {
@@ -292,6 +312,16 @@ function toToken(r: Row): KeptToken {
 }
 
 export const isAddress = (v: string) => /^0x[0-9a-fA-F]{40}$/.test(v);
+
+/**
+ * Uniswap v4 keeps every pool in one contract, so a v4 pool has an id, not an address, and tokens sold into it go
+ * to that contract. This is it on Robinhood Chain (it emits v4's Swap events and holds the pools' tokens);
+ * SIGIL_KEPT_V4_POOL_MANAGER replaces it.
+ */
+export function v4PoolManager(): string {
+  const v = process.env.SIGIL_KEPT_V4_POOL_MANAGER?.trim().toLowerCase() ?? "";
+  return isAddress(v) ? v : "0x8366a39cc670b4001a1121b8f6a443a643e40951";
+}
 
 export function getToken(db: Db, address: string): KeptToken | null {
   if (!isAddress(address)) return null;

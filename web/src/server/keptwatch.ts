@@ -18,7 +18,9 @@ import { keptSigningKey, keptUpdateHolds, KEPT_UPDATE_BODY_MAX, KEPT_UPDATE_TITL
 import { tx, type Db } from "./db";
 import { HttpError } from "./store";
 import { site } from "@/lib/site";
-import { addRecord, approvedClaim, getMeta, getToken, isAddress, KEPT_CHAIN_ID, keptConfig, setMeta, upsertToken, type KeptClaim, type KeptToken } from "./kept";
+import { addRecord, approvedClaim, getMeta, getToken, isAddress, KEPT_CHAIN_ID, keptConfig, setMeta, upsertToken, v4PoolManager, type KeptClaim, type KeptToken } from "./kept";
+
+export { v4PoolManager };
 import { checkClaimSite } from "./keptproof";
 import { blockAtTime, blockTime, headBlock, readBalance, readDecimals, readLogs, rpcClient, tokenScore, TRANSFER, type Rpc } from "./keptchain";
 
@@ -905,15 +907,6 @@ export function cardStats(db: Db, address: string, nowMs = Date.now()): CardStat
 
 // ---------------------------------------------------------------- the market: price, pools and liquidity
 
-/**
- * Uniswap v4 keeps every pool in one contract, so a v4 pool has an id, not an address, and tokens sold into it go
- * to that contract. This is it on Robinhood Chain (it emits v4's Swap events and holds the pools' tokens);
- * SIGIL_KEPT_V4_POOL_MANAGER replaces it.
- */
-export function v4PoolManager(): string {
-  const v = process.env.SIGIL_KEPT_V4_POOL_MANAGER?.trim().toLowerCase() ?? "";
-  return isAddress(v) ? v : "0x8366a39cc670b4001a1121b8f6a443a643e40951";
-}
 
 /** Swap events of Uniswap v4, v3 and v2 pools: a transfer into a pool is a sale only when its transaction swapped. */
 const SWAP_TOPICS = new Set([

@@ -1625,8 +1625,9 @@ if (r.rank >= 2) {
             <p>
               Promises show only on a verified token. Those the chain or GitHub checks go live at once; a note waits for Sigil. A burn (a wallet burns at least an amount every day or week, sent to the
               zero or dead address), a payout (a wallet sends at least an amount of a token to an address every day or week), a holding (a wallet keeps at least an
-              amount until a date, its balance read every hour) and a release (a GitHub repository publishes a release by a date) are checked; a note is shown as said
-              by the team, not checked. A period is kept once the chain shows enough matching transfers in it, each linked to Blockscout, and broken once the chain
+              amount until a date, its balance read every hour), a locked LP (the liquidity a locker such as Tidewell&apos;s holds never goes down, read every hour
+              from the Uniswap v4 pool manager&apos;s storage at a position key worked out from the locker&apos;s own address, so nothing the locker reports is
+              taken on trust) and a release (a GitHub repository publishes a release by a date) are checked; a note is shown as said by the team, not checked. A period is kept once the chain shows enough matching transfers in it, each linked to Blockscout, and broken once the chain
               was read past its end without them. Logs are read in bounded block ranges from the last block read, through <code>SIGIL_KEPT_RPC</code> (by default the
               chain&apos;s public RPC).
             </p>
