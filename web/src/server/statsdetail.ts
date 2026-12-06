@@ -75,9 +75,11 @@ function series(db: Db, len: 13 | 10, since: string) {
     kept: hasTable(db, "kept_records") ? q(`SELECT ${k("created_at")} AS k, COUNT(*) AS n FROM kept_records WHERE created_at >= ? GROUP BY k`) : new Map<string, number>(),
     active: q(
       `SELECT k, COUNT(DISTINCT u) AS n FROM (
-         SELECT ${k("at")} AS k, user_id AS u FROM read_log WHERE at >= ?1 AND user_id != ?2
-         UNION ALL SELECT ${k("created_at")} AS k, user_id AS u FROM memories WHERE created_at >= ?1 AND user_id != ?2
+         SELECT ${k("at")} AS k, user_id AS u FROM read_log WHERE at >= ? AND user_id != ?
+         UNION ALL SELECT ${k("created_at")} AS k, user_id AS u FROM memories WHERE created_at >= ? AND user_id != ?
        ) GROUP BY k`,
+      R,
+      since,
       R,
     ),
   };
