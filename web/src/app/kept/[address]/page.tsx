@@ -127,12 +127,28 @@ function PromiseCard({ v }: { v: PromiseView }) {
       ) : null}
       {q.kind === "lock" ? (
         <p className="kept-promise-terms">
-          {q.lockId ? `Lock #${q.lockId} in ` : "Locker "}
-          <a href={addressUrl(q.locker)} target="_blank" rel="noopener noreferrer">
-            <code>{shortAddr(q.locker)}</code>
-          </a>
-          {q.lockId && q.unlocksAt === null ? <span>, permanent</span> : null}
-          {q.lockId && typeof q.unlocksAt === "number" ? <span>, {v.promise.status.unlocked ? "unlocked" : "unlocks"} {day(q.unlocksAt)}</span> : null}
+          {q.position ? (
+            <>
+              Uniswap position #{q.position}
+              {v.promise.status.holder ? (
+                <>
+                  , held by{" "}
+                  <a href={addressUrl(v.promise.status.holder)} target="_blank" rel="noopener noreferrer">
+                    <code>{shortAddr(v.promise.status.holder)}</code>
+                  </a>
+                </>
+              ) : null}
+            </>
+          ) : (
+            <>
+              {q.lockId ? `Lock #${q.lockId} in ` : "Locker "}
+              <a href={addressUrl(q.locker!)} target="_blank" rel="noopener noreferrer">
+                <code>{shortAddr(q.locker!)}</code>
+              </a>
+              {q.lockId && q.unlocksAt === null ? <span>, permanent</span> : null}
+              {q.lockId && typeof q.unlocksAt === "number" ? <span>, {v.promise.status.unlocked ? "unlocked" : "unlocks"} {day(q.unlocksAt)}</span> : null}
+            </>
+          )}
           {v.promise.status.holds ? (
             <span>
               . At the last check it held about {Number(v.promise.status.holds.token).toLocaleString("en-US", { maximumFractionDigits: 0 })} {getToken(db, v.promise.address)?.symbol ?? "tokens"} and{" "}

@@ -3,12 +3,12 @@
 // numbers Tidewell's real locker and pool gave on 6 Dec 2026, so the slot arithmetic is checked against the chain.
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { encodeAbiParameters, keccak256 } from "viem";
+import { encodeAbiParameters, encodePacked, keccak256 } from "viem";
 import { harness, type Harness } from "./helpers";
 import { setDb } from "../src/server/db";
 import { trackKept, upsertToken } from "../src/server/kept";
 import { addPromises, approveClaim, approvePromise, assertLockers, createClaim } from "../src/server/keptflow";
-import { checkPromise, describePromise, getPromise, inspectLocker, promiseView, RpcError, tokenScore, type Rpc } from "../src/server/keptchain";
+import { checkPromise, describePromise, getPromise, inspectLock, inspectLocker, promiseView, RpcError, tokenScore, type Rpc } from "../src/server/keptchain";
 
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 11, 6);
@@ -23,16 +23,21 @@ const REAL_LIQUIDITY = 259969985465599022130n;
 const SHARED = "0xaf3a01274b16523a214adab5eeafbbb06350e4be";
 const REAL_LOCK1_POSITION_KEY = "0xd41b22a053c4ec9e140be70ba4d80d00f3fad50459efc8a22f463b0b448e7c6a";
 const LOCK1_UNLOCK = 0x6cef974e;
+// Uniswap v4's position manager on Robinhood Chain, and a TIDE position in it for the test.
+const POSM = "0x58daec3116aae6d93017baaea7749052e8a04fa7";
+const POSITION = 777n;
+const posKey = keccak256(encodePacked(["address", "int24", "int24", "bytes32"], [POSM, -887200, 887200, `0x${POSITION.toString(16).padStart(64, "0")}`]));
 
 const word = (v: bigint) => `0x${(BigInt.asUintN(256, v)).toString(16).padStart(64, "0")}`;
 const slotFor = (key: string, base: bigint) => keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [key as `0x${string}`, base]));
 const STATE_SLOT = slotFor(REAL_POOL_ID, 6n);
 const POSITION_SLOT = slotFor(REAL_POSITION_KEY, BigInt(STATE_SLOT) + 6n);
 const LOCK1_SLOT = slotFor(REAL_LOCK1_POSITION_KEY, BigInt(STATE_SLOT) + 6n);
+const POSITION_777_SLOT = slotFor(posKey, BigInt(STATE_SLOT) + 6n);
 const sel = (sig: string) => keccak256(new TextEncoder().encode(sig)).slice(0, 10);
 
 /** A chain with one locker and the pool manager's two storage slots that matter. */
-function lockChain(opts: { liquidity: () => bigint; token?: string; sqrtPriceX96?: bigint; lock1?: () => bigint; unlock?: () => bigint }) {
+function lockChain(opts: { liquidity: () => bigint; token?: string; sqrtPriceX96?: bigint; lock1?: () => bigint; unlock?: () => bigint; position?: () => bigint; holder?: string }) {
   const token = opts.token ?? TIDE;
   const rpc: Rpc = {
     async call<T>(method: string, params: unknown[]): Promise<T> {
@@ -45,6 +50,16 @@ function lockChain(opts: { liquidity: () => bigint; token?: string; sqrtPriceX96
         if (sel === "0x59c4f905") return word(-887200n) as T;
         if (sel === "0x55b812a8") return word(887200n) as T;
         return "0x" as T;
+      }
+      if (to.toLowerCase() === POSM) {
+        const id = BigInt(`0x${data.slice(10)}`);
+        if (sel === GET_POS) {
+          if (id !== POSITION) return encodeAbiParameters([{ type: "tuple", components: [{ type: "address", name: "a" }, { type: "address", name: "b" }, { type: "uint24", name: "c" }, { type: "int24", name: "d" }, { type: "address", name: "e" }] }, { type: "uint256" }], [{ a: "0x0000000000000000000000000000000000000000", b: "0x0000000000000000000000000000000000000000", c: 0, d: 0, e: "0x0000000000000000000000000000000000000000" }, 0n]) as T;
+          const info = (BigInt(`0x${REAL_POOL_ID.slice(2, 52)}`) << 56n) | (BigInt.asUintN(24, 887200n) << 32n) | (BigInt.asUintN(24, -887200n) << 8n);
+          return encodeAbiParameters([{ type: "tuple", components: [{ type: "address", name: "a" }, { type: "address", name: "b" }, { type: "uint24", name: "c" }, { type: "int24", name: "d" }, { type: "address", name: "e" }] }, { type: "uint256" }], [{ a: "0x0000000000000000000000000000000000000000", b: token as `0x${string}`, c: 10000, d: 200, e: "0x0000000000000000000000000000000000000000" }, info]) as T;
+        }
+        if (sel === "0x6352211e") return word(BigInt(opts.holder ?? "0x000000000000000000000000000000000000dead")) as T;
+        throw new RpcError(3, "execution reverted");
       }
       if (to.toLowerCase() === SHARED) {
         if (sel === LOCK_OF) {
@@ -61,6 +76,7 @@ function lockChain(opts: { liquidity: () => bigint; token?: string; sqrtPriceX96
         const slot = `0x${data.slice(10)}`;
         if (slot === POSITION_SLOT) return word(opts.liquidity()) as T;
         if (slot === LOCK1_SLOT) return word(opts.lock1?.() ?? 0n) as T;
+        if (slot === POSITION_777_SLOT) return word(opts.position?.() ?? 0n) as T;
         if (slot === STATE_SLOT) return word(opts.sqrtPriceX96 ?? 2n ** 96n * 1000n) as T;
         return word(0n) as T;
       }
@@ -72,6 +88,7 @@ function lockChain(opts: { liquidity: () => bigint; token?: string; sqrtPriceX96
 }
 
 const LOCK_OF = sel("lockOf(uint256)");
+const GET_POS = sel("getPoolAndPositionInfo(uint256)");
 const POOL_KEY = sel("poolKey(address,address,uint8)");
 const TICK_RANGE = sel("tickRange(uint8)");
 
@@ -193,6 +210,37 @@ describe("a locked LP promise", () => {
     const v = promiseView(h.db, getPromise(h.db, p.id)!);
     expect(v.periods.map((x) => x.state)).toEqual(["kept", "kept", "kept", "kept"]);
     expect(v.promise.status.unlocked).toBe(true);
+  });
+
+  it("reads any Uniswap position by its number, whoever holds it", async () => {
+    const facts = await inspectLock(lockChain({ liquidity: () => 0n, position: () => 5000n }), { position: "777" }, TIDE);
+    expect(facts).toMatchObject({ poolId: REAL_POOL_ID, positionSlot: POSITION_777_SLOT, liquidity: 5000n, tokenIs0: false, tickLower: -887200, tickUpper: 887200 });
+    await expect(inspectLock(lockChain({ liquidity: () => 0n, position: () => 5000n }), { position: "778" }, TIDE)).rejects.toThrow(/no Uniswap position #778/);
+    await expect(inspectLock(lockChain({ liquidity: () => 0n, position: () => 0n }), { position: "777" }, TIDE)).rejects.toThrow(/holds no liquidity/);
+    await expect(inspectLock(lockChain({ liquidity: () => 0n, position: () => 5n, token: "0x1111111111111111111111111111111111111111" }), { position: "777" }, TIDE)).rejects.toThrow(/another token/);
+    // A position number or a locker, never neither or both.
+    await expect(assertLockers([{ kind: "lock" }], TIDE, lockChain({ liquidity: () => 1n }))).rejects.toThrow(/position, or a locker/);
+    await expect(assertLockers([{ kind: "lock", position: "777", locker: LOCKER }], TIDE, lockChain({ liquidity: () => 1n }))).rejects.toThrow(/not both/);
+    await expect(assertLockers([{ kind: "lock", position: "777", lockId: "1" }], TIDE, lockChain({ liquidity: () => 1n }))).rejects.toThrow(/goes with the locker/);
+
+    upsertToken(h.db, { address: TIDE, name: "Tidewell", symbol: "TIDE", liquidityUsd: 50_000, volumeUsd: 1_000, pools: 1, links: [] });
+    const { claim } = createClaim(h.db, { address: TIDE, website: "https://tidewellfi.app", x: "tidewellrh", promises: [{ kind: "lock", position: "0777" }] }, T0);
+    h.db.prepare("UPDATE kept_claims SET state = 'waiting' WHERE id = ?").run(claim.id);
+    approveClaim(h.db, claim.id, T0);
+    const id = (h.db.prepare("SELECT id FROM kept_promises WHERE claim_id = ?").get(claim.id) as { id: string }).id;
+    const p = approvePromise(h.db, id, T0 + 3_600_000);
+    expect(describePromise(p, "TIDE")).toBe("The TIDE liquidity locked in Uniswap position #777 never goes down.");
+    let liquidity = 5000n;
+    const rpc = lockChain({ liquidity: () => 0n, position: () => liquidity, holder: LOCKER });
+    await checkPromise(h.db, getPromise(h.db, p.id)!, { rpc, now: T0 + 2 * 3_600_000 });
+    await checkPromise(h.db, getPromise(h.db, p.id)!, { rpc, now: T0 + DAY + 3_600_000 });
+    let v = promiseView(h.db, getPromise(h.db, p.id)!);
+    expect(v.periods.map((x) => x.state)).toEqual(["pending", "kept"]);
+    expect(v.promise.status.holder).toBe(LOCKER);
+    liquidity = 4000n;
+    await checkPromise(h.db, getPromise(h.db, p.id)!, { rpc, now: T0 + DAY + 4 * 3_600_000 });
+    v = promiseView(h.db, getPromise(h.db, p.id)!);
+    expect(v.periods.map((x) => x.state)).toEqual(["broken", "kept"]);
   });
 
   it("rebuilds an older promises table to allow it, keeping every promise", () => {
