@@ -143,7 +143,7 @@ export default async function TokenPage() {
                 Burned so far
               </h2>
               {s ? (
-                <dl className="stats">
+                <dl className="stats stats-long">
                   <div className="stat">
                     <dt className="stat-label">Burned</dt>
                     <dd className="stat-value">
