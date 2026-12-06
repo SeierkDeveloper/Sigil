@@ -548,6 +548,16 @@ CREATE TABLE IF NOT EXISTS matches (
 );
 CREATE INDEX IF NOT EXISTS matches_by_inviter ON matches (inviter_id);
 CREATE INDEX IF NOT EXISTS matches_by_invitee ON matches (invitee_id);
+
+-- How the API answered, added up per hour: requests, failures and time taken. No path, address or person.
+CREATE TABLE IF NOT EXISTS server_hours (
+  hour INTEGER PRIMARY KEY,
+  requests INTEGER NOT NULL,
+  errors INTEGER NOT NULL,
+  total_ms REAL NOT NULL,
+  max_ms REAL NOT NULL,
+  buckets TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS meet_messages (
   meet_id TEXT NOT NULL REFERENCES meets(id) ON DELETE CASCADE,
   turn INTEGER NOT NULL,

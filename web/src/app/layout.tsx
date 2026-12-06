@@ -17,6 +17,7 @@ import "./acting.css";
 import "./ask.css";
 import "./telegram.css";
 import "./kept.css";
+import "./stats.css";
 
 import "./craft.css";
 import "./engraved.css";
