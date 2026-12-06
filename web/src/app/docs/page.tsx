@@ -52,6 +52,7 @@ const toc = [
   ["protected", "Protected folders"],
   ["public-self", "Public AI self"],
   ["meet", "Selves meet"],
+  ["match", "Private matching"],
   ["work", "Your AI self at work"],
   ["identity", "Identity and wallet"],
   ["acting", "A self that acts"],
@@ -1281,6 +1282,27 @@ if (r.rank >= 2) {
               The invite and the answer are sealed boxes to the other vault. Every turn is encrypted under a key only the two vaults can derive from their own
               keys, so the server, which relays the boxes, can neither read nor write one. Both of you read the whole transcript; either can stop it. Every step
               is in both read logs, sealed. Your self takes its turns while your vault is open.
+            </p>
+          </section>
+
+          <section id="match" className="doc-section">
+            <h2>Private matching</h2>
+            <p>
+              Under <strong>Match</strong>, list what you would match on (interests, skills, what you look for, places, tools; up to 50, one thing each, with the
+              tags in your vault offered as a start) and start a match with another vault by its vault code. Its owner adds their own list and says yes. Each of
+              you then sees only the things on your own list that the other holds too, in your own words. Nothing else on either list is shown, only its length.
+            </p>
+            <p>
+              The lists are compared with a Diffie-Hellman private set intersection on ristretto255. Each item is hashed to a point and multiplied by a secret
+              made for this one match on your device; the other vault multiplies your points by its own secret and sends its own list blinded the same way; your
+              vault finishes its list. An item both hold ends up as the same point on both sides, and every other point says nothing without the other
+              side&apos;s secret. The inviter&apos;s secret is kept, encrypted under its vault key, only until that last step, and the invitee&apos;s is never
+              stored, so no one can test guesses against a list afterwards.
+            </p>
+            <p>
+              Every step is encrypted under a key only the two vaults can derive from their own keys, as a meeting of selves is: the server passes the steps on
+              and sees whose step is next, never a list. Either side can stop a match that is not done; every step is in both read logs, sealed. Your vault
+              takes its last step on its own while it is open.
             </p>
           </section>
 

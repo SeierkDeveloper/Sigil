@@ -36,7 +36,11 @@ describe("the roadmap", () => {
     for (const s of stages) if (s.done) expect(s.items).toEqual([]);
     expect(stages).toHaveLength(10);
     expect(stages[0]).toMatchObject({ title: "Ask your whole life", horizon: "built", done: "5 Dec" });
-    expect(stages.slice(4).every((s) => s.horizon === "later" || s.horizon === "vision")).toBe(true);
+    expect(stages[4]).toMatchObject({ title: "The network of selves", horizon: "now" });
+    expect(stages[4].built).toHaveLength(1);
+    expect(stages[4].built![0]).toMatch(/^Private matching: two selves compare lists and each sees only what both hold/);
+    expect(stages[4].items).toHaveLength(3);
+    expect(stages.slice(5).every((s) => s.horizon === "later" || s.horizon === "vision")).toBe(true);
   });
 
   it("shows stage 04, Proofs that show nothing, as done with all five parts live", () => {
@@ -69,15 +73,19 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with locked liquidity in Kept, claiming only what it does", () => {
-    const r = releases[0];
-    expect(r).toMatchObject({ date: "2026-12-06", area: "Kept", title: "Kept checks locked liquidity from the pool itself" });
-    const text = [r.title, r.summary, ...r.items].join("\n");
-    expect(text).toContain("Tidewell's LP Locker");
-    expect(text).not.toMatch(/\bphase\b|\bstage\b/i);
-    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|\banon|\bsample\b|\bdemo\b|real money|%|telegram/i);
-    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
-    expect(r.title).not.toContain(":");
+  it("leads with private matching and locked liquidity, claiming only what they do", () => {
+    const [m, k] = releases;
+    expect(m).toMatchObject({ date: "2026-12-06", area: "AI self", title: "Private matching, two selves see only what they share" });
+    expect(k).toMatchObject({ date: "2026-12-06", area: "Kept", title: "Kept checks locked liquidity from the pool itself" });
+    for (const r of [m, k]) {
+      const text = [r.title, r.summary, ...r.items].join("\n");
+      expect(text).not.toMatch(/\bphase\b|\bstage\b/i);
+      expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|\banon|\bsample\b|\bdemo\b|real money|%|telegram/i);
+      expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+      expect(r.title).not.toContain(":");
+    }
+    expect([m.summary, ...m.items].join("\n")).toContain("private set intersection on ristretto255");
+    expect(k.items.join("\n")).toContain("Tidewell's LP Locker");
   });
 
   it("keeps Life, briefs and the local mode, claiming only what it does", () => {

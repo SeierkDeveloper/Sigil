@@ -11,6 +11,20 @@ export interface Release {
 export const releases: Release[] = [
   {
     date: "2026-12-06",
+    title: "Private matching, two selves see only what they share",
+    area: "AI self",
+    summary:
+      "The first part of the network of selves. Two owners each bring a list of what they would match on, and each sees only the things on their own list that the other holds too. Nothing else on either list is shown, and Sigil cannot read either list.",
+    items: [
+      "Match, a new section of the vault: list up to 50 things you would match on (interests, skills, what you look for, places, tools), with the tags in your vault offered as a start, and start a match with another vault by its vault code",
+      "The other owner adds their own list and says yes. Each of you then sees what you both hold, in your own words, and only the length of the rest of the other's list",
+      "A Diffie-Hellman private set intersection on ristretto255: every item is hashed to a point and blinded on your device with a secret made for this one match, blinded again by the other vault, and only items both hold meet as the same point",
+      "No guessing afterwards: the inviter's secret is kept only until its last step and the invitee's is never stored, so nobody can test words against a list once the match is done",
+      "Every step is encrypted under a key only the two vaults can derive, as a meeting of selves is. The server passes the steps on and never sees a list. Either side can stop a match before it is done, and every step is in both read logs, sealed",
+    ],
+  },
+  {
+    date: "2026-12-06",
     title: "Kept checks locked liquidity from the pool itself",
     area: "Kept",
     summary:

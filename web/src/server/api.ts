@@ -11,6 +11,7 @@ import {
   isEnvelope,
   isHandle,
   isMeetBox,
+  isMatchStep,
   isRelayBox,
   isSealed,
   isSettingName,
@@ -166,6 +167,7 @@ import {
   visitorOf,
 } from "./public";
 import { acceptMeet, addTurn, declineMeet, invite, listMeets, meetsWaiting, removeMeet, stopMeet } from "./meets";
+import { answerMatch, declineMatch, finishMatch, inviteMatch, listMatches, matchesToFinish, removeMatch, stopMatch } from "./matches";
 import { getIdentity, publicStatement, putStatement, setSelfKey, withdrawStatement } from "./identity";
 import { createDraft, deleteDraft, listDrafts, logLesson, updateDraft } from "./work";
 import { addReceipt, deleteReceipt, listReceipts } from "./receipts";
@@ -288,6 +290,7 @@ const requesterShape = z.union([id, z.literal("self")]);
 const publicItemShape = z.object({ id, title: z.string().max(300), body: z.string().max(20_000), tags: z.array(z.string().max(48)).max(32), editedAt: isoTime });
 const wallShape = z.object({ question: z.string().max(2000), answer: z.string().max(4000), sources: z.array(z.object({ id, title: z.string().max(300) })).max(12) });
 const meetBox = z.string().max(16 * 1024).refine(isMeetBox, "Expected a meet box");
+const matchStep = z.string().max(16 * 1024).refine(isMatchStep, "Expected a match step");
 const hex32 = z.string().regex(/^0x[0-9a-f]{64}$/, "Expected a 32-byte hash");
 const evmAddress = z.string().regex(/^0x[0-9a-fA-F]{40}$/, "Expected an address");
 const edSignature = z.string().regex(/^[A-Za-z0-9_-]{86}$/, "Expected a signature");
@@ -1743,6 +1746,44 @@ route("POST", "meets/:id/turns", async (ctx, [meetId]) => {
   rateLimit(`meet-turn:${userId}`, 30, 60_000);
   const body = parse(z.object({ turn: z.number().int().min(1).max(12), box: meetBox, done: z.boolean(), cited: z.number().int().min(0).max(50) }), await readJson(ctx.req, 32 * KB));
   return json({ meet: addTurn(ctx.db, userId, meetId, body) }, 201);
+});
+
+// ---- private matching: two vaults compare lists, each learns only what both hold; every step a box the server cannot open
+
+route("GET", "matches", (ctx) => json({ matches: listMatches(ctx.db, userOf(ctx)) }));
+
+route("GET", "matches/waiting", (ctx) => json({ matches: matchesToFinish(ctx.db, userOf(ctx)) }));
+
+route("POST", "matches", async (ctx) => {
+  const userId = userOf(ctx);
+  rateLimit(`match-invite:${userId}`, 20, 3_600_000);
+  const body = parse(z.object({ id, toKey: boxPublicKey, invite: matchStep, box: envelope(32 * KB) }), await readJson(ctx.req, 64 * KB));
+  return json({ match: inviteMatch(ctx.db, userId, body) }, 201);
+});
+
+route("POST", "matches/:id/answer", async (ctx, [matchId]) => {
+  const userId = userOf(ctx);
+  return json({ match: answerMatch(ctx.db, userId, matchId, parse(z.object({ answer: matchStep, box: envelope(32 * KB) }), await readJson(ctx.req, 64 * KB))) });
+});
+
+route("POST", "matches/:id/finish", async (ctx, [matchId]) => {
+  const userId = userOf(ctx);
+  return json({ match: finishMatch(ctx.db, userId, matchId, parse(z.object({ finish: matchStep, box: envelope(32 * KB) }), await readJson(ctx.req, 64 * KB))) });
+});
+
+route("POST", "matches/:id/decline", (ctx, [matchId]) => {
+  declineMatch(ctx.db, userOf(ctx), matchId);
+  return json({ ok: true });
+});
+
+route("POST", "matches/:id/stop", (ctx, [matchId]) => {
+  stopMatch(ctx.db, userOf(ctx), matchId);
+  return json({ ok: true });
+});
+
+route("DELETE", "matches/:id", (ctx, [matchId]) => {
+  removeMatch(ctx.db, userOf(ctx), matchId);
+  return json({ ok: true });
 });
 
 // ---- the AI self's identity: its self key, a signed statement, and where the registry is
