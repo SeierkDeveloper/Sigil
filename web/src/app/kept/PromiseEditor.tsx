@@ -16,6 +16,7 @@ export interface DraftPromise {
   until: string;
   repo: string;
   by: string;
+  position: string;
   locker: string;
   lockId: string;
   text: string;
@@ -25,13 +26,13 @@ export const KINDS: { kind: Kind; label: string; hint: string }[] = [
   { kind: "burn", label: "Burn", hint: "A wallet burns at least an amount of the token every day or week. Checked on the chain." },
   { kind: "send", label: "Payout", hint: "A wallet sends at least an amount of a token to an address or contract every day or week, such as holder payouts. Checked on the chain." },
   { kind: "hold", label: "Holding", hint: "A wallet keeps at least an amount of the token until a date. Its balance is read every hour." },
-  { kind: "lock", label: "Locked LP", hint: "Liquidity locked in a Tidewell locker never goes down. Read from the pool itself every hour." },
+  { kind: "lock", label: "Locked LP", hint: "Your locked liquidity never goes down. Give the number of your Uniswap v4 position, wherever it is held (any locker, your team, or burned), or a Tidewell locker. Read from the pool itself every hour." },
   { kind: "release", label: "Release", hint: "A GitHub repository publishes a release by a date. Checked on GitHub." },
   { kind: "note", label: "Note", hint: "Anything else, in your words. Shown as said by the team, not checked." },
 ];
 
 export function newDraft(kind: Kind, repo = ""): DraftPromise {
-  return { key: Math.random().toString(36).slice(2), kind, wallet: "", amount: "", every: "week", asset: "", to: "", until: "", repo, by: "", locker: "", lockId: "", text: "" };
+  return { key: Math.random().toString(36).slice(2), kind, wallet: "", amount: "", every: "week", asset: "", to: "", until: "", repo, by: "", position: "", locker: "", lockId: "", text: "" };
 }
 
 /** The promise as the server reads it. */
@@ -46,7 +47,8 @@ export function toPayload(d: DraftPromise): Record<string, string> {
     case "release":
       return { kind: "release", repo: d.repo, by: d.by };
     case "lock":
-      return d.lockId.trim() ? { kind: "lock", locker: d.locker, lockId: d.lockId.trim() } : { kind: "lock", locker: d.locker };
+      if (d.position.trim()) return { kind: "lock", position: d.position.trim() };
+      return d.lockId.trim() ? { kind: "lock", locker: d.locker.trim(), lockId: d.lockId.trim() } : { kind: "lock", locker: d.locker.trim() };
     case "note":
       return { kind: "note", text: d.text };
   }
@@ -103,8 +105,9 @@ function Row({ d, n, onChange, onRemove }: { d: DraftPromise; n: number; onChang
           </div>
         ) : null}
         {d.kind === "hold" ? field("until", "Until", { type: "date" }) : null}
-        {d.kind === "lock" ? field("locker", "Locker", { placeholder: "0x", mono: true, hint: "The locker contract that holds your liquidity." }) : null}
-        {d.kind === "lock" ? field("lockId", "Lock number", { placeholder: "Only for a shared locker", mono: true, optional: true, hint: "In a locker that holds many projects' locks, such as Tidewell's LP Locker, the number of your lock." }) : null}
+        {d.kind === "lock" ? field("position", "Uniswap position number", { placeholder: "For example 4439700", mono: true, optional: true, hint: "The number of your Uniswap v4 position NFT. It works wherever the position is held." }) : null}
+        {d.kind === "lock" && !d.position.trim() ? field("locker", "Or a Tidewell locker", { placeholder: "0x", mono: true, optional: true, hint: "Instead of a position number: a Tidewell locker contract." }) : null}
+        {d.kind === "lock" && !d.position.trim() && d.locker.trim() ? field("lockId", "Lock number", { placeholder: "Only for a shared locker", mono: true, optional: true, hint: "In a locker that holds many projects' locks, such as Tidewell's LP Locker, the number of your lock." }) : null}
         {d.kind === "release" ? field("repo", "GitHub repository", { placeholder: "owner/name", mono: true }) : null}
         {d.kind === "release" ? field("by", "By", { type: "date" }) : null}
         {d.kind === "note" ? (

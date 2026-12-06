@@ -1625,7 +1625,7 @@ if (r.rank >= 2) {
             <p>
               Promises show only on a verified token. Those the chain or GitHub checks go live at once; a note waits for Sigil. A burn (a wallet burns at least an amount every day or week, sent to the
               zero or dead address), a payout (a wallet sends at least an amount of a token to an address every day or week), a holding (a wallet keeps at least an
-              amount until a date, its balance read every hour), a locked LP (the liquidity a locker such as Tidewell&apos;s holds never goes down, read every hour
+              amount until a date, its balance read every hour), a locked LP (the liquidity of a Uniswap v4 position, given by its number and held anywhere, or of a Tidewell locker, never goes down, read every hour
               from the Uniswap v4 pool manager&apos;s storage at a position key worked out from the locker&apos;s own address, so nothing the locker reports is
               taken on trust; in a locker shared by many projects, such as Tidewell&apos;s LP Locker, the team gives the number of its own lock, which is read
               alone until it unlocks) and a release (a GitHub repository publishes a release by a date) are checked; a note is shown as said by the team, not checked. A period is kept once the chain shows enough matching transfers in it, each linked to Blockscout, and broken once the chain
