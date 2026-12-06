@@ -1487,3 +1487,86 @@ button.score-chip[aria-expanded="true"]::after {
     text-align: left;
   }
 }
+
+/* Private matching */
+.match-lead {
+  max-width: 82ch;
+  margin-bottom: var(--space-5);
+}
+
+.match-chips {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  gap: 6px;
+}
+
+.match-chip {
+  gap: 6px;
+  padding: 3px 4px 3px 9px;
+  font-size: 0.75rem;
+  color: var(--color-text);
+}
+
+.match-chip .icon-link {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+}
+
+.match-chip .icon-link svg {
+  width: 12px;
+  height: 12px;
+}
+
+.match-add {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.match-add .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.match-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: var(--space-3);
+}
+
+.match-suggestion {
+  cursor: pointer;
+}
+
+.match-suggestion:hover:not(:disabled) {
+  border-color: var(--color-line-strong, rgba(220, 220, 228, 0.5));
+  color: var(--color-text);
+}
+
+.match-invite {
+  position: relative;
+}
+
+.match-shared {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: var(--space-2) 0 var(--space-3);
+  padding: 0;
+}
+
+.match-shared li {
+  padding: 6px 12px;
+  border: 1px solid rgba(220, 220, 228, 0.55);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  color: #fff;
+  font-size: 0.875rem;
+}

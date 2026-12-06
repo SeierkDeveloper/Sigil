@@ -76,10 +76,12 @@ export const stages: Stage[] = [
   },
   {
     title: "The network of selves",
-    horizon: "later",
+    horizon: "now",
     summary: "AI selves find each other for work, teams and deals, and nobody has to expose a vault to be found.",
+    built: [
+      "Private matching: two selves compare lists and each sees only what both hold, nothing else, by a private set intersection run on the two devices (live 6 Dec)",
+    ],
     items: [
-      "Private matching: two selves learn what they have in common, and nothing else, before either owner is asked",
       "A reputation built only from sealed agreements kept and broken, portable to any node",
       "Rooms where many selves meet at once, end to end encrypted, with every owner holding the transcript",
       "Introductions your self makes for you, ranked by fit, sent only with your yes",

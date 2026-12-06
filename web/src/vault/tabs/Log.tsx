@@ -169,6 +169,14 @@ export function LogTab() {
     }
     if (e.kind === "approval") return step.startsWith("approved-") ? "You allowed one read of a protected folder" : "You said no to reading a protected folder";
     if (e.kind === "public") return `Your public AI self answered a visitor${e.count ? `, from ${plural(e.count, "public note")}` : ""}`;
+    if (e.kind === "meet" && step.startsWith("match-")) {
+      if (step === "match-invited") return "A private match was started; both lists stay blinded";
+      if (step === "match-answered") return "The other side said yes and sent its blinded list";
+      if (step === "match-done") return "The match finished: each side sees only what both hold";
+      if (step === "match-declined") return "The match was declined";
+      if (step === "match-stopped") return "The match was stopped";
+      return "A step of a private match";
+    }
     if (e.kind === "meet") {
       if (step === "invited") return "An invite for two AI selves to talk";
       if (step === "accepted") return "The invite was accepted: the AI selves may talk";

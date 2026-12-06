@@ -47,6 +47,7 @@ export type TabId =
   | "identity"
   | "limits"
   | "meet"
+  | "match"
   | "agreements"
   | "review"
   | "timeline"

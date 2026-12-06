@@ -527,6 +527,27 @@ CREATE TABLE IF NOT EXISTS meets (
 );
 CREATE INDEX IF NOT EXISTS meets_by_inviter ON meets (inviter_id);
 CREATE INDEX IF NOT EXISTS meets_by_invitee ON meets (invitee_id);
+-- Private matching: two vaults compare lists and each learns only what both hold. Every step is a box
+-- only the two vaults can open; the server sees whose step is next and nothing of the lists.
+CREATE TABLE IF NOT EXISTS matches (
+  id TEXT PRIMARY KEY,
+  inviter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  invitee_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  inviter_key TEXT NOT NULL,
+  invitee_key TEXT NOT NULL,
+  invite TEXT NOT NULL,
+  answer TEXT,
+  finish TEXT,
+  inviter_box TEXT NOT NULL,
+  invitee_box TEXT,
+  state TEXT NOT NULL CHECK (state IN ('invited', 'answered', 'done', 'declined', 'stopped')),
+  inviter_removed INTEGER NOT NULL DEFAULT 0,
+  invitee_removed INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS matches_by_inviter ON matches (inviter_id);
+CREATE INDEX IF NOT EXISTS matches_by_invitee ON matches (invitee_id);
 CREATE TABLE IF NOT EXISTS meet_messages (
   meet_id TEXT NOT NULL REFERENCES meets(id) ON DELETE CASCADE,
   turn INTEGER NOT NULL,
