@@ -1,0 +1,151 @@
+// Sigil Kept: a locked LP promise. The locker names its pool and ticks; the pool id, the position key and
+// the liquidity are worked out here and read from the pool manager's storage. The stub answers with the
+// numbers Tidewell's real locker and pool gave on 6 Dec 2026, so the slot arithmetic is checked against the chain.
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { encodeAbiParameters, keccak256 } from "viem";
+import { harness, type Harness } from "./helpers";
+import { setDb } from "../src/server/db";
+import { trackKept, upsertToken } from "../src/server/kept";
+import { addPromises, approveClaim, approvePromise, assertLockers, createClaim } from "../src/server/keptflow";
+import { checkPromise, describePromise, getPromise, inspectLocker, promiseView, tokenScore, type Rpc } from "../src/server/keptchain";
+
+const DAY = 86_400_000;
+const T0 = Date.UTC(2026, 11, 6);
+const TIDE = "0x5dd89189769deb28e1e24fb8623e28856b6b5300";
+const LOCKER = "0x1de0299a1334666fa3bdada3762a390528f658a7";
+const PM = "0x8366a39cc670b4001a1121b8f6a443a643e40951";
+// What the real locker reports for itself (lpPoolId() and positionKey()), used only to check the arithmetic here.
+const REAL_POOL_ID = "0xf90e074c40b4f2460fc13d85fc719dca8d928ec40fc7d556f18433a3c333664b";
+const REAL_POSITION_KEY = "0xdd28e9f2b22b452d02104bb0220e849b222782dba5320ef76eac73ff3e2bb077";
+const REAL_LIQUIDITY = 259969985465599022130n;
+
+const word = (v: bigint) => `0x${(BigInt.asUintN(256, v)).toString(16).padStart(64, "0")}`;
+const slotFor = (key: string, base: bigint) => keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [key as `0x${string}`, base]));
+const STATE_SLOT = slotFor(REAL_POOL_ID, 6n);
+const POSITION_SLOT = slotFor(REAL_POSITION_KEY, BigInt(STATE_SLOT) + 6n);
+
+/** A chain with one locker and the pool manager's two storage slots that matter. */
+function lockChain(opts: { liquidity: () => bigint; token?: string; sqrtPriceX96?: bigint }) {
+  const token = opts.token ?? TIDE;
+  const rpc: Rpc = {
+    async call<T>(method: string, params: unknown[]): Promise<T> {
+      if (method === "eth_blockNumber") return "0x64" as T;
+      if (method !== "eth_call") throw new Error(`unexpected ${method}`);
+      const { to, data } = params[0] as { to: string; data: string };
+      const sel = data.slice(0, 10);
+      if (to.toLowerCase() === LOCKER) {
+        if (sel === "0x0bfe8fcd") return encodeAbiParameters([{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }], ["0x0000000000000000000000000000000000000000", token as `0x${string}`, 10000, 200, "0x0000000000000000000000000000000000000000"]) as T;
+        if (sel === "0x59c4f905") return word(-887200n) as T;
+        if (sel === "0x55b812a8") return word(887200n) as T;
+        return "0x" as T;
+      }
+      if (to.toLowerCase() === PM && sel === "0x1e2eaeaf") {
+        const slot = `0x${data.slice(10)}`;
+        if (slot === POSITION_SLOT) return word(opts.liquidity()) as T;
+        if (slot === STATE_SLOT) return word(opts.sqrtPriceX96 ?? 2n ** 96n * 1000n) as T;
+        return word(0n) as T;
+      }
+      if (to.toLowerCase() === TIDE && sel === "0x313ce567") return word(18n) as T;
+      return "0x" as T;
+    },
+  };
+  return rpc;
+}
+
+let h: Harness;
+beforeEach(() => {
+  h = harness();
+  setDb(h.db);
+});
+afterEach(() => setDb(null));
+
+async function verifiedLock(approvedAt: number) {
+  upsertToken(h.db, { address: TIDE, name: "Tidewell", symbol: "TIDE", liquidityUsd: 50_000, volumeUsd: 1_000, pools: 1, links: [] });
+  const { claim } = createClaim(h.db, { address: TIDE, website: "https://tidewellfi.app", x: "tidewellrh", promises: [{ kind: "lock", locker: LOCKER }] }, approvedAt);
+  h.db.prepare("UPDATE kept_claims SET state = 'waiting' WHERE id = ?").run(claim.id);
+  approveClaim(h.db, claim.id, approvedAt);
+  const p = h.db.prepare("SELECT id FROM kept_promises WHERE claim_id = ?").get(claim.id) as { id: string };
+  return approvePromise(h.db, p.id, approvedAt);
+}
+
+describe("a locked LP promise", () => {
+  it("finds the position from the locker's pool key and its own address, as the real pool keeps it", async () => {
+    const facts = await inspectLocker(lockChain({ liquidity: () => REAL_LIQUIDITY }), LOCKER, TIDE);
+    expect(facts.poolId).toBe(REAL_POOL_ID);
+    expect(facts.positionSlot).toBe(POSITION_SLOT);
+    expect(facts.liquidity).toBe(REAL_LIQUIDITY);
+    expect(facts).toMatchObject({ pair: "0x0000000000000000000000000000000000000000", pairSymbol: "ETH", pairDecimals: 18, tokenIs0: false, tickLower: -887200, tickUpper: 887200 });
+  });
+
+  it("refuses a locker of another token, an empty position, and an address that is no locker", async () => {
+    await expect(inspectLocker(lockChain({ liquidity: () => 1n, token: "0x1111111111111111111111111111111111111111" }), LOCKER, TIDE)).rejects.toThrow(/another token/);
+    await expect(inspectLocker(lockChain({ liquidity: () => 0n }), LOCKER, TIDE)).rejects.toThrow(/no liquidity/);
+    await expect(inspectLocker(lockChain({ liquidity: () => 1n }), "0x2222222222222222222222222222222222222222", TIDE)).rejects.toThrow(/not a locker/);
+    await expect(assertLockers([{ kind: "lock", locker: "0x2222222222222222222222222222222222222222" }], TIDE, lockChain({ liquidity: () => 1n }))).rejects.toThrow(/Promise 1: .*not a locker/);
+    await expect(assertLockers([{ kind: "note", text: "hello there" }], TIDE, lockChain({ liquidity: () => 1n }))).resolves.toBeUndefined();
+  });
+
+  it("keeps a day while the liquidity stays at its highest, and breaks it once the liquidity drops", async () => {
+    const p = await verifiedLock(T0 + 3_600_000);
+    expect(p.startsAt).toBe(T0);
+    expect(describePromise(p, "TIDE")).toBe("The TIDE liquidity locked in 0x1de0...58a7 never goes down.");
+    let liquidity = REAL_LIQUIDITY;
+    const rpc = lockChain({ liquidity: () => liquidity });
+
+    await checkPromise(h.db, getPromise(h.db, p.id)!, { rpc, now: T0 + 2 * 3_600_000 });
+    let v = promiseView(h.db, getPromise(h.db, p.id)!);
+    expect(v.checked).toBe(true);
+    expect(v.periods.map((x) => x.state)).toEqual(["pending"]);
+    expect(v.promise.status.floor).toBe(REAL_LIQUIDITY.toString());
+    expect(Number(v.promise.status.holds!.token)).toBeGreaterThan(0);
+
+    // More is added: the highest rises, day 0 is kept once it is over.
+    liquidity = REAL_LIQUIDITY + 1000n;
+    await checkPromise(h.db, getPromise(h.db, p.id)!, { rpc, now: T0 + DAY + 3_600_000 });
+    v = promiseView(h.db, getPromise(h.db, p.id)!);
+    expect(v.periods.map((x) => x.state)).toEqual(["pending", "kept"]);
+    expect(v.promise.status.floor).toBe((REAL_LIQUIDITY + 1000n).toString());
+
+    // Some is taken out: the running day breaks, the day already kept stays kept.
+    liquidity = REAL_LIQUIDITY;
+    await checkPromise(h.db, getPromise(h.db, p.id)!, { rpc, now: T0 + DAY + 5 * 3_600_000 });
+    v = promiseView(h.db, getPromise(h.db, p.id)!);
+    expect(v.periods.map((x) => x.state)).toEqual(["broken", "kept"]);
+    expect(v.promise.status.floor).toBe((REAL_LIQUIDITY + 1000n).toString());
+    expect(tokenScore(h.db, TIDE)).toEqual({ kept: 1, decided: 2 });
+
+    // Still lower the next day: that day breaks too.
+    await checkPromise(h.db, getPromise(h.db, p.id)!, { rpc, now: T0 + 2 * DAY + 3_600_000 });
+    expect(promiseView(h.db, getPromise(h.db, p.id)!).periods.map((x) => x.state)).toEqual(["broken", "broken", "kept"]);
+  });
+
+  it("goes live at once for a verified team adding it with its key, once the locker checks out", async () => {
+    upsertToken(h.db, { address: TIDE, name: "Tidewell", symbol: "TIDE", liquidityUsd: 50_000, volumeUsd: 1_000, pools: 1, links: [] });
+    const { claim, key } = createClaim(h.db, { address: TIDE, website: "https://tidewellfi.app", x: "tidewellrh" }, T0);
+    h.db.prepare("UPDATE kept_claims SET state = 'waiting' WHERE id = ?").run(claim.id);
+    approveClaim(h.db, claim.id, T0);
+    const file = (await import("../src/server/keptproof")).KEPT_FILE;
+    const site = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith(file)) return new Response(claim.proofToken);
+      return new Response(`<html>${TIDE}</html>`, { headers: { "content-type": "text/html" } });
+    }) as unknown as Parameters<typeof addPromises>[2];
+    const rpc = lockChain({ liquidity: () => REAL_LIQUIDITY });
+    await expect(addPromises(h.db, { address: TIDE, key, promises: [{ kind: "lock", locker: "0x2222222222222222222222222222222222222222" }] }, site, T0, rpc)).rejects.toThrow(/not a locker/);
+    const added = await addPromises(h.db, { address: TIDE, key, promises: [{ kind: "lock", locker: LOCKER }] }, site, T0, rpc);
+    expect(added).toHaveLength(1);
+    expect(getPromise(h.db, added[0].id)!.state).toBe("approved");
+  });
+
+  it("rebuilds an older promises table to allow it, keeping every promise", () => {
+    h.db.exec("DROP TABLE kept_promises");
+    h.db.exec(`CREATE TABLE kept_promises (id TEXT PRIMARY KEY, address TEXT NOT NULL, claim_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('burn', 'send', 'hold', 'release', 'note')), params TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('waiting', 'approved', 'rejected')), reason TEXT, created_at TEXT NOT NULL, decided_at TEXT, starts_at INTEGER, scan_block INTEGER, scan_time INTEGER, status TEXT)`);
+    h.db.prepare("INSERT INTO kept_promises (id, address, claim_id, kind, params, state, created_at) VALUES ('old', ?, 'c', 'note', '{}', 'approved', 'x')").run(TIDE);
+    trackKept(h.db);
+    expect(h.db.prepare("SELECT kind FROM kept_promises WHERE id = 'old'").get()).toEqual({ kind: "note" });
+    h.db.prepare("INSERT INTO kept_promises (id, address, claim_id, kind, params, state, created_at) VALUES ('new', ?, 'c', 'lock', '{}', 'waiting', 'x')").run(TIDE);
+    trackKept(h.db); // a second start changes nothing
+    expect((h.db.prepare("SELECT COUNT(*) AS n FROM kept_promises").get() as { n: number }).n).toBe(2);
+  });
+});

@@ -37,7 +37,7 @@ const how = [
   {
     label: "Every hour",
     title: "Promises are checked on the chain",
-    text: "Burns, payouts, holdings and releases are checked every hour, with a link to each transaction. Each result is sealed and cannot be changed later.",
+    text: "Burns, payouts, holdings, locked liquidity and releases are checked every hour, with a link to each transaction. Each result is sealed and cannot be changed later.",
   },
   {
     label: "Anyone",

@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { CloseIcon, PlusIcon } from "@/components/icons";
 
-export type Kind = "burn" | "send" | "hold" | "release" | "note";
+export type Kind = "burn" | "send" | "hold" | "release" | "lock" | "note";
 
 export interface DraftPromise {
   key: string;
@@ -16,6 +16,7 @@ export interface DraftPromise {
   until: string;
   repo: string;
   by: string;
+  locker: string;
   text: string;
 }
 
@@ -23,12 +24,13 @@ export const KINDS: { kind: Kind; label: string; hint: string }[] = [
   { kind: "burn", label: "Burn", hint: "A wallet burns at least an amount of the token every day or week. Checked on the chain." },
   { kind: "send", label: "Payout", hint: "A wallet sends at least an amount of a token to an address or contract every day or week, such as holder payouts. Checked on the chain." },
   { kind: "hold", label: "Holding", hint: "A wallet keeps at least an amount of the token until a date. Its balance is read every hour." },
+  { kind: "lock", label: "Locked LP", hint: "Liquidity locked in a Tidewell locker never goes down. Read from the pool itself every hour." },
   { kind: "release", label: "Release", hint: "A GitHub repository publishes a release by a date. Checked on GitHub." },
   { kind: "note", label: "Note", hint: "Anything else, in your words. Shown as said by the team, not checked." },
 ];
 
 export function newDraft(kind: Kind, repo = ""): DraftPromise {
-  return { key: Math.random().toString(36).slice(2), kind, wallet: "", amount: "", every: "week", asset: "", to: "", until: "", repo, by: "", text: "" };
+  return { key: Math.random().toString(36).slice(2), kind, wallet: "", amount: "", every: "week", asset: "", to: "", until: "", repo, by: "", locker: "", text: "" };
 }
 
 /** The promise as the server reads it. */
@@ -42,6 +44,8 @@ export function toPayload(d: DraftPromise): Record<string, string> {
       return { kind: "hold", wallet: d.wallet, amount: d.amount, until: d.until };
     case "release":
       return { kind: "release", repo: d.repo, by: d.by };
+    case "lock":
+      return { kind: "lock", locker: d.locker };
     case "note":
       return { kind: "note", text: d.text };
   }
@@ -98,6 +102,7 @@ function Row({ d, n, onChange, onRemove }: { d: DraftPromise; n: number; onChang
           </div>
         ) : null}
         {d.kind === "hold" ? field("until", "Until", { type: "date" }) : null}
+        {d.kind === "lock" ? field("locker", "Locker", { placeholder: "0x", mono: true, hint: "The locker contract that holds your liquidity." }) : null}
         {d.kind === "release" ? field("repo", "GitHub repository", { placeholder: "owner/name", mono: true }) : null}
         {d.kind === "release" ? field("by", "By", { type: "date" }) : null}
         {d.kind === "note" ? (

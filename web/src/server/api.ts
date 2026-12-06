@@ -188,7 +188,7 @@ import { telegramRoutes } from "./telegram/routes";
 import { frozenAt, notifyAgent } from "./telegram/features";
 import { getClaim, getRecord, getToken, isAddress, lookupToken } from "./kept";
 import { readGrowth } from "./growth";
-import { addPromises, adminState, approveClaim, approvePromise, createClaim, hideToken, keptTick, rejectClaim, rejectPromise, revokeToken, runClaimCheck, withdrawnOf, withdrawPromise } from "./keptflow";
+import { addPromises, adminState, assertLockers, approveClaim, approvePromise, createClaim, hideToken, keptTick, rejectClaim, rejectPromise, revokeToken, runClaimCheck, withdrawnOf, withdrawPromise } from "./keptflow";
 import { alertsOf, statusOf, checkLink, claimByKey, follow, getUpdate, linksOf, newClaimKey, officialList, postUpdate, setLinks, setWallets, unfollow, updatesOf, vapidKeys, walletsOf } from "./keptwatch";
 import { promiseView, promisesFor, tokenScore } from "./keptchain";
 import { KEPT_FILE } from "./keptproof";
@@ -2428,6 +2428,7 @@ route("POST", "kept/claims", async (ctx) => {
   rateLimit(`kept-claim:${clientIp(ctx.req)}`, 10, 3_600_000);
   const body = parse(claimShape, await readJson(ctx.req, 32 * KB));
   await lookupToken(ctx.db, keptAddress(body.address));
+  await assertLockers(body.promises, keptAddress(body.address));
   const { claim, key, promises } = createClaim(ctx.db, { ...body, address: keptAddress(body.address) });
   return json({ ...claimView(ctx, claim.id), key, promises: promises.length }, 201);
 });

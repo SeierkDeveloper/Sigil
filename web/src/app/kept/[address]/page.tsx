@@ -62,7 +62,7 @@ function Links({ links, note }: { links: TokenLink[]; note: string }) {
   );
 }
 
-const KIND_LABEL: Record<string, string> = { burn: "Burn", send: "Payout", hold: "Holding", release: "Release", note: "Note" };
+const KIND_LABEL: Record<string, string> = { burn: "Burn", send: "Payout", hold: "Holding", release: "Release", lock: "Locked LP", note: "Note" };
 
 function periodName(v: PromiseView, p: PeriodView): string {
   if (v.unit === "week") return `Week of ${dayShort(p.startsAt)}`;
@@ -74,7 +74,7 @@ const RESULT = { kept: "Kept", broken: "Broken", pending: "Running" } as const;
 
 function summary(v: PromiseView): string {
   const q = v.promise.params;
-  if (q.kind === "burn" || q.kind === "send") {
+  if (q.kind === "burn" || q.kind === "send" || q.kind === "lock") {
     const unit = v.unit === "week" ? "weeks" : "days";
     if (v.decided === 0) return v.promise.startsAt && v.promise.startsAt > Date.now() ? `First ${v.unit} starts ${day(v.promise.startsAt)}` : `First ${v.unit} running`;
     return `Kept ${v.kept} of ${v.decided} ${v.decided === 1 ? v.unit : unit}`;
@@ -123,6 +123,20 @@ function PromiseCard({ v }: { v: PromiseView }) {
             </>
           ) : null}
           {v.promise.status.balance && q.kind === "hold" ? <span>. Balance at the last check: {Number(v.promise.status.balance).toLocaleString("en-US")}</span> : null}
+        </p>
+      ) : null}
+      {q.kind === "lock" ? (
+        <p className="kept-promise-terms">
+          Locker{" "}
+          <a href={addressUrl(q.locker)} target="_blank" rel="noopener noreferrer">
+            <code>{shortAddr(q.locker)}</code>
+          </a>
+          {v.promise.status.holds ? (
+            <span>
+              . At the last check it held about {Number(v.promise.status.holds.token).toLocaleString("en-US", { maximumFractionDigits: 0 })} {getToken(db, v.promise.address)?.symbol ?? "tokens"} and{" "}
+              {Number(v.promise.status.holds.pair).toLocaleString("en-US", { maximumFractionDigits: 4 })} {v.promise.status.holds.pairSymbol}, read from the pool
+            </span>
+          ) : null}
         </p>
       ) : null}
       {q.kind === "release" && v.promise.status.release ? (

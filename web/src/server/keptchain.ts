@@ -7,9 +7,9 @@
 // only reads the blocks that are new since the last one.
 
 import { z } from "zod";
-import { formatUnits, parseUnits } from "viem";
+import { decodeAbiParameters, encodeAbiParameters, encodePacked, formatUnits, keccak256, parseUnits } from "viem";
 import type { Db } from "./db";
-import { addRecord, getToken, keptConfig, KEPT_EXPLORER } from "./kept";
+import { addRecord, getToken, keptConfig, KEPT_EXPLORER, v4PoolManager } from "./kept";
 
 type Row = Record<string, unknown>;
 type Fetch = typeof fetch;
@@ -45,16 +45,17 @@ export const promiseShape = z.discriminatedUnion("kind", [
       .regex(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/, "Expected owner/name of a GitHub repository"),
     by: day,
   }),
+  z.object({ kind: z.literal("lock"), locker: addr }),
   z.object({ kind: z.literal("note"), text: z.string().trim().min(3, "Write the promise").max(280, "At most 280 characters") }),
 ]);
 
 export type PromiseInput = z.infer<typeof promiseShape>;
 export type PromiseKind = PromiseInput["kind"];
 /** What the check adds to a promise's terms once it has read the chain. */
-type Learned = { decimals?: number; symbol?: string };
+type Learned = { decimals?: number; symbol?: string } & Partial<LockerFacts>;
 export type PromiseParams = PromiseInput & Learned;
 
-export const CHECKED_KINDS: PromiseKind[] = ["burn", "send", "hold", "release"];
+export const CHECKED_KINDS: PromiseKind[] = ["burn", "send", "hold", "release", "lock"];
 const DAY_MS = 86_400_000;
 const MAX_YEARS = 5;
 
@@ -89,6 +90,12 @@ export interface PromiseStatus {
   checkedAt?: number;
   balance?: string;
   release?: { tag: string; url: string; at: string };
+  /** A lock: the position's liquidity at the last check, the highest seen since approval, and roughly what it holds. */
+  liquidity?: string;
+  floor?: string;
+  /** A lock: the last check that found the liquidity at its highest. */
+  goodAt?: number;
+  holds?: { token: string; pair: string; pairSymbol: string };
 }
 
 export function toPromise(r: Row): KeptPromise {
@@ -138,6 +145,8 @@ export function describePromise(p: { kind: PromiseKind; params: PromiseParams },
       return `Wallet ${shortAddress(q.wallet)} keeps at least ${plainAmount(q.amount)} ${symbol} until ${fmtDay(Date.parse(`${q.until}T00:00:00Z`))}.`;
     case "release":
       return `The GitHub repository ${q.repo} publishes a release by ${fmtDay(Date.parse(`${q.by}T00:00:00Z`))}.`;
+    case "lock":
+      return `The ${symbol} liquidity locked in ${shortAddress(q.locker)} never goes down.`;
     case "note":
       return q.text;
   }
@@ -146,7 +155,7 @@ export function describePromise(p: { kind: PromiseKind; params: PromiseParams },
 /** When a promise's first period starts, from the moment Sigil approves it. */
 export function startOf(p: { kind: PromiseKind; createdAt: string }, approvedMs: number): number {
   // Days (and weeks) follow the UTC calendar from the day Sigil approved the promise: that day is the first period.
-  if (p.kind === "burn" || p.kind === "send") return Math.floor(approvedMs / DAY_MS) * DAY_MS;
+  if (p.kind === "burn" || p.kind === "send" || p.kind === "lock") return Math.floor(approvedMs / DAY_MS) * DAY_MS;
   if (p.kind === "release") return Date.parse(p.createdAt); // releases published after the promise was made
   return approvedMs;
 }
@@ -357,6 +366,101 @@ export async function readBalance(rpc: Rpc, token: string, wallet: string): Prom
   return BigInt(await ethCall(rpc, token, `0x70a08231${pad(wallet).slice(2)}`));
 }
 
+// ---------------------------------------------------------------- liquidity locked in a locker
+
+/**
+ * A locker (Tidewell's, or any contract built like it) owns one Uniswap v4 position and names its pool and ticks.
+ * Nothing it reports is taken on trust: the pool id is worked out here from the pool key it names, the position
+ * key from the locker's own address, and the liquidity is read from the pool manager's storage, where the pool
+ * keeps it. Only the ticks come from the locker; wrong ticks point at an empty position and the check fails.
+ */
+export interface LockerFacts {
+  poolManager: string;
+  poolId: string;
+  stateSlot: string;
+  positionSlot: string;
+  pair: string;
+  pairSymbol: string;
+  pairDecimals: number;
+  tickLower: number;
+  tickUpper: number;
+  tokenIs0: boolean;
+}
+
+const POOLS_SLOT = 6n; // Uniswap v4 PoolManager: mapping(PoolId => Pool.State) _pools
+const POSITIONS_OFFSET = 6n; // Pool.State.positions
+const U128 = (1n << 128n) - 1n;
+const U160 = (1n << 160n) - 1n;
+
+export class LockerError extends Error {}
+
+async function lockerCall(rpc: Rpc, locker: string, selector: string, what: string): Promise<string> {
+  try {
+    const out = await ethCall(rpc, locker, selector);
+    if (!out || out === "0x") throw new Error("empty");
+    return out;
+  } catch (err) {
+    if (err instanceof RpcError || (err as Error).message === "empty") throw new LockerError(`${shortAddress(locker)} is not a locker Kept can read: it does not name its ${what}.`);
+    throw err;
+  }
+}
+
+async function slotOf(rpc: Rpc, poolManager: string, slot: string): Promise<bigint> {
+  return BigInt(await ethCall(rpc, poolManager, `0x1e2eaeaf${slot.slice(2)}`)); // extsload(bytes32)
+}
+
+/** Reads what a locker holds for a token and checks it against the pool. Throws a LockerError a team can act on. */
+export async function inspectLocker(rpc: Rpc, locker: string, token: string): Promise<LockerFacts & { liquidity: bigint }> {
+  const words = await lockerCall(rpc, locker, "0x0bfe8fcd", "pool"); // lpPoolKey()
+  let key: readonly [string, string, number, number, string];
+  try {
+    key = decodeAbiParameters([{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }], words as `0x${string}`) as unknown as typeof key;
+  } catch {
+    throw new LockerError(`${shortAddress(locker)} is not a locker Kept can read: its pool could not be read.`);
+  }
+  const [c0, c1, fee, spacing, hooks] = key;
+  const t = token.toLowerCase();
+  const tokenIs0 = c0.toLowerCase() === t;
+  if (!tokenIs0 && c1.toLowerCase() !== t) throw new LockerError(`The locker ${shortAddress(locker)} holds liquidity of another token, not this one.`);
+  const [lo, hi] = await Promise.all([lockerCall(rpc, locker, "0x59c4f905", "range"), lockerCall(rpc, locker, "0x55b812a8", "range")]); // tickLower(), tickUpper()
+  const tickLower = Number(decodeAbiParameters([{ type: "int24" }], lo as `0x${string}`)[0]);
+  const tickUpper = Number(decodeAbiParameters([{ type: "int24" }], hi as `0x${string}`)[0]);
+  const poolId = keccak256(encodeAbiParameters([{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }], [c0 as `0x${string}`, c1 as `0x${string}`, fee, spacing, hooks as `0x${string}`]));
+  const stateSlot = keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [poolId, POOLS_SLOT]));
+  const positionKey = keccak256(encodePacked(["address", "int24", "int24", "bytes32"], [locker as `0x${string}`, tickLower, tickUpper, `0x${"0".repeat(64)}`]));
+  const positionSlot = keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [positionKey, BigInt(stateSlot) + POSITIONS_OFFSET]));
+  const poolManager = v4PoolManager();
+  const liquidity = (await slotOf(rpc, poolManager, positionSlot)) & U128;
+  if (liquidity === 0n) throw new LockerError(`The locker ${shortAddress(locker)} holds no liquidity in the pool.`);
+  const pair = (tokenIs0 ? c1 : c0).toLowerCase();
+  const native = pair === ZERO;
+  const pairDecimals = native ? 18 : await readDecimals(rpc, pair);
+  const pairSymbol = native ? "ETH" : ((await readSymbol(rpc, pair)) ?? shortAddress(pair));
+  return { poolManager, poolId, stateSlot, positionSlot, pair, pairSymbol, pairDecimals, tickLower, tickUpper, tokenIs0, liquidity };
+}
+
+/** Every lock in a list of promises has to point at a locker that holds this token's liquidity. */
+export async function checkLockers(promises: PromiseInput[], token: string, rpc: Rpc = rpcClient(keptConfig.rpc)): Promise<void> {
+  for (const [i, p] of promises.entries()) {
+    if (p.kind !== "lock") continue;
+    try {
+      await inspectLocker(rpc, p.locker, token);
+    } catch (err) {
+      if (err instanceof LockerError) throw new LockerError(`Promise ${i + 1}: ${err.message}`);
+      throw new Error(`Promise ${i + 1}: the locker could not be read from the chain just now. Please try again.`);
+    }
+  }
+}
+
+/** Roughly how much of each token a position holds at the pool's current price (for the page; the check uses liquidity). */
+export function positionAmounts(liquidity: bigint, sqrtPriceX96: bigint, tickLower: number, tickUpper: number): { amount0: number; amount1: number } {
+  const L = Number(liquidity);
+  const sa = Math.pow(1.0001, tickLower / 2);
+  const sb = Math.pow(1.0001, tickUpper / 2);
+  const p = Math.min(Math.max(Number(sqrtPriceX96) / 2 ** 96, sa), sb);
+  return { amount0: (L * (sb - p)) / (p * sb), amount1: L * (p - sa) };
+}
+
 // ---------------------------------------------------------------- GitHub releases
 
 const releaseCache = new Map<string, { at: number; list: { tag: string; url: string; at: string; draft: boolean }[] }>();
@@ -448,6 +552,36 @@ export async function checkPromise(db: Db, p: KeptPromise, deps: CheckDeps = {})
     const state = hit ? "kept" : now >= by ? "broken" : "pending";
     saveStatus(db, p.id, { checkedAt: now, ...(hit ? { release: { tag: hit.tag, url: hit.url, at: hit.at } } : {}) });
     savePeriod(db, p, { idx: 0, startsAt: p.startsAt, endsAt: by, state, total: hit ? 1n : 0n, txs: [] }, (v) => `${v} release`, now, hit ? { release: hit.url, tag: hit.tag } : {});
+    return;
+  }
+
+  if (q.kind === "lock") {
+    if (q.positionSlot === undefined || q.decimals === undefined) {
+      const { liquidity: _first, ...facts } = await inspectLocker(rpc, q.locker, p.address);
+      Object.assign(q, facts, { decimals: await readDecimals(rpc, p.address) });
+      db.prepare("UPDATE kept_promises SET params = ? WHERE id = ?").run(JSON.stringify(q), p.id);
+    }
+    const head = await headBlock(rpc);
+    const liquidity = (await slotOf(rpc, q.poolManager!, q.positionSlot!)) & U128;
+    const sqrtPrice = (await slotOf(rpc, q.poolManager!, q.stateSlot!)) & U160;
+    const highest = p.status.floor ? BigInt(p.status.floor) : 0n;
+    const dropped = liquidity < highest;
+    const { amount0, amount1 } = positionAmounts(liquidity, sqrtPrice, q.tickLower!, q.tickUpper!);
+    const [own, other] = q.tokenIs0 ? [amount0, amount1] : [amount1, amount0];
+    saveStatus(db, p.id, {
+      checkedAt: now,
+      liquidity: liquidity.toString(),
+      floor: (dropped ? highest : liquidity).toString(),
+      goodAt: dropped ? p.status.goodAt : now,
+      holds: { token: (own / 10 ** q.decimals!).toPrecision(6), pair: (other / 10 ** q.pairDecimals!).toPrecision(6), pairSymbol: q.pairSymbol! },
+    });
+    // A day is kept once it has ended with the liquidity still at its highest. When the liquidity is found lower, the
+    // days that ended before the last check that found it whole stay kept, and every other day up to now is broken.
+    const lastGood = p.status.goodAt ?? 0;
+    for (const r of periodsUpTo(p.startsAt, "day", now)) {
+      const state = dropped ? (r.endsAt <= lastGood ? "kept" : "broken") : r.endsAt <= now ? "kept" : "pending";
+      savePeriod(db, p, { ...r, state, total: liquidity, txs: [] }, (v) => `${v} liquidity`, now, state === "broken" ? { block: head, liquidity: liquidity.toString(), highest: highest.toString() } : {});
+    }
     return;
   }
 
@@ -564,7 +698,7 @@ export interface PromiseView {
   unit: string;
 }
 
-const UNIT: Record<PromiseKind, string> = { burn: "day", send: "day", hold: "promise", release: "promise", note: "" };
+const UNIT: Record<PromiseKind, string> = { burn: "day", send: "day", hold: "promise", release: "promise", lock: "day", note: "" };
 
 export function promiseView(db: Db, p: KeptPromise): PromiseView {
   const token = getToken(db, p.address);
