@@ -69,8 +69,19 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with Life, briefs and the local mode, claiming only what it does", () => {
+  it("leads with locked liquidity in Kept, claiming only what it does", () => {
     const r = releases[0];
+    expect(r).toMatchObject({ date: "2026-12-06", area: "Kept", title: "Kept checks locked liquidity from the pool itself" });
+    const text = [r.title, r.summary, ...r.items].join("\n");
+    expect(text).toContain("Tidewell's LP Locker");
+    expect(text).not.toMatch(/\bphase\b|\bstage\b/i);
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|\banon|\bsample\b|\bdemo\b|real money|%|telegram/i);
+    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+    expect(r.title).not.toContain(":");
+  });
+
+  it("keeps Life, briefs and the local mode, claiming only what it does", () => {
+    const r = releases.find((x) => x.date === "2026-12-05")!;
     expect(r).toMatchObject({ date: "2026-12-05", area: "Vault" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("people, projects and places");

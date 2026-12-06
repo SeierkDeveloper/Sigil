@@ -1627,7 +1627,8 @@ if (r.rank >= 2) {
               zero or dead address), a payout (a wallet sends at least an amount of a token to an address every day or week), a holding (a wallet keeps at least an
               amount until a date, its balance read every hour), a locked LP (the liquidity a locker such as Tidewell&apos;s holds never goes down, read every hour
               from the Uniswap v4 pool manager&apos;s storage at a position key worked out from the locker&apos;s own address, so nothing the locker reports is
-              taken on trust) and a release (a GitHub repository publishes a release by a date) are checked; a note is shown as said by the team, not checked. A period is kept once the chain shows enough matching transfers in it, each linked to Blockscout, and broken once the chain
+              taken on trust; in a locker shared by many projects, such as Tidewell&apos;s LP Locker, the team gives the number of its own lock, which is read
+              alone until it unlocks) and a release (a GitHub repository publishes a release by a date) are checked; a note is shown as said by the team, not checked. A period is kept once the chain shows enough matching transfers in it, each linked to Blockscout, and broken once the chain
               was read past its end without them. Logs are read in bounded block ranges from the last block read, through <code>SIGIL_KEPT_RPC</code> (by default the
               chain&apos;s public RPC).
             </p>

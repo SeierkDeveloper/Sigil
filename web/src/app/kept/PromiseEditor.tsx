@@ -17,6 +17,7 @@ export interface DraftPromise {
   repo: string;
   by: string;
   locker: string;
+  lockId: string;
   text: string;
 }
 
@@ -30,7 +31,7 @@ export const KINDS: { kind: Kind; label: string; hint: string }[] = [
 ];
 
 export function newDraft(kind: Kind, repo = ""): DraftPromise {
-  return { key: Math.random().toString(36).slice(2), kind, wallet: "", amount: "", every: "week", asset: "", to: "", until: "", repo, by: "", locker: "", text: "" };
+  return { key: Math.random().toString(36).slice(2), kind, wallet: "", amount: "", every: "week", asset: "", to: "", until: "", repo, by: "", locker: "", lockId: "", text: "" };
 }
 
 /** The promise as the server reads it. */
@@ -45,7 +46,7 @@ export function toPayload(d: DraftPromise): Record<string, string> {
     case "release":
       return { kind: "release", repo: d.repo, by: d.by };
     case "lock":
-      return { kind: "lock", locker: d.locker };
+      return d.lockId.trim() ? { kind: "lock", locker: d.locker, lockId: d.lockId.trim() } : { kind: "lock", locker: d.locker };
     case "note":
       return { kind: "note", text: d.text };
   }
@@ -54,7 +55,7 @@ export function toPayload(d: DraftPromise): Record<string, string> {
 function Row({ d, n, onChange, onRemove }: { d: DraftPromise; n: number; onChange: (d: DraftPromise) => void; onRemove: () => void }) {
   const uid = useId();
   const set = (k: keyof DraftPromise) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => onChange({ ...d, [k]: e.target.value });
-  const field = (k: keyof DraftPromise, label: string, opts: { placeholder?: string; type?: string; mono?: boolean; hint?: string } = {}) => (
+  const field = (k: keyof DraftPromise, label: string, opts: { placeholder?: string; type?: string; mono?: boolean; hint?: string; optional?: boolean } = {}) => (
     <div className="field">
       <label className="field-label" htmlFor={`${uid}-${k}`}>
         {label}
@@ -68,7 +69,7 @@ function Row({ d, n, onChange, onRemove }: { d: DraftPromise; n: number; onChang
         onChange={set(k)}
         spellCheck={false}
         autoComplete="off"
-        required
+        required={!opts.optional}
       />
       {opts.hint ? <p className="field-hint">{opts.hint}</p> : null}
     </div>
@@ -103,6 +104,7 @@ function Row({ d, n, onChange, onRemove }: { d: DraftPromise; n: number; onChang
         ) : null}
         {d.kind === "hold" ? field("until", "Until", { type: "date" }) : null}
         {d.kind === "lock" ? field("locker", "Locker", { placeholder: "0x", mono: true, hint: "The locker contract that holds your liquidity." }) : null}
+        {d.kind === "lock" ? field("lockId", "Lock number", { placeholder: "Only for a shared locker", mono: true, optional: true, hint: "In a locker that holds many projects' locks, such as Tidewell's LP Locker, the number of your lock." }) : null}
         {d.kind === "release" ? field("repo", "GitHub repository", { placeholder: "owner/name", mono: true }) : null}
         {d.kind === "release" ? field("by", "By", { type: "date" }) : null}
         {d.kind === "note" ? (
