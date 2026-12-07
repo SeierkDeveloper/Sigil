@@ -120,11 +120,14 @@ export default async function KeptPage({ searchParams }: { searchParams: Search 
         <PageHeader
           eyebrow="Kept"
           title="A public record for every active token on Robinhood Chain"
-          lead="Every active token on Robinhood Chain has a page here, so search for yours. A team can claim its token for free. Once Sigil approves the claim, the page shows Verified and the team's promises, and every promise tied to a wallet is checked against the chain each hour."
+          lead="Every active token on Robinhood Chain has a page here. Before you buy, Kept tests whether you can sell, reads the contract for traps and maps the insiders. A team can claim its token for free, back its promises with SIGIL, and show it is clean."
         />
         <div className="kept-head-actions">
           <Link href="/kept/claim" className="button button-primary">
             Claim your token
+          </Link>
+          <Link href="/kept/prelaunch" className="button button-ghost">
+            Launching soon? Pre-claim
           </Link>
           <a href="#how" className="button button-ghost">
             How it works

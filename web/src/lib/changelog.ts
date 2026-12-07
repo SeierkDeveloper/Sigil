@@ -10,6 +10,25 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-07",
+    title: "Kept v3, for projects and traders",
+    area: "Kept",
+    summary:
+      "Kept now tests the token itself. Anyone can see whether they can sell, what the contract lets its owner do, and which wallets hold the supply from the launch. Teams get proof of clean supply, bonds that burn SIGIL when a promise breaks, verification from block one, a threat radar, and a registry any app reads from the chain.",
+    items: [
+      "Sell test: a buy, a transfer and a sell simulated against the token's own Uniswap pool in a read-only call, with nothing sent. It shows whether you can sell, the tax on each step, and what a round trip costs",
+      "Contract X-ray: whether the code can be replaced, which owner powers it has (minting, changing taxes, blocking wallets, pausing trading, caps), whether the owner gave them up, and how many other tokens run the same code",
+      "Insider map: the creator, the wallets that bought in the first minutes, who sent them ETH just before, bundles and tokens passed on, grouped into linked wallets with their share of the supply then and now",
+      "Block-by-block alerts: the newest blocks are read every few seconds, and followers hear the moment a team wallet or a linked insider wallet sells",
+      "Proof of clean supply: a verified token with no hidden insider supply, a sell test that passes with a tax of at most a tenth, and no owner traps gets a Clean mark, sealed on chain each time it is gained or lost and checked again every day",
+      "Kept Bond: teams lock SIGIL in a contract behind a promise. Kept to the end, it comes back; broken, it is burned after a public two-day wait and SIGIL's supply drops",
+      "Verified from block one: a team pre-claims with its site and its launch wallet before the token exists, and the token is verified within seconds of being created",
+      "Threat radar: copy tokens, lookalike sites and fake X accounts in one place on each verified page. The Sigil extension 0.4.0 marks a team's real X accounts on x.com and flags the fakes",
+      "The Kept registry: every verified token's state, clean mark and promise score in a contract on Robinhood Chain, so launchpads, DEXs and bots read Kept without asking Sigil's server",
+      "A team dashboard with its token's health, bonds and radar in one place, and the checks as an API for bots and AI agents",
+    ],
+  },
+  {
     date: "2026-12-06",
     title: "Private matching, two selves see only what they share",
     area: "AI self",

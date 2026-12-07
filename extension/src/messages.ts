@@ -9,7 +9,9 @@ export type Message =
   | { type: "sigil:save-selection"; tabId: number }
   | { type: "sigil:save-page"; tabId: number }
   | { type: "sigil:status" }
-  | { type: "sigil:kept-check"; host: string; addresses: string[] };
+  | { type: "sigil:kept-check"; host: string; addresses: string[] }
+  | { type: "sigil:kept-x"; handles: string[] }
+  | { type: "sigil:kept-x-report"; handle: string };
 
 export type Reply = { ok: true; sent: number; message: string } | { ok: false; error: string };
 
@@ -52,6 +54,12 @@ export function parseMessage(raw: unknown): Message | null {
       return isTabId(raw.tabId) ? { type: raw.type, tabId: raw.tabId } : null;
     case "sigil:status":
       return { type: raw.type };
+    case "sigil:kept-x": {
+      const handles = Array.isArray(raw.handles) ? raw.handles.filter((h): h is string => typeof h === "string" && /^[A-Za-z0-9_]{1,15}$/.test(h)).slice(0, 100) : [];
+      return { type: raw.type, handles: handles.map((h) => h.toLowerCase()) };
+    }
+    case "sigil:kept-x-report":
+      return typeof raw.handle === "string" && /^[A-Za-z0-9_]{1,15}$/.test(raw.handle) ? { type: raw.type, handle: raw.handle.toLowerCase() } : null;
     case "sigil:kept-check": {
       if (typeof raw.host !== "string" || !/^[a-z0-9.-]{1,253}$/i.test(raw.host) || !Array.isArray(raw.addresses) || raw.addresses.length > 100) return null;
       if (!raw.addresses.every((a) => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a))) return null;

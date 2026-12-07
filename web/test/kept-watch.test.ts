@@ -220,6 +220,8 @@ describe("the list the extension reads", () => {
         pools: [POOL],
         score: { kept: 0, decided: 0 },
         alerts: [],
+        clean: false,
+        x: ["alpha_team"],
       },
     ]);
     expect(l.copies).toEqual([{ address: COPY, of: A }]);

@@ -193,9 +193,17 @@ import { frozenAt, notifyAgent } from "./telegram/features";
 import { getClaim, getRecord, getToken, isAddress, lookupToken } from "./kept";
 import { readGrowth } from "./growth";
 import { addPromises, adminState, assertLockers, approveClaim, approvePromise, createClaim, hideToken, keptTick, rejectClaim, rejectPromise, revokeToken, runClaimCheck, withdrawnOf, withdrawPromise } from "./keptflow";
-import { alertsOf, statusOf, checkLink, claimByKey, follow, getUpdate, linksOf, newClaimKey, officialList, postUpdate, setLinks, setWallets, unfollow, updatesOf, vapidKeys, walletsOf } from "./keptwatch";
+import { alertsOf, statusOf, checkLink, claimByKey, follow, followerCount, getUpdate, linksOf, newClaimKey, officialList, postUpdate, setLinks, setWallets, unfollow, updatesOf, vapidKeys, walletsOf } from "./keptwatch";
 import { promiseView, promisesFor, tokenScore } from "./keptchain";
 import { KEPT_FILE } from "./keptproof";
+import { checksFor, queuePlace } from "./keptv3";
+import { sellLine, xrayLine } from "./keptsafety";
+import { insiderLine } from "./keptinsiders";
+import { bondInfo, bondsOf, bondTotals, promiseHash } from "./keptbond";
+import { confirmPreclaim, getPreclaim, preclaimOf, startPreclaim } from "./keptprelaunch";
+import { dismissThreat, reportHandle, threatsOf } from "./keptradar";
+import { registryConfig } from "./keptclean";
+import { liveState } from "./keptlive";
 import {
   ADMIN_COOKIE,
   adminConfigured,
@@ -2553,6 +2561,103 @@ route("GET", "kept/status", (ctx) => {
   return json({ at: new Date().toISOString(), tokens: statusOf(ctx.db, tokens) }, 200, { "access-control-allow-origin": "*", "cache-control": "public, max-age=60" });
 });
 
+// ---- Kept v3: checks for any token, insider tracing, bonds, pre-claims, the threat radar, the registry
+
+const v3View = async (ctx: Ctx, address: string, run: boolean) => {
+  const a = keptAddress(address);
+  const checks = await checksFor(ctx.db, a, { run });
+  const token = getToken(ctx.db, a);
+  return {
+    address: a,
+    token: token && !token.hidden ? { name: token.name, symbol: token.symbol, verified: token.verified } : null,
+    ...checks,
+    lines: {
+      sell: checks.sell ? sellLine(checks.sell) : null,
+      xray: checks.xray ? xrayLine(checks.xray) : null,
+      insiders: checks.insiders ? insiderLine(checks.insiders) : null,
+    },
+    bonds: bondsOf(ctx.db, a),
+    threats: token?.verified ? threatsOf(ctx.db, a) : [],
+    preclaim: (() => {
+      const p = preclaimOf(ctx.db, a);
+      return p ? { id: p.id, recordId: p.recordId, createdAt: p.createdAt, matchedAt: p.matchedAt } : null;
+    })(),
+  };
+};
+
+// What Kept knows from its own checks, without running anything.
+route("GET", "kept/checks/:address", async (ctx, [address]) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  return json(await v3View(ctx, address, false), 200, { "access-control-allow-origin": "*" });
+});
+
+// Runs the sell test and the X-ray when they are older than six hours, and queues the insider tracing.
+route("POST", "kept/checks", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`kept-checks:${clientIp(ctx.req)}`, 20, 10 * 60_000);
+  const body = parse(z.object({ address: z.string().max(64) }), await readJson(ctx.req, 4 * KB));
+  return json(await v3View(ctx, body.address, true));
+});
+
+route("GET", "kept/queue/:address", (ctx, [address]) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  return json({ place: queuePlace(ctx.db, keptAddress(address)) });
+});
+
+// Pre-claims: a team claims its token from its launch wallet before the token exists.
+route("POST", "kept/preclaims", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`kept-preclaim:${clientIp(ctx.req)}`, 10, 3_600_000);
+  const body = parse(z.object({ website: z.string().max(300), x: z.string().max(100), wallet: z.string().max(64), github: z.string().max(300).optional() }), await readJson(ctx.req, 8 * KB));
+  const { preclaim, key } = startPreclaim(ctx.db, body);
+  return json({ preclaim, key, fileUrl: `${preclaim.website}${KEPT_FILE}` }, 201);
+});
+
+route("GET", "kept/preclaims/:id", (ctx, [id]) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  const p = getPreclaim(ctx.db, id);
+  if (!p) throw new HttpError(404, "That pre-claim was not found.", "kept_no_claim");
+  return json({ preclaim: p, fileUrl: `${p.website}${KEPT_FILE}` });
+});
+
+route("POST", "kept/preclaims/:id/confirm", async (ctx, [id]) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`kept-preclaim-check:${clientIp(ctx.req)}`, 20, 60_000);
+  const body = parse(z.object({ signature: z.string().max(200) }), await readJson(ctx.req, 4 * KB));
+  return json({ preclaim: await confirmPreclaim(ctx.db, id, body.signature) });
+});
+
+// An X account that looks like a verified team's own, flagged by the extension. Only a handle is sent.
+route("POST", "kept/threats", async (ctx) => {
+  rateLimit(`kept-threat:${clientIp(ctx.req)}`, 30, 3_600_000);
+  const body = parse(z.object({ handle: z.string().max(100) }), await readJson(ctx.req, 2 * KB));
+  const r = reportHandle(ctx.db, { handle: body.handle, source: "extension" });
+  return json({ noted: Boolean(r.threat), token: r.token }, 200, { "access-control-allow-origin": "*" });
+});
+
+// A team reports a fake account, or dismisses something on its radar, with its claim key.
+route("POST", "kept/team/threats", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`kept-team-write:${clientIp(ctx.req)}`, 20, 3_600_000);
+  const body = parse(z.object({ address: z.string().max(64), key: z.string().max(200), handle: z.string().max(100).optional(), dismiss: z.string().max(64).optional() }), await readJson(ctx.req, 4 * KB));
+  const { token } = claimByKey(ctx.db, keptAddress(body.address), body.key);
+  if (body.dismiss) dismissThreat(ctx.db, token.address, body.dismiss);
+  if (body.handle) reportHandle(ctx.db, { handle: body.handle, address: token.address, source: "team" });
+  return json({ threats: threatsOf(ctx.db, token.address) });
+});
+
+// Kept Bond: where the contract is, for the team page to post a bond from the team's own wallet.
+route("GET", "kept/bond", (ctx) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  return json({ ...bondInfo(), totals: bondTotals(ctx.db) }, 200, { "access-control-allow-origin": "*" });
+});
+
+// The on-chain registry: where it is, for apps and contracts that read Kept from the chain.
+route("GET", "kept/registry", (ctx) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  return json({ address: registryConfig.address, chainId: 4663, live: liveState(ctx.db) }, 200, { "access-control-allow-origin": "*", "cache-control": "public, max-age=60" });
+});
+
 // One update with its signature and the key to check it against.
 route("GET", "kept/updates/:id", (ctx, [updateId]) => {
   rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
@@ -2569,7 +2674,19 @@ route("POST", "kept/team/open", async (ctx) => {
   rateLimit(`kept-team:${clientIp(ctx.req)}`, 30, 15 * 60_000);
   const body = parse(teamShape, await readJson(ctx.req, 8 * KB));
   const { token } = claimByKey(ctx.db, keptAddress(body.address), body.key);
-  return json({ token, links: linksOf(ctx.db, token.address), wallets: walletsOf(ctx.db, token.address), updates: updatesOf(ctx.db, token.address, 20) });
+  const checks = await checksFor(ctx.db, token.address);
+  const v3 = {
+    clean: checks.clean,
+    lines: { sell: checks.sell ? sellLine(checks.sell) : null, xray: checks.xray ? xrayLine(checks.xray) : null, insiders: checks.insiders ? insiderLine(checks.insiders) : null },
+    bonds: bondsOf(ctx.db, token.address),
+    bond: bondInfo(),
+    threats: threatsOf(ctx.db, token.address),
+    promises: promisesFor(ctx.db, token.address)
+      .filter((p) => p.state === "approved")
+      .map((p) => ({ id: p.id, text: promiseView(ctx.db, p).text, hash: promiseHash(p.id) })),
+    followers: followerCount(ctx.db, token.address),
+  };
+  return json({ token, links: linksOf(ctx.db, token.address), wallets: walletsOf(ctx.db, token.address), updates: updatesOf(ctx.db, token.address, 20), v3 });
 });
 
 route("POST", "kept/team/links", async (ctx) => {

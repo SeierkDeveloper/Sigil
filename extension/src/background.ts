@@ -4,7 +4,7 @@
 
 import { conversationDrafts, extractPage, pageDraft, selectionDraft, siteOf } from "./capture";
 import { allowedFrom, parseMessage, type Reply } from "./messages";
-import { keptVerdict, parseList, type KeptVerdict, type OfficialList } from "./keptcheck";
+import { keptVerdict, parseList, xVerdicts, type KeptVerdict, type OfficialList, type XVerdict } from "./keptcheck";
 import { chromeStore, send } from "./pairing";
 
 const store = chromeStore();
@@ -108,7 +108,22 @@ async function keptCheck(host: string, addresses: string[]): Promise<KeptVerdict
   return list ? keptVerdict(list, host, addresses) : null;
 }
 
-chrome.runtime.onMessage.addListener((raw, sender, respond: (r: Reply | KeptVerdict) => void) => {
+/** Kept v3: the X handles on a page, checked against the verified teams' own handles here in the browser. */
+async function keptX(handles: string[]): Promise<XVerdict[]> {
+  const { keptOff } = await chrome.storage.local.get("keptOff");
+  if (keptOff === true) return [];
+  const list = await keptList();
+  return list ? xVerdicts(list, handles) : [];
+}
+
+/** Sends one handle the visitor chose to report: only the handle, nothing about the page or the visitor. */
+async function reportX(handle: string): Promise<boolean> {
+  const base = (await store.get())?.baseUrl ?? KEPT_DEFAULT;
+  const res = await fetch(`${base}/api/kept/threats`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle }) });
+  return res.ok;
+}
+
+chrome.runtime.onMessage.addListener((raw, sender, respond: (r: Reply | KeptVerdict | XVerdict[] | { ok: boolean }) => void) => {
   // Only this extension's own parts may ask; never a web page.
   if (sender.id !== chrome.runtime.id) return false;
   const msg = parseMessage(raw);
@@ -118,7 +133,12 @@ chrome.runtime.onMessage.addListener((raw, sender, respond: (r: Reply | KeptVerd
   }
   void (async () => {
     try {
-      if (msg.type === "sigil:kept-check") {
+      if (msg.type === "sigil:kept-x") {
+        const tabHost = sender.tab?.url ? new URL(sender.tab.url).hostname.toLowerCase() : "";
+        respond(tabHost === "x.com" || tabHost === "twitter.com" ? await keptX(msg.handles) : []);
+      } else if (msg.type === "sigil:kept-x-report") {
+        respond({ ok: await reportX(msg.handle) });
+      } else if (msg.type === "sigil:kept-check") {
         // Only the page a tab shows may ask about itself, by its own site name.
         const tabHost = sender.tab?.url ? new URL(sender.tab.url).hostname.toLowerCase() : "";
         respond(tabHost && tabHost === msg.host ? await keptCheck(msg.host, msg.addresses) : null);

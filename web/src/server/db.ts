@@ -11,6 +11,11 @@ import { trackTelegram } from "./telegram/store";
 import { trackKept } from "./kept";
 import { trackKeptWatch } from "./keptwatch";
 import { trackQhooks } from "./keptqhooks";
+import { trackKeptSafety } from "./keptsafety";
+import { trackKeptBond } from "./keptbond";
+import { trackKeptPrelaunch } from "./keptprelaunch";
+import { trackKeptRadar } from "./keptradar";
+import { trackKeptQueue } from "./keptv3";
 
 export type Db = DatabaseSync;
 
@@ -1135,6 +1140,12 @@ export function openDb(file: string): Db {
   trackKeptWatch(db);
   // Tokens launched on QHooks, each proved by its launch event, and the rules their pool hooks enforce.
   trackQhooks(db);
+  // Kept v3: the checks (sell test, X-ray, insider map), bonds, pre-claims, the threat radar and the check queue.
+  trackKeptSafety(db);
+  trackKeptBond(db);
+  trackKeptPrelaunch(db);
+  trackKeptRadar(db);
+  trackKeptQueue(db);
   // The last sign-in or vault action of the owner: the legacy plan's heartbeat.
   addColumn(db, "users", "last_active_at", "TEXT");
   // Which key slot a session was opened with, so revoking a device ends its sessions.

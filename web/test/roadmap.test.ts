@@ -73,8 +73,18 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with private matching and locked liquidity, claiming only what they do", () => {
-    const [m, k] = releases;
+  it("leads with Kept v3, claiming only what it does", () => {
+    const [v3] = releases;
+    expect(v3).toMatchObject({ date: "2026-12-07", area: "Kept", title: "Kept v3, for projects and traders" });
+    const text = [v3.title, v3.summary, ...v3.items].join("\n");
+    expect(text).not.toMatch(/\bphase\b|\bstage\b/i);
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|\banon|\bsample\b|\bdemo\b|real money|%|telegram/i);
+    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+    for (const part of ["Sell test", "Contract X-ray", "Insider map", "Block-by-block alerts", "Proof of clean supply", "Kept Bond", "Verified from block one", "Threat radar", "The Kept registry"]) expect(text).toContain(part);
+  });
+
+  it("then private matching and locked liquidity, claiming only what they do", () => {
+    const [, m, k] = releases;
     expect(m).toMatchObject({ date: "2026-12-06", area: "AI self", title: "Private matching, two selves see only what they share" });
     expect(k).toMatchObject({ date: "2026-12-06", area: "Kept", title: "Kept checks locked liquidity from the pool itself" });
     for (const r of [m, k]) {

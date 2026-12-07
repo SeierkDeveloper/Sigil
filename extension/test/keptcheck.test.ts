@@ -1,7 +1,7 @@
 // Sigil Kept in the extension: pages checked against the list of verified tokens, on the device.
 import { describe, expect, it } from "vitest";
 import { Window } from "happy-dom";
-import { keptVerdict, pageAddresses, parseList, type OfficialList } from "../src/keptcheck";
+import { keptVerdict, pageAddresses, parseList, type OfficialList, xVerdicts } from "../src/keptcheck";
 import { parseMessage } from "../src/messages";
 
 const REAL = "0x1111111111111111111111111111111111111111";
@@ -95,5 +95,24 @@ describe("the Kept check in the browser", () => {
     expect(parseMessage({ type: "sigil:kept-check", host: "a b", addresses: [] })).toBeNull();
     expect(parseMessage({ type: "sigil:kept-check", host: "x.example", addresses: ["0x12"] })).toBeNull();
     expect(parseMessage({ type: "sigil:kept-check", host: "x.example", addresses: Array(101).fill(REAL) })).toBeNull();
+  });
+});
+
+describe("Kept v3: X accounts", () => {
+  const list = parseList({
+    at: "",
+    copies: [],
+    tokens: [{ address: "0x" + "a".repeat(40), name: "Corbel Finance", symbol: "CORBEL", hosts: ["corbel.finance"], x: ["corbelfinance"], clean: true }],
+  })!;
+  it("marks the team's own account, and flags lookalikes but not unrelated accounts", () => {
+    expect(xVerdicts(list, ["corbelfinance"])).toEqual([{ handle: "corbelfinance", kind: "official", token: { address: "0x" + "a".repeat(40), name: "Corbel Finance", symbol: "CORBEL" }, clean: true }]);
+    for (const fake of ["corbelfinanace", "corbe1finance", "corbel_finance", "corbelfinance_", "realcorbelfinance", "corbelofficial"]) {
+      expect(xVerdicts(list, [fake])[0]?.kind, fake).toBe("fake");
+    }
+    for (const other of ["vitalikbuterin", "sigilvault", "corgi", "cobra"]) expect(xVerdicts(list, [other]), other).toEqual([]);
+  });
+  it("keeps only well-formed handles from the list", () => {
+    const l = parseList({ at: "", copies: [], tokens: [{ address: "0x" + "b".repeat(40), name: "B", symbol: "B", hosts: [], x: ["ok_handle", "Bad Handle!", 7] }] })!;
+    expect(l.tokens[0].x).toEqual(["ok_handle"]);
   });
 });

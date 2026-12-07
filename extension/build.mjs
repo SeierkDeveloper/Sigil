@@ -15,6 +15,7 @@ const common = { bundle: true, platform: "browser", target: "chrome120", legalCo
 await build({ ...common, entryPoints: [path.join(here, "src/background.ts")], outfile: path.join(out, "background.js"), format: "esm" });
 await build({ ...common, entryPoints: [path.join(here, "src/content.ts")], outfile: path.join(out, "content.js"), format: "iife" });
 await build({ ...common, entryPoints: [path.join(here, "src/kept.ts")], outfile: path.join(out, "kept.js"), format: "iife" });
+await build({ ...common, entryPoints: [path.join(here, "src/keptx.ts")], outfile: path.join(out, "keptx.js"), format: "iife" });
 await build({ ...common, entryPoints: [path.join(here, "src/popup.ts")], outfile: path.join(out, "popup.js"), format: "esm" });
 await build({ ...common, entryPoints: [path.join(here, "src/options.ts")], outfile: path.join(out, "options.js"), format: "esm" });
 cpSync(path.join(here, "static"), out, { recursive: true });
