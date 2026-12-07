@@ -750,7 +750,7 @@ export async function refreshListing(db: Db, deps: ListingDeps = {}): Promise<{ 
 
 // ---------------------------------------------------------------- records
 
-export type RecordKind = "claim" | "promise" | "period" | "revoked" | "launch" | "update" | "link" | "wallet" | "withdrawn";
+export type RecordKind = "claim" | "promise" | "period" | "revoked" | "launch" | "update" | "link" | "wallet" | "withdrawn" | "clean" | "unclean" | "bond" | "preclaim" | "threat";
 
 export interface KeptRecord {
   id: string;

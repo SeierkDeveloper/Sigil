@@ -162,6 +162,8 @@ export async function register() {
   } else if (process.env.NODE_ENV === "production") {
     console.log(`[sigil] telegram bot off (missing ${tgConfig.missing.join(", ")})`);
   }
+  // Kept v3: block-by-block alerts, pre-claimed launches, the check queue, bonds, the registry, clean verdicts.
+  void import("./server/keptv3").then((m) => m.startKeptV3(getDb)).catch((err) => console.error("[sigil] kept v3 failed to start", err));
   const every = Math.min(serverConfig.sealSeconds * 1000, 5 * 60_000);
   const timer = setInterval(tick, every);
   timer.unref?.();

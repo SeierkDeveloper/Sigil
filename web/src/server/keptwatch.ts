@@ -454,7 +454,7 @@ export interface KeptMove {
   usd: number | null;
 }
 
-function toWallet(r: Row): KeptWallet {
+export function toWallet(r: Row): KeptWallet {
   const n = (v: unknown) => (v == null ? null : Number(v));
   return {
     id: String(r.id),
@@ -544,7 +544,7 @@ export async function setWallets(db: Db, input: { address: string; key: unknown;
   return walletsOf(db, token.address);
 }
 
-async function tokenDecimals(db: Db, rpc: Rpc, token: string): Promise<number> {
+export async function tokenDecimals(db: Db, rpc: Rpc, token: string): Promise<number> {
   const known = getMeta(db, `decimals:${token}`);
   if (known != null) return Number(known);
   const d = await readDecimals(rpc, token);
@@ -915,7 +915,7 @@ const SWAP_TOPICS = new Set([
   "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
 ]);
 
-async function contractCached(rpc: Rpc, a: string, seen: Map<string, boolean>): Promise<boolean> {
+export async function contractCached(rpc: Rpc, a: string, seen: Map<string, boolean>): Promise<boolean> {
   const known = seen.get(a);
   if (known !== undefined) return known;
   const code = await rpc.call<string>("eth_getCode", [a, "latest"]);
@@ -924,7 +924,7 @@ async function contractCached(rpc: Rpc, a: string, seen: Map<string, boolean>): 
   return is;
 }
 
-async function swapped(rpc: Rpc, txHash: string): Promise<boolean> {
+export async function swapped(rpc: Rpc, txHash: string): Promise<boolean> {
   const r = await rpc.call<{ logs?: { topics?: string[] }[] } | null>("eth_getTransactionReceipt", [txHash]);
   return (r?.logs ?? []).some((l) => SWAP_TOPICS.has(String(l.topics?.[0] ?? "").toLowerCase()));
 }
@@ -1250,7 +1250,34 @@ export interface KeptStatus {
   alerts: KeptAlert[];
   /** A verified token this one copies by name or ticker, when it is a copy. */
   copyOf: string | null;
+  /** Kept v3: verified with clean supply checks (no hidden insider supply, sellable, no owner powers). */
+  clean: boolean;
+  /** Kept v3: the last sell test, when there is one: whether it sold, and the highest tax it found. */
+  sell: { sold: boolean; maxTax: number | null; at: number } | null;
   page: string;
+}
+
+/** Kept v3's verdicts, read straight from storage (the modules that make them depend on this one). */
+export function cleanFlag(db: Db, address: string): boolean {
+  const v = getMeta(db, `clean:${address.toLowerCase()}`);
+  try {
+    return v ? Boolean((JSON.parse(v) as { clean?: boolean }).clean) : false;
+  } catch {
+    return false;
+  }
+}
+
+function sellSummary(db: Db, address: string): KeptStatus["sell"] {
+  const r = db.prepare("SELECT result, at FROM kept_scans WHERE address = ? AND kind = 'sell'").get(address.toLowerCase()) as Row | undefined;
+  if (!r) return null;
+  try {
+    const t = JSON.parse(String(r.result)) as { outcome: string; buyTax: number | null; transferTax: number | null; sellTax: number | null };
+    if (t.outcome === "no_pool") return null;
+    const taxes = [t.buyTax, t.transferTax, t.sellTax].filter((v): v is number => typeof v === "number");
+    return { sold: t.outcome === "sold", maxTax: taxes.length ? Math.max(...taxes) : null, at: Number(r.at) };
+  } catch {
+    return null;
+  }
 }
 
 /** What Kept knows about each address, for apps that show it next to the tokens they list. Up to 50 at once. */
@@ -1261,7 +1288,7 @@ export function statusOf(db: Db, addresses: string[], nowMs = Date.now()): KeptS
     const t = getToken(db, raw);
     const page = `${site.url}/kept/${raw}`;
     if (!t || t.hidden) {
-      out.push({ address: raw, state: "unknown", name: null, symbol: null, score: null, alerts: [], copyOf: null, page });
+      out.push({ address: raw, state: "unknown", name: null, symbol: null, score: null, alerts: [], copyOf: null, clean: false, sell: sellSummary(db, raw), page });
       continue;
     }
     const verified = t.verified && Boolean(approvedClaim(db, t.address));
@@ -1280,6 +1307,8 @@ export function statusOf(db: Db, addresses: string[], nowMs = Date.now()): KeptS
       score: verified ? tokenScore(db, t.address) : null,
       alerts: verified ? alertsOf(db, t.address, nowMs) : [],
       copyOf,
+      clean: verified && cleanFlag(db, t.address),
+      sell: sellSummary(db, t.address),
       page,
     });
   }
@@ -1303,6 +1332,9 @@ export function officialList(db: Db, nowMs = Date.now()) {
         pools: marketOf(db, t.address)?.pools ?? [],
         score: tokenScore(db, t.address),
         alerts: alertsOf(db, t.address, nowMs),
+        clean: cleanFlag(db, t.address),
+        /** Official X handles, for the extension's marks on x.com. */
+        x: [...new Set([claim.xHandle.toLowerCase(), ...linksOf(db, t.address).filter((l) => l.kind === "x").map((l) => l.value.replace(/^.*x\.com\//i, "").replace(/^@/, "").toLowerCase())])],
       },
     ];
   });

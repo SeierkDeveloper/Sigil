@@ -14,6 +14,10 @@ export interface KeptToken {
   wallets?: string[];
   /** Warnings of the last week, newest first: a team wallet sold, liquidity fell, a promise broke. */
   alerts?: KeptAlert[];
+  /** Kept v3: the team's own X handles, lower case. */
+  x?: string[];
+  /** Kept v3: verified with clean supply checks. */
+  clean?: boolean;
 }
 
 export interface KeptAlert {
@@ -67,6 +71,8 @@ export function parseList(raw: unknown): OfficialList | null {
         .filter((a) => a && (a.kind === "sold" || a.kind === "liquidity" || a.kind === "broken") && typeof a.title === "string" && Number.isFinite(a.at))
         .slice(0, 3)
         .map((a) => ({ kind: a.kind, title: a.title.slice(0, 140), at: a.at })),
+      x: (Array.isArray(t.x) ? t.x : []).filter((h) => typeof h === "string" && /^[a-z0-9_]{1,15}$/.test(h)),
+      clean: t.clean === true,
     }));
   const copies = v.copies.filter((c) => c && addr(c.address) && addr(c.of));
   const unclaimed = Array.isArray(v.unclaimed) ? v.unclaimed.filter(addr).slice(0, 10_000) : [];
@@ -125,4 +131,61 @@ export function pageAddresses(doc: Document, href: string): string[] {
   add(href);
   for (const a of Array.from(doc.querySelectorAll("a[href]")).slice(0, 2000)) add(a.getAttribute("href") ?? "");
   return [...out];
+}
+
+// ---------------------------------------------------------------- Kept v3: X accounts
+
+const HOMOGLYPHS: [string, string][] = [["0", "o"], ["1", "l"], ["i", "l"], ["3", "e"], ["4", "a"], ["5", "s"], ["7", "t"], ["8", "b"], ["vv", "w"], ["rn", "m"]];
+const DECOR = /(official|real|team|support|help|xyz|app|hq|labs?|finance|dao|token|coin)/g;
+
+/** The same skeleton the server uses: lower case, look-alike letters folded, separators dropped. */
+export function handleSkeleton(h: string): string {
+  let s = h.toLowerCase().replace(/[^a-z0-9]/g, "");
+  for (const [from, to] of HOMOGLYPHS) s = s.split(from).join(to);
+  return s;
+}
+
+function distance(a: string, b: string): number {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+
+/** Whether `candidate` passes for `official` at a glance without being it. */
+export function looksLikeHandle(candidate: string, official: string): boolean {
+  const c = candidate.toLowerCase().replace(/^@/, "");
+  const o = official.toLowerCase().replace(/^@/, "");
+  if (!c || c === o) return false;
+  const sc = handleSkeleton(c);
+  const so = handleSkeleton(o);
+  if (sc === so) return true;
+  // Decorations come off before the letters are folded ("official" folds to something else).
+  const bare = (h: string) => handleSkeleton(h.replace(/[^a-z0-9]/g, "").replace(DECOR, ""));
+  if (bare(c).length >= 4 && bare(c) === bare(o)) return true;
+  return so.length >= 5 && distance(sc, so) <= (so.length >= 9 ? 2 : 1);
+}
+
+export type XVerdict = { handle: string; kind: "official"; token: Who; clean: boolean } | { handle: string; kind: "fake"; token: Who; official: string };
+
+/** For each handle on an X page: a verified team's own account, or one that only looks like it. */
+export function xVerdicts(list: OfficialList, handles: string[]): XVerdict[] {
+  const out: XVerdict[] = [];
+  for (const raw of handles) {
+    const h = raw.toLowerCase();
+    const own = list.tokens.find((t) => (t.x ?? []).includes(h));
+    if (own) {
+      out.push({ handle: h, kind: "official", token: who(own), clean: own.clean === true });
+      continue;
+    }
+    for (const t of list.tokens) {
+      const o = (t.x ?? []).find((x) => looksLikeHandle(h, x));
+      if (o) {
+        out.push({ handle: h, kind: "fake", token: who(t), official: o });
+        break;
+      }
+    }
+  }
+  return out;
 }

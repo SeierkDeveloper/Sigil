@@ -17,6 +17,11 @@ import { withdrawnOf } from "@/server/keptflow";
 import { FollowButton } from "./FollowButton";
 import { KeptCard } from "./KeptCard";
 import { SignatureCheck } from "./SignatureCheck";
+import { KeptChecks } from "./KeptChecks";
+import { cleanOf, registryConfig } from "@/server/keptclean";
+import { bondsOf, type KeptBondRow } from "@/server/keptbond";
+import { threatsOf, type KeptThreat } from "@/server/keptradar";
+import { preclaimOf } from "@/server/keptprelaunch";
 
 export const dynamic = "force-dynamic";
 
@@ -90,7 +95,7 @@ function PromiseCard({ v }: { v: PromiseView }) {
   const every = q.kind === "burn" || q.kind === "send" ? `, every ${q.every}` : "";
   const shown = v.periods.slice(0, 8);
   return (
-    <article className="kept-promise" data-kind={v.promise.kind}>
+    <article className="kept-promise" id={`promise-${v.promise.id}`} data-kind={v.promise.kind}>
       <header className="kept-promise-head">
         <p className="kept-promise-kind">
           {KIND_LABEL[v.promise.kind]}
@@ -386,6 +391,74 @@ function OfficialLinks({ proven, listed }: { proven: TokenLink[]; listed: KeptLi
 
 const EVENT_LABEL: Record<KeptEvent["kind"], string> = { update: "Update", move: "Team wallet", broken: "Promise", liquidity: "Liquidity", copycat: "Copy" };
 
+const BOND_STATE: Record<KeptBondRow["state"], string> = { active: "Locked", released: "Returned", burn_pending: "Burn pending", burned: "Burned" };
+
+function Bonds({ bonds, symbol, address }: { bonds: KeptBondRow[]; symbol: string; address: string }) {
+  return (
+    <section className="kept-token-section" id="bonds" aria-labelledby="bonds-title">
+      <h2 id="bonds-title" className="section-title">
+        Kept Bond
+      </h2>
+      <p className="small muted kept-section-note">
+        SIGIL the team locked behind its promises. If a promise breaks, its bond is burned after a public two-day wait and SIGIL&apos;s supply drops; a promise kept to the end gets its bond back.
+      </p>
+      {bonds.length ? (
+        <ul className="kept-bonds">
+          {bonds.map((b) => (
+            <li key={b.id} className="kept-bond" data-state={b.state}>
+              <span className="kept-bond-amount">{b.amountText} SIGIL</span>
+              <span className="kept-promise-score" data-state={b.state === "burned" ? "broken" : b.state === "released" ? "kept" : "pending"}>
+                {BOND_STATE[b.state]}
+              </span>
+              <span className="small muted">
+                {b.promiseId ? <a href={`#promise-${b.promiseId}`}>Behind a promise</a> : "Behind a promise"} until {day(new Date(b.until).toISOString())}
+              </span>
+              <a href={txUrl(b.tx)} target="_blank" rel="noopener noreferrer" className="small">
+                Bond #{b.id}
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="small muted">
+          No bond yet. The team can bond SIGIL behind any of {symbol}&apos;s promises from its <Link href={`/kept/team?address=${address}`}>team tools</Link>.
+        </p>
+      )}
+    </section>
+  );
+}
+
+const THREAT_KIND: Record<KeptThreat["kind"], string> = { token: "Copy token", site: "Lookalike site", x: "Lookalike X account" };
+
+function Radar({ threats, name }: { threats: KeptThreat[]; name: string }) {
+  return (
+    <section className="kept-token-section" id="radar" aria-labelledby="radar-title">
+      <h2 id="radar-title" className="section-title">
+        Threat radar
+      </h2>
+      <p className="small muted kept-section-note">Everything pretending to be {name}: copy tokens on the market, sites that look like its own, and X accounts that imitate it. None of these is the team.</p>
+      {threats.length ? (
+        <ul className="kept-radar">
+          {threats.slice(0, 20).map((t) => (
+            <li key={t.id} className="kept-radar-item" data-kind={t.kind}>
+              <span className="kept-radar-kind">{THREAT_KIND[t.kind]}</span>
+              <span className="kept-radar-value">
+                {t.kind === "token" ? <Link href={`/kept/${t.value}`}>{shortAddr(t.value)}</Link> : t.kind === "x" ? `@${t.value}` : t.value}
+              </span>
+              <span className="small faint">
+                {dayShort(new Date(t.firstSeen).toISOString())}
+                {t.reports > 1 ? ` · seen ${t.reports} times` : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="small muted">Nothing on the radar. Kept looks for copies every hour and flags lookalike accounts as people meet them.</p>
+      )}
+    </section>
+  );
+}
+
 function WatchList({ events }: { events: KeptEvent[] }) {
   return (
     <ol className="kept-watch">
@@ -494,6 +567,10 @@ export default async function KeptTokenPage({ params }: Params) {
   const decimals = decimalsOf(db, token.address);
   const card = verified ? cardStats(db, token.address) : null;
   const followers = verified ? followerCount(db, token.address) : 0;
+  const clean = verified ? cleanOf(db, token.address) : null;
+  const preclaim = verified ? preclaimOf(db, token.address) : null;
+  const bonds = verified ? bondsOf(db, token.address) : [];
+  const threats = verified ? threatsOf(db, token.address) : [];
   const events = verified ? eventsOf(db, token.address, 12) : [];
   const verifiedAt = claim ? Date.parse(claim.decidedAt ?? claim.createdAt) : null;
   const pageUrl = `${site.url}/kept/${token.address}`;
@@ -520,6 +597,8 @@ export default async function KeptTokenPage({ params }: Params) {
           </h1>
           <div className="kept-status-row">
             <StatusBadge verified={verified} />
+            {verified && clean?.clean ? <span className="kept-cleanmark">Clean supply</span> : null}
+            {preclaim ? <span className="kept-launchmark">Verified from block one</span> : null}
             {launch ? <span className="kept-launchmark">Launched on QHooks</span> : null}
             {verified ? <span className="muted small">Since {day(claim.decidedAt ?? claim.createdAt)}</span> : null}
             {score.decided ? (
@@ -601,6 +680,16 @@ export default async function KeptTokenPage({ params }: Params) {
                 </h2>
                 <OfficialLinks proven={teamLinks} listed={officialLinks} />
                 <SealedLine record={claimRecord(db, claim.id)} prefix={`Verified ${day(claim.decidedAt ?? claim.createdAt)}.`} />
+                {preclaim ? <p className="small muted">Claimed by its launch wallet before the token existed, on {day(preclaim.createdAt)}.</p> : null}
+                {registryConfig.address ? (
+                  <p className="small muted">
+                    On chain in the{" "}
+                    <a href={addressUrl(registryConfig.address)} target="_blank" rel="noopener noreferrer">
+                      Kept registry
+                    </a>
+                    , readable by any app.
+                  </p>
+                ) : null}
                 <p className="small kept-aside-links">
                   <Link href="/kept/check">Check any link</Link>
                   <span aria-hidden="true"> · </span>
@@ -613,7 +702,7 @@ export default async function KeptTokenPage({ params }: Params) {
                 <h2 id="follow-title" className="kept-aside-title">
                   Follow
                 </h2>
-                <p className="small muted kept-follow-lead">Hear the moment the team posts an update, a team wallet sends {token.symbol} out, or a promise breaks. No account.</p>
+                <p className="small muted kept-follow-lead">Hear the moment the team posts an update, a team or insider wallet sells {token.symbol}, read block by block, or a promise breaks. No account.</p>
                 <FollowButton address={token.address} symbol={token.symbol} />
                 <p className="small faint kept-follow-foot">
                   {followers ? `${followers} ${followers === 1 ? "browser follows" : "browsers follow"} ${token.symbol}. ` : null}
@@ -631,6 +720,7 @@ export default async function KeptTokenPage({ params }: Params) {
             ) : null}
           </aside>
           <div className="kept-token-main">
+            <KeptChecks address={token.address} symbol={token.symbol} verified={verified} />
             {launch ? <LaunchRules launch={launch} symbol={token.symbol} pools={launches.length} /> : null}
             {verified ? (
               <>
@@ -691,6 +781,7 @@ export default async function KeptTokenPage({ params }: Params) {
                   <p className="small muted kept-section-note">Team updates, team wallets sending {token.symbol} out, liquidity falling 30% or more within an hour, new copies of the token and broken promises. Followers hear of each one as it happens.</p>
                   {events.length ? <WatchList events={events} /> : <p className="muted">Nothing yet. Kept checks the chain and the market every few minutes.</p>}
                 </section>
+                <Radar threats={threats} name={token.name} />
 
                 <section className="kept-token-section" aria-labelledby="promises-title">
                   <h2 id="promises-title" className="section-title">
@@ -711,6 +802,7 @@ export default async function KeptTokenPage({ params }: Params) {
                     </p>
                   ))}
                 </section>
+                <Bonds bonds={bonds} symbol={token.symbol} address={token.address} />
 
                 {card ? (
                   <section className="kept-token-section" aria-labelledby="card-title">
