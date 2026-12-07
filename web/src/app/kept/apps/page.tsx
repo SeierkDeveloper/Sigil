@@ -171,7 +171,10 @@ export default function KeptAppsPage() {
           </p>
           <CodeBlock code={registryCode} label="Solidity" />
           <p className="small muted">
-            The contract&apos;s address is at <a href="/api/kept/registry">/api/kept/registry</a>.
+            The contract&apos;s address is at{" "}
+            {/* An API route, not a page: a plain link on purpose. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+            <a href="/api/kept/registry">/api/kept/registry</a>.
           </p>
         </section>
 
