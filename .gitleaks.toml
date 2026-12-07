@@ -1,13 +1,18 @@
 # Leak scan settings: gitleaks' full default rule set, with the spec's fixed test
 # vectors and the unit tests' canary values allowed. Those are made-up keys that
 # exist only to be found by the tests; anything else that looks like a key fails CI.
+# Public contract and wallet addresses (0x + 40 hex) are not secrets; a private key
+# is 64 hex, so it is never matched by this.
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Spec test vectors and unit test canaries"
+description = "Spec test vectors, unit test canaries and public addresses"
 paths = [
   '''^docs/spec/vectors\.json$''',
   '''^packages/core/test/''',
   '''^web/test/''',
+]
+regexes = [
+  '''^0x[0-9a-fA-F]{40}$''',
 ]
