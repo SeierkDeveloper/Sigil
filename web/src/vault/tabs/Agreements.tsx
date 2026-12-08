@@ -5,6 +5,7 @@ import { parseVaultCode, vaultFingerprint } from "@sigil/core";
 import { AgreementIcon, ImportIcon } from "@/components/icons";
 import { formatDateTime } from "@/lib/format";
 import * as ag from "../agreementOps";
+import * as rep from "../reputationOps";
 import { clearAgreement, peekAgreement } from "../actingOps";
 import { errorText, useVault } from "../context";
 import { download, Empty, Fingerprint, Notice, PlateHead } from "../ui";
@@ -50,6 +51,7 @@ export function AgreementsTab() {
         signed it goes into both of your hourly seals. Nothing can be changed after signing: a change is an amendment, a new version that points to the old one. The text travels
         sealed to the other vault; Sigil passes it on and cannot read it.
       </p>
+      <ReputationPanel />
       {drafting ? <DraftForm amends={drafting === "new" ? null : drafting} initial={drafting === "new" ? handed : null} onDone={() => setDrafting(null)} /> : null}
       {data.agreements.length === 0 && !drafting ? (
         <Empty icon={<AgreementIcon />} title="No agreements yet">
@@ -169,6 +171,9 @@ function AgreementCard({ view, onAmend }: { view: ag.AgreementView; onAmend(): v
   const me = view.role === "from" ? 0 : 1;
   const peer = doc?.parties[1 - me]?.name || "the other vault";
   const amended = data.agreements.some((x) => x.previous === view.hash && (x.state === "proposed" || x.state === "signed"));
+  // A verdict goes on the latest signed version: once an amendment is signed by both, this one only shows the verdicts it already has.
+  const superseded = data.agreements.some((x) => x.previous === view.hash && x.state === "signed");
+  const judged = !!(view.verdicts?.given || view.verdicts?.received);
 
   const act = async (name: string, fn: () => Promise<void>, again = true) => {
     setBusy(name);
@@ -206,6 +211,7 @@ function AgreementCard({ view, onAmend }: { view: ag.AgreementView; onAmend(): v
       ) : null}
       {error ? <Notice kind="error">{error}</Notice> : null}
       {note ? <Notice>{note}</Notice> : null}
+      {view.state === "signed" && (!superseded || judged) ? <VerdictBlock view={view} peer={peer} closed={superseded} /> : null}
       <div className="form-actions">
         {view.role === "to" && view.state === "proposed" ? (
           <>
@@ -254,6 +260,148 @@ function AgreementCard({ view, onAmend }: { view: ag.AgreementView; onAmend(): v
             Remove from my list
           </button>
         ) : null}
+      </div>
+    </section>
+  );
+}
+
+const OUTCOME_WORD = { kept: "kept it", broken: "broke it" } as const;
+
+/** One verdict per side on a signed agreement: kept or broken. Signed on this device, sealed in both logs, never changed. */
+function VerdictBlock({ view, peer, closed }: { view: ag.AgreementView; peer: string; closed: boolean }) {
+  const { api, vault, reload } = useVault();
+  const [asking, setAsking] = useState<"kept" | "broken" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const given = view.verdicts?.given ?? null;
+  const received = view.verdicts?.received ?? null;
+  const Peer = peer.charAt(0).toUpperCase() + peer.slice(1);
+
+  const give = async (outcome: "kept" | "broken") => {
+    setBusy(true);
+    setError(null);
+    try {
+      await rep.giveVerdict(api, vault, view.id, outcome);
+      setAsking(null);
+      await reload();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="verdict-block" data-testid="verdict-block">
+      <p className="small">
+        <strong>Your verdict.</strong>{" "}
+        {given ? (
+          <span data-testid="verdict-given">
+            You said {peer} {OUTCOME_WORD[given.outcome]}, sealed {formatDateTime(given.at)}.
+          </span>
+        ) : closed ? (
+          <span className="muted">This version was amended, so your verdict goes on the latest one.</span>
+        ) : (
+          <span className="muted">Did {peer} keep this agreement? Your verdict goes into both seals and into their reputation, and it cannot be changed.</span>
+        )}
+      </p>
+      {!given && !closed && !asking ? (
+        <div className="form-actions">
+          <button type="button" className="button" onClick={() => setAsking("kept")}>
+            They kept it
+          </button>
+          <button type="button" className="button button-ghost" onClick={() => setAsking("broken")}>
+            They broke it
+          </button>
+        </div>
+      ) : null}
+      {!given && !closed && asking ? (
+        <div className="form-actions" role="group" aria-label="Confirm the verdict">
+          <span className="small">
+            Seal &ldquo;{asking === "kept" ? "They kept it" : "They broke it"}&rdquo; for good?
+          </span>
+          <button type="button" className="button button-primary" disabled={busy} onClick={() => void give(asking)}>
+            {busy ? "Sealing" : "Seal my verdict"}
+          </button>
+          <button type="button" className="button button-ghost" disabled={busy} onClick={() => setAsking(null)}>
+            Cancel
+          </button>
+        </div>
+      ) : null}
+      {error ? <Notice kind="error">{error}</Notice> : null}
+      <p className="small faint" data-testid="verdict-received">
+        {received ? `${Peer} said you ${OUTCOME_WORD[received.outcome]}, sealed ${formatDateTime(received.at)}.` : closed ? `${Peer} gave no verdict on this version.` : `${Peer} has not given a verdict on you yet.`}
+      </p>
+    </div>
+  );
+}
+
+/** This vault's sealed reputation: every verdict about it, as a file it can show on any node. */
+function ReputationPanel() {
+  const { api, vault, data } = useVault();
+  const [state, setState] = useState<rep.ReputationState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const received = data.agreements.filter((a) => a.verdicts?.received).length;
+
+  useEffect(() => {
+    let alive = true;
+    rep
+      .loadReputation(api)
+      .then((r) => alive && setState(r))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [api, received]);
+
+  // The name it is shown under: the one this vault signed its latest agreement with.
+  const signed = data.agreements.find((a) => a.state === "signed" && a.doc);
+  const name = signed?.doc ? signed.doc.parties[signed.role === "from" ? 0 : 1].name : "";
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    try {
+      const file = await rep.reputationFile(api, vault, name);
+      download(`sigil-reputation-${file.subject.slice(0, 8)}.json`, JSON.stringify(file, null, 2));
+      const unsealed = file.entries.filter((e) => !e.seal).length;
+      if (unsealed) setNote(`Downloaded. ${unsealed === 1 ? "One verdict is" : `${unsealed} verdicts are`} not sealed yet, and the file says so. Download it again after the hour for a complete one.`);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const s = state?.summary;
+  return (
+    <section className="subpanel plate reputation-panel" data-testid="reputation-panel" aria-label="Your sealed reputation">
+      <PlateHead number="R" title="Your sealed reputation" lead="Built only from signed agreements and what the other side said: kept or broken. Each verdict is sealed and linked to the one before, so none can be left out." />
+      <p className="reputation-figures" data-testid="reputation-figures">
+        <span>
+          <b className="num">{s ? s.kept : "..."}</b> kept
+        </span>
+        <span>
+          <b className="num">{s ? s.broken : "..."}</b> broken
+        </span>
+        <span>
+          from <b className="num">{s ? s.vaults : "..."}</b> {s?.vaults === 1 ? "vault" : "vaults"}
+        </span>
+      </p>
+      {error ? <Notice kind="error">{error}</Notice> : null}
+      {note ? <Notice>{note}</Notice> : null}
+      <div className="form-actions">
+        <button type="button" className="button" disabled={busy || !s || s.kept + s.broken === 0} onClick={() => void save()}>
+          <ImportIcon /> {busy ? "Preparing" : "Download your reputation"}
+        </button>
+        <span className="small faint">
+          {s && s.kept + s.broken === 0
+            ? "Nothing to download yet. It starts with the first verdict another vault gives on you."
+            : "Anyone checks it on the verify page of any node, without seeing a word of your agreements."}
+        </span>
       </div>
     </section>
   );

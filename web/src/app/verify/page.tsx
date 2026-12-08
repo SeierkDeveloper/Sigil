@@ -9,7 +9,7 @@ import { DocumentChecker } from "@/components/live/DocumentChecker";
 
 export const metadata: Metadata = {
   title: "Verify",
-  description: "Check a Sigil seal, a read-log entry, a life certificate, a proof of a fact (zero-knowledge proofs included), a proof of sealed history, a shared privacy score, a sealed agreement, an identity statement, a knowledge pack or a receipt of an AI self: in your browser, or with a few lines of your own code.",
+  description: "Check a Sigil seal, a read-log entry, a life certificate, a proof of a fact (zero-knowledge proofs included), a proof of sealed history, a shared privacy score, a sealed agreement, a sealed reputation, an identity statement, a knowledge pack or a receipt of an AI self: in your browser, or with a few lines of your own code.",
 };
 
 const rules = `leaf  = SHA-256( 0x00 || data )
@@ -51,7 +51,7 @@ export default function VerifyPage() {
         <PageHeader
           eyebrow="Verify"
           title="Check it yourself, by hand"
-          lead="Your vault checks a log entry against its seal with one button. This page is the long way round: the same check, with every step in the open, with code you can run without trusting ours, and checkers for life certificates, proofs of a fact, agreements, identity statements, knowledge packs and receipts."
+          lead="Your vault checks a log entry against its seal with one button. This page is the long way round: the same check, with every step in the open, with code you can run without trusting ours, and checkers for life certificates, proofs of a fact, agreements, reputations, identity statements, knowledge packs and receipts."
         />
 
         <section className="page-section" aria-labelledby="tool-title">
@@ -154,6 +154,11 @@ export default function VerifyPage() {
                 <li>
                   <strong>A sealed agreement.</strong> The text and both parties hash to the fingerprint both vaults signed, and the fingerprint is in the seal of the hour it was
                   signed.
+                </li>
+                <li>
+                  <strong>A sealed reputation.</strong> Every verdict about one vault, kept or broken, each signed by the other party of an agreement both vaults
+                  signed. This page checks the vault&apos;s signature on the file, that the verdicts are numbered and linked with none missing, every signature, each
+                  seal, and asks the node that keeps the vault whether newer verdicts were left off the end. The agreements appear only as fingerprints.
                 </li>
                 <li>
                   <strong>An identity statement.</strong> What an owner says about their AI self, signed by the vault and by the self&apos;s own key.

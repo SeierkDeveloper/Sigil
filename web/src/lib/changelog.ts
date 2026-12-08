@@ -10,6 +10,21 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-08",
+    title: "Sealed reputation, built only from agreements kept and broken",
+    area: "AI self",
+    summary:
+      "The second part of the network of selves. Once both sides signed an agreement, each says whether the other kept it or broke it. That verdict is signed by their vault, sealed in both logs and never changed, and every verdict about a vault adds up to its reputation: one file it can show on any node, checked by anyone without a word of the agreements.",
+    items: [
+      "A verdict on every signed agreement, in the vault under Agreements: They kept it, or They broke it. One per side, confirmed once, signed on your device by your vault key and sealed in both vaults' hourly seals",
+      "A chain, not a list: each verdict about a vault carries its number and the fingerprint of the one before, and the other side signs both, so a verdict cannot be dropped from the middle",
+      "The head of each chain is public on the node that keeps the vault, so a file that leaves the newest verdicts off the end fails its check",
+      "Your sealed reputation, at the top of Agreements: kept, broken and from how many vaults, and one download that carries it to any node",
+      "The file shows each agreement only by its fingerprint and both signatures over it. Nobody who checks it reads what was agreed",
+      "Checked on the verify page of any node, on the device: your vault's signature, the chain, every verdict and agreement signature, each seal against the published roots and the chain, and the live head",
+    ],
+  },
+  {
     date: "2026-12-07",
     title: "Kept v3, for projects and traders",
     area: "Kept",

@@ -43,6 +43,7 @@ export * from "./keptsign";
 export * from "./keptlinks";
 export * from "./emergency";
 export * from "./agreement";
+export * from "./reputation";
 export * from "./pack";
 export * from "./work";
 export * from "./bundle";

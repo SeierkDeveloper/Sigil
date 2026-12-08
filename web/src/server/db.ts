@@ -725,6 +725,34 @@ CREATE TABLE IF NOT EXISTS agreements (
 CREATE INDEX IF NOT EXISTS agreements_by_from ON agreements (from_id);
 CREATE INDEX IF NOT EXISTS agreements_by_to ON agreements (to_id);
 
+-- Verdicts on signed agreements: kept or broken, one per party and agreement,
+-- signed by the giver's vault key. Each is a link in the chain of verdicts about
+-- one vault (seq from 1, prev = the hash of the one before), so a reputation
+-- file can leave none out. body is the verdict as signed. Nothing here changes
+-- once written; a party that deletes its vault leaves the verdict in place.
+-- agreement is the judged agreement's hash, both parties' signing keys and
+-- signatures, kept here so the record outlives the agreement row.
+CREATE TABLE IF NOT EXISTS verdicts (
+  id TEXT PRIMARY KEY,
+  agreement_id TEXT NOT NULL,
+  agreement_hash TEXT NOT NULL,
+  by_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  about_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  by_key TEXT NOT NULL,
+  about_key TEXT NOT NULL,
+  outcome TEXT NOT NULL CHECK (outcome IN ('kept', 'broken')),
+  seq INTEGER NOT NULL,
+  prev TEXT,
+  hash TEXT NOT NULL UNIQUE,
+  body TEXT NOT NULL,
+  agreement TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  at TEXT NOT NULL,
+  UNIQUE (agreement_hash, by_key),
+  UNIQUE (about_key, seq)
+);
+CREATE INDEX IF NOT EXISTS verdicts_by_about ON verdicts (about_key, seq);
+
 -- Knowledge packs: public, signed by the publisher's vault key. body is the
 -- whole signed pack of the latest version; every version is kept.
 CREATE TABLE IF NOT EXISTS packs (

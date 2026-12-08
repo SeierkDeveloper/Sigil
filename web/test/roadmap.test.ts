@@ -37,9 +37,12 @@ describe("the roadmap", () => {
     expect(stages).toHaveLength(10);
     expect(stages[0]).toMatchObject({ title: "Ask your whole life", horizon: "built", done: "5 Dec" });
     expect(stages[4]).toMatchObject({ title: "The network of selves", horizon: "now" });
-    expect(stages[4].built).toHaveLength(1);
+    expect(stages[4].built).toHaveLength(2);
     expect(stages[4].built![0]).toMatch(/^Private matching: two selves compare lists and each sees only what both hold/);
-    expect(stages[4].items).toHaveLength(3);
+    expect(stages[4].built![1]).toMatch(/^Sealed reputation: built only from signed agreements and the other side's verdict, kept or broken/);
+    expect(stages[4].built![1]).toContain("(live 8 Dec)");
+    expect(stages[4].items).toHaveLength(2);
+    expect(stages[4].items.join("\n")).not.toMatch(/reputation/i);
     expect(stages.slice(5).every((s) => s.horizon === "later" || s.horizon === "vision")).toBe(true);
   });
 
@@ -73,8 +76,18 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with Kept v3, claiming only what it does", () => {
-    const [v3] = releases;
+  it("leads with sealed reputation, claiming only what it does", () => {
+    const [r] = releases;
+    expect(r).toMatchObject({ date: "2026-12-08", area: "AI self", title: "Sealed reputation, built only from agreements kept and broken" });
+    const text = [r.title, r.summary, ...r.items].join("\n");
+    expect(text).not.toMatch(/\bphase\b|\bstage\b/i);
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|\banon|\bsample\b|\bdemo\b|real money|%|telegram/i);
+    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+    expect(r.title).not.toContain(":");
+  });
+
+  it("then Kept v3, claiming only what it does", () => {
+    const [, v3] = releases;
     expect(v3).toMatchObject({ date: "2026-12-07", area: "Kept", title: "Kept v3, for projects and traders" });
     const text = [v3.title, v3.summary, ...v3.items].join("\n");
     expect(text).not.toMatch(/\bphase\b|\bstage\b/i);
@@ -84,7 +97,7 @@ describe("the changelog", () => {
   });
 
   it("then private matching and locked liquidity, claiming only what they do", () => {
-    const [, m, k] = releases;
+    const [, , m, k] = releases;
     expect(m).toMatchObject({ date: "2026-12-06", area: "AI self", title: "Private matching, two selves see only what they share" });
     expect(k).toMatchObject({ date: "2026-12-06", area: "Kept", title: "Kept checks locked liquidity from the pool itself" });
     for (const r of [m, k]) {

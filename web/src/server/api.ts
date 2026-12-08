@@ -179,6 +179,7 @@ import { answerProofRequest, createProofRequest, deleteProofRequest, denyProofRe
 import { MAX_SCORE_PROOF_BYTES, myScores, scorePicture, scoreStatus, shareScore, sharedScoreProof, withdrawScore } from "./scores";
 import { cardOpens, openPublicCard, ownerCard, putCard, revokeCard } from "./emergency";
 import { agreementSeal, declineAgreement, listAgreements, peerSigningKey, proposeAgreement, removeAgreement, signAgreementRow } from "./agreements";
+import { giveVerdict, publicHead, remoteReputation, reputationEntries, verdictTask } from "./reputation";
 import { deletePack, listPacks, logFollow, packVersions, publicPack, publishPack } from "./packs";
 import { backfillPresence, deleteCertificate, getCertificate, listCertificates, MAX_CERT_BYTES, MAX_CERT_HOURS, presenceAnchors, presenceCounts, presenceProofs, presenceTask, publishCertificate, recordPresence, rootsFor, setSignKey } from "./life";
 import { bundleBody, importBundle } from "./bundles";
@@ -2147,6 +2148,51 @@ route("DELETE", "agreements/:id", (ctx, [agreementId]) => {
 
 route("GET", "agreements/:id/seal", (ctx, [agreementId]) => json({ seal: agreementSeal(ctx.db, userOf(ctx), agreementId), periodSeconds: serverConfig.sealSeconds }));
 
+// ---- sealed reputation: verdicts on signed agreements, kept or broken
+
+route("GET", "agreements/:id/verdict", (ctx, [agreementId]) => json(verdictTask(ctx.db, userOf(ctx), agreementId)));
+
+route("POST", "agreements/:id/verdict", async (ctx, [agreementId]) => {
+  const userId = userOf(ctx);
+  const body = parse(
+    z.object({
+      verdict: z.object({
+        agreement: hex32,
+        by: signKey,
+        about: signKey,
+        outcome: z.enum(["kept", "broken"]),
+        seq: z.number().int().min(1).max(1_000_000),
+        prev: hex32.nullable(),
+        at: z.string().max(40),
+      }),
+      signature: edSignature,
+    }),
+    await readJson(ctx.req, 8 * KB),
+  );
+  return json({ verdict: giveVerdict(ctx.db, userId, agreementId, body) }, 201);
+});
+
+route("GET", "reputation", (ctx) => {
+  const r = reputationEntries(ctx.db, userOf(ctx));
+  // The address a file names is the one the world reaches this node at, not the one a proxy passes the request on with.
+  return json({ ...r, node: siteOrigin(ctx.req), periodSeconds: serverConfig.sealSeconds });
+});
+
+// Public: the head of a vault's chain of verdicts, so a reputation file shown anywhere can be checked for verdicts left off the end.
+route("GET", "reputation/head/:key", (ctx, [key]) => {
+  rateLimit(`rephead:${clientIp(ctx.req)}`, 120, 60_000);
+  const head = publicHead(ctx.db, parse(signKey, key));
+  if (!head) throw new HttpError(404, "This node keeps no vault with that signing key.", "no_vault");
+  return json({ head });
+});
+
+// Public: a reputation kept on another node, asked for from here, so this node's verify page can check a file from any node.
+route("POST", "reputation/remote", async (ctx) => {
+  rateLimit(`repremote:${clientIp(ctx.req)}`, 30, 60_000);
+  const body = parse(z.object({ node: z.string().min(1).max(300), key: signKey, hours: z.array(z.number().int().min(0).max(1e12)).max(MAX_CERT_HOURS).default([]) }), await readJson(ctx.req, 512 * KB));
+  return json(await remoteReputation(body.node, body.key, body.hours));
+});
+
 // ---- knowledge packs: public and signed; followed from each follower's own vault
 
 route("GET", "packs", (ctx) => json({ packs: listPacks(ctx.db, userOf(ctx)) }));
@@ -2884,7 +2930,7 @@ async function answerApi(req: Request, path: string[], db: Db): Promise<Response
   const ctx: Ctx = { req, db, method: req.method.toUpperCase(), path, url: new URL(req.url) };
   // Bearer-only routes: connectors, capture keys and node-to-node calls never use a cookie, so any origin may call them.
   // The published roots are public and read without a cookie: an app checking a proof in its own page reads them too.
-  if (path[0] === "connector" || path[0] === "pass" || (path[0] === "seals" && path[1] === "roots" && path.length === 2) || (path[0] === "capture" && path[1] === "v1") || (path[0] === "nodes" && path[1] === "moves" && path.length >= 3 && ctx.method !== "DELETE")) {
+  if (path[0] === "connector" || path[0] === "pass" || (path[0] === "seals" && path[1] === "roots" && path.length === 2) || (path[0] === "reputation" && path[1] === "head" && path.length === 3 && ctx.method !== "DELETE") || (path[0] === "capture" && path[1] === "v1") || (path[0] === "nodes" && path[1] === "moves" && path.length >= 3 && ctx.method !== "DELETE")) {
     if (ctx.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
     return withCors(await dispatch(ctx));
   }

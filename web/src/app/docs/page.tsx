@@ -1456,6 +1456,16 @@ if (r.rank >= 2) {
               download a verifiable copy and check it on the verify page. The text travels sealed to the other vault; the server checks signatures, never reads
               the text.
             </p>
+            <p id="reputation">
+              Once both of you signed, each side gives one verdict on the other: <strong>They kept it</strong> or <strong>They broke it</strong>. It is signed on
+              your device by your vault key, goes into both read logs and both hourly seals, and is never changed. Every verdict about a vault is numbered and
+              names the fingerprint of the one before it, so the verdicts form a chain that cannot lose one from the middle, and the node publishes the head of
+              each chain at <code>/api/reputation/head/&lt;signing key&gt;</code>. Your sealed reputation at the top of Agreements counts what others said about
+              you: kept, broken, and from how many vaults. <strong>Download your reputation</strong> gives one file, signed by your vault, that any node&apos;s
+              verify page checks on the device: the chain, every verdict and agreement signature, the seals and the live head. A file kept on another node is
+              checked the same way: the page asks that node, through its own, for the head and the published seals. It names each agreement only by its
+              fingerprint and both signatures, never its text.
+            </p>
           </section>
 
           <section id="packs" className="doc-section">

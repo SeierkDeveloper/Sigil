@@ -49,6 +49,15 @@ export interface ServerAgreement {
   state: AgreementState;
   createdAt: string;
   signedAt: string | null;
+  /** The verdicts on a signed agreement: the one this vault gave, and the one it received. */
+  verdicts?: { given: VerdictInfo | null; received: VerdictInfo | null };
+}
+
+export interface VerdictInfo {
+  hash: string;
+  outcome: "kept" | "broken";
+  seq: number;
+  at: string;
 }
 
 export interface AgreementView extends Omit<ServerAgreement, "offer" | "box"> {
