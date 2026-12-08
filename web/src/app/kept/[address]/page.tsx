@@ -12,7 +12,8 @@ import { launchesOf, qhooksCheckOf, ruleLines, type QhooksCheck, type QhooksLaun
 import { addressUrl, promisesFor, promiseView, tokenScore, txUrl, type PeriodView, type PromiseView } from "@/server/keptchain";
 import { day, dayShort, dayTime, SealedLine, shortAddr, StatusBadge, usd } from "../shared";
 import { TokenLogo } from "../TokenLogo";
-import { amountText, cardStats, decimalsOf, eventsOf, followerCount, LINK_KIND_LABEL, linksOf, movesOf, updatesOf, usdText, walletsOf, type KeptEvent, type KeptLink, type KeptWallet } from "@/server/keptwatch";
+import { recordTitle } from "@/lib/keptRecords";
+import { amountText, cardStats, decimalsOf, eventsOf, followerCount, isEarlyBuyer, LINK_KIND_LABEL, linksOf, movesOf, updatesOf, usdText, walletsOf, type KeptEvent, type KeptLink, type KeptWallet } from "@/server/keptwatch";
 import { withdrawnOf } from "@/server/keptflow";
 import { FollowButton } from "./FollowButton";
 import { KeptCard } from "./KeptCard";
@@ -563,7 +564,10 @@ export default async function KeptTokenPage({ params }: Params) {
   const launch = launches[0] ?? null;
   const officialLinks = verified ? linksOf(db, token.address) : [];
   const updates = verified ? updatesOf(db, token.address, 10) : [];
-  const wallets = verified ? walletsOf(db, token.address) : [];
+  const allWallets = verified ? walletsOf(db, token.address) : [];
+  // Early buyers are watched, but they are not the team: they get a section of their own.
+  const wallets = allWallets.filter((w) => !isEarlyBuyer(w));
+  const earlyBuyers = allWallets.filter((w) => isEarlyBuyer(w));
   const decimals = decimalsOf(db, token.address);
   const card = verified ? cardStats(db, token.address) : null;
   const followers = verified ? followerCount(db, token.address) : 0;
@@ -763,11 +767,28 @@ export default async function KeptTokenPage({ params }: Params) {
                       Team wallets
                     </h2>
                     <p className="small muted kept-section-note">
-                      Named by the team, or found by Kept on the chain around the launch. Every move of {token.symbol} in or out is read from the chain every few minutes, and a move
-                      into its trading pool shows as a sale.
+                      Named by the team, or found by Kept on the chain at the launch: the wallet that created the token and wallets that got a share of it when it was made.
+                      Every move of {token.symbol} in or out is read from the chain every few minutes, and a move into its trading pool shows as a sale.
                     </p>
                     <div className="kept-wallets">
                       {wallets.map((w) => (
+                        <WalletCard key={w.id} w={w} symbol={token.symbol} decimals={decimals} />
+                      ))}
+                    </div>
+                  </section>
+                ) : null}
+
+                {earlyBuyers.length ? (
+                  <section className="kept-token-section" aria-labelledby="early-title">
+                    <h2 id="early-title" className="section-title">
+                      Early buyers, watched
+                    </h2>
+                    <p className="small muted kept-section-note">
+                      Wallets that got a large share of {token.symbol} in the first minute of trading, found by Kept on the chain. They are not team wallets and the team did not
+                      name them. Kept watches them so holders can see early selling.
+                    </p>
+                    <div className="kept-wallets">
+                      {earlyBuyers.map((w) => (
                         <WalletCard key={w.id} w={w} symbol={token.symbol} decimals={decimals} />
                       ))}
                     </div>
@@ -901,23 +922,7 @@ export default async function KeptTokenPage({ params }: Params) {
                         <tr key={r.id}>
                           <td>
                             <a href={`/api/kept/records/${r.id}`} rel="nofollow">
-                              {r.kind === "launch"
-                                ? "Launch on QHooks recorded"
-                                : r.kind === "claim"
-                                  ? "Claim verified"
-                                  : r.kind === "promise"
-                                    ? "Promise approved"
-                                    : r.kind === "revoked"
-                                      ? "Verification withdrawn"
-                                      : r.kind === "update"
-                                        ? "Update signed"
-                                        : r.kind === "link"
-                                          ? "Official link listed"
-                                          : r.kind === "wallet"
-                                            ? "Team wallet named"
-                                            : r.kind === "withdrawn"
-                                              ? "Promise withdrawn"
-                                              : `Period ${String(r.record.result)}`}
+                              {recordTitle(r.kind, r.record)}
                             </a>
                           </td>
                           <td>{dayTime(r.createdAt)}</td>

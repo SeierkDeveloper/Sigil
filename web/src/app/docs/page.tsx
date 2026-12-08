@@ -1688,8 +1688,9 @@ if (r.rank >= 2) {
               liquidity. A team wallet&apos;s move into or out of one of those pools shows as a sale or a buy, valued at that price. When the liquidity falls 30% or
               more from its peak of the last hour (from at least $5,000), followers are told, once in six hours at most. Once for each verified token, Kept reads the
               chain around its first pool and lists, as found on chain: the wallet that sent the transaction creating the token, wallets (not contracts) that got
-              half a percent or more of the supply when it was made, and wallets that got one percent or more in the first minute of trading. They are watched like
-              the wallets a team names, and a team cannot remove them. Once an hour Kept searches DexScreener for tokens on the chain with a verified token&apos;s
+              half a percent or more of the supply when it was made, and wallets that got one percent or more in the first minute of trading. The first two are shown
+              with the team wallets; early buyers are shown apart, as watched wallets that are not the team, and their moves never count as a team wallet&apos;s. A
+              team cannot remove any of them. Once an hour Kept searches DexScreener for tokens on the chain with a verified token&apos;s
               name or ticker; each is listed, and a copy whose pool is newer than the verification is announced to the real token&apos;s followers.
             </p>
             <p>

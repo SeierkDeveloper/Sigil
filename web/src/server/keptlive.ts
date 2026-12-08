@@ -9,7 +9,7 @@ import { getMeta, getToken, keptConfig, setMeta } from "./kept";
 import { headBlock, rpcClient, TRANSFER, type Rpc, type RpcLog } from "./keptchain";
 import { scanOf } from "./keptsafety";
 import type { InsiderMap } from "./keptinsiders";
-import { addEvent, amountText, contractCached, marketOf, sendPushes, swapped, toWallet, tokenDecimals, usdText, type PushSender } from "./keptwatch";
+import { addEvent, amountText, contractCached, marketOf, sendPushes, swapped, toWallet, tokenDecimals, usdText, walletRole, type PushSender } from "./keptwatch";
 
 type Row = Record<string, unknown>;
 
@@ -120,7 +120,7 @@ export async function liveTick(db: Db, deps: LiveDeps = {}): Promise<{ blocks: n
             tokenAddr,
             "move",
             `${who.walletId}:${txHash}:${logIndex}`,
-            trade ? `${token.name}, team wallet sold ${token.symbol}` : `${token.name}, team wallet sent ${token.symbol}`,
+            trade ? `${token.name}, ${walletRole(who)} sold ${token.symbol}` : `${token.name}, ${walletRole(who)} sent ${token.symbol}`,
             trade
               ? `${label} sold ${amountText(amount.toString(), decimals)} ${token.symbol}${usd ? `, about ${usdText(usd)}` : ""}, just now.`
               : `${label} sent ${amountText(amount.toString(), decimals)} ${token.symbol} to ${to.slice(0, 6)}...${to.slice(-4)}, just now.`,

@@ -151,6 +151,25 @@ export function trackKeptWatch(db: Db): void {
       UNIQUE (address, endpoint)
     );
   `);
+  // Early buyers are watched apart from team wallets: moves caught before that change say so too.
+  db.exec(`
+    UPDATE kept_events SET title = replace(replace(title, ', team wallet sold ', ', early buyer sold '), ', team wallet sent ', ', early buyer sent ')
+    WHERE kind = 'move' AND (title LIKE '%, team wallet sold %' OR title LIKE '%, team wallet sent %')
+      AND substr(ref, 1, instr(ref, ':') - 1) IN (SELECT id FROM kept_wallets WHERE source = 'chain' AND label = '${EARLY_BUYER}')
+  `);
+}
+
+/** The label of a wallet Kept found because it bought early. Such a wallet is watched, but it is not a team wallet. */
+export const EARLY_BUYER = "Early buyer";
+
+/** A wallet found on the chain because it got a large share in the first minute of trading, not because it belongs to the team. */
+export function isEarlyBuyer(w: { source?: string | null; label: string }): boolean {
+  return w.source === "chain" && w.label === EARLY_BUYER;
+}
+
+/** What a wallet's move is called in titles: a team wallet, or an early buyer that is watched but not the team. */
+export function walletRole(w: { source?: string | null; label: string }): "team wallet" | "early buyer" {
+  return isEarlyBuyer(w) ? "early buyer" : "team wallet";
 }
 
 // ---------------------------------------------------------------- the team's key
@@ -639,7 +658,7 @@ export async function watchWallet(db: Db, w: KeptWallet, deps: WatchDeps = {}): 
               token.address,
               "move",
               `${w.id}:${txHash}:${Number(BigInt(log.logIndex))}`,
-              trade === "sell" ? `${token.name}, team wallet sold ${token.symbol}` : `${token.name}, team wallet sent ${token.symbol}`,
+              trade === "sell" ? `${token.name}, ${walletRole(w)} sold ${token.symbol}` : `${token.name}, ${walletRole(w)} sent ${token.symbol}`,
               trade === "sell"
                 ? `${who} sold ${amountText(amount, decimals)} ${token.symbol}${usd ? `, about ${usdText(usd)}` : ""}.`
                 : `${who} sent ${amountText(amount, decimals)} ${token.symbol} to ${to.slice(0, 6)}...${to.slice(-4)}.`,
@@ -1172,7 +1191,7 @@ export async function discoverWallets(db: Db, address: string, deps: WatchDeps =
   for (const [to, amount] of early) {
     if (found.size >= MAX_FOUND) break;
     if (await isContract(rpc, to)) continue;
-    found.set(to, { label: "Early buyer", reason: `Got ${pctText(amount, supply)} of the supply in the first minute of trading` });
+    found.set(to, { label: EARLY_BUYER, reason: `Got ${pctText(amount, supply)} of the supply in the first minute of trading` });
   }
 
   // Written once, as sealed records, and watched from a week back like the wallets a team names.
