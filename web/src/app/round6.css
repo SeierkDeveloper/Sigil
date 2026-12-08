@@ -1268,6 +1268,48 @@
   margin-left: auto;
 }
 
+/* The verdict on a signed agreement: kept or broken, a dotted rule above it like the seal's edge. */
+.verdict-block {
+  margin: 0 0 var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px dashed var(--color-line);
+}
+.verdict-block > .small {
+  margin: 0 0 var(--space-3);
+  line-height: 1.6;
+}
+.verdict-block > .form-actions {
+  margin: 0 0 var(--space-3);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.verdict-block > .small.faint:last-child {
+  margin-bottom: 0;
+}
+
+/* The reputation figures: three counts in the mono face, set on one line. */
+.reputation-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted, var(--color-text));
+  align-items: baseline;
+}
+.reputation-figures span:last-child b {
+  margin-left: 0.35em;
+}
+.reputation-figures b {
+  margin: 0 0.35em 0 0;
+  color: var(--color-text);
+  font-size: 1.6rem;
+  font-weight: 400;
+}
+.reputation-panel > .form-actions {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
 /* Sent to you and not signed yet: it waits for your yes, so the plate is bright with a cut of ribbon on its top edge. */
 .agreement-card[data-state="proposed"][data-role="to"] {
   border-color: var(--color-line-bright);

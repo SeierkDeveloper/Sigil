@@ -1,7 +1,7 @@
 "use client";
 
 // Checks, in this browser, the signed documents a vault can hand out: a proof
-// of a fact, a sealed agreement, an identity statement, a knowledge pack or a
+// of a fact, a sealed agreement, a sealed reputation, an identity statement, a knowledge pack or a
 // receipt of the AI self. Each is recognised by its format line. Nothing about
 // it is sent anywhere, except the hours whose published roots are looked up, a
 // receipt's fingerprint when its proof is asked for, and its self key when the
@@ -20,6 +20,9 @@ import {
   parseReceipt,
   RECEIPT_FORMAT,
   parseAgreement,
+  parseReputation,
+  REPUTATION_FORMAT,
+  verifyReputation,
   parseDisclosure,
   parseIdentityStatement,
   parsePack,
@@ -188,6 +191,46 @@ export async function checkDocument(text: string, onProgress?: (p: ZkProgress) =
       const a = parseAgreement(text);
       const r = await verifyAgreement(a, { published: siteRoots(), onChain, periodSeconds: period });
       return { kind: "done", chain: !!chain, outcome: { ok: r.ok, kind: "A sealed agreement", headline: a.doc?.title ?? null, attestedBy: "Both parties' vault keys, and this site's seals for when it was signed.", checks: r.checks, seals: true } };
+    }
+    if (format === REPUTATION_FORMAT) {
+      const f = parseReputation(text);
+      // The node that keeps the vault publishes its seals and the head of its chain. This site answers for itself;
+      // another node is asked through this site, which reads that node's two open routes.
+      let node = "";
+      try {
+        const u = new URL(String(f.node));
+        node = u.protocol === "https:" || u.protocol === "http:" ? u.origin : "";
+      } catch {
+        node = "";
+      }
+      const here = node === window.location.origin;
+      const remote = async (hours: number[]) => {
+        const res = await fetch("/api/reputation/remote", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ node, key: f.subject, hours }) });
+        if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `this site answered ${res.status}`);
+        return (await res.json()) as { head: { seq: number; hash: string | null } | null; roots: Record<string, string> };
+      };
+      const r = await verifyReputation(f, {
+        published: here ? siteRoots() : async (hours) => new Map(Object.entries((await remote(hours)).roots).map(([h, root]) => [Number(h), root])),
+        onChain: here ? onChain : undefined,
+        periodSeconds: here ? period : undefined,
+        liveHead: async () => {
+          if (!node) throw new Error("the file names no node to ask");
+          if (!here) return (await remote([])).head;
+          const res = await fetch(`/api/reputation/head/${encodeURIComponent(f.subject)}`, { cache: "no-store" });
+          if (res.status === 404) return null;
+          if (!res.ok) throw new Error(`the node answered ${res.status}`);
+          return ((await res.json()) as { head: { seq: number; hash: string | null } }).head;
+        },
+      });
+      const s = r.summary;
+      const name = String(f.name ?? "").trim();
+      const headline = `${name ? `${name}, ` : ""}${s.kept} kept, ${s.broken} broken, from ${s.vaults} ${s.vaults === 1 ? "vault" : "vaults"}`;
+      const host = node ? new URL(node).host : "";
+      return {
+        kind: "done",
+        chain: here && !!chain,
+        outcome: { ok: r.ok, kind: "A sealed reputation", headline, attestedBy: `The vault it is about, every other party's vault key, and the seals of the node that keeps it${host ? `, ${host}` : ""}.`, checks: r.checks, seals: true },
+      };
     }
     if (format === IDENTITY_FORMAT) {
       const s = parseIdentityStatement(text);

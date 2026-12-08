@@ -29,18 +29,18 @@ describe("private matching", () => {
     const robin = await owner();
     await match.startMatch(sam.b.api, sam.vault, sam.data.box!, {
       code: robin.code,
-      label: "Robin",
-      me: "Sam",
+      label: "Robinson",
+      me: "Samwise",
       note: "Met at the builders call",
-      items: ["Rust", "Climbing", "Stockholm", "zero knowledge", "looking for a designer"],
+      items: ["Rustlang", "Climbing", "Stockholm", "zero knowledge", "looking for a designer"],
     });
 
     // Robin sees the invite: who, the note, and only how long Sam's list is.
     let r = await views(robin);
     expect(r).toHaveLength(1);
-    expect(r[0]).toMatchObject({ role: "invitee", state: "invited", peerName: "Sam", note: "Met at the builders call", peerCount: 5, shared: null });
+    expect(r[0]).toMatchObject({ role: "invitee", state: "invited", peerName: "Samwise", note: "Met at the builders call", peerCount: 5, shared: null });
 
-    await match.answerMatch(robin.b.api, robin.vault, robin.data.box!, (await list(robin))[0], { label: "Sam", me: "Robin", items: ["climbing", "Zero Knowledge", "Design", "Berlin"] });
+    await match.answerMatch(robin.b.api, robin.vault, robin.data.box!, (await list(robin))[0], { label: "Samwise", me: "Robinson", items: ["climbing", "Zero Knowledge", "Design", "Berlin"] });
     expect((await views(robin))[0]).toMatchObject({ state: "answered", shared: null });
 
     // Only Sam's vault can take the last step; it does so on its own and then drops its secret.
@@ -50,14 +50,14 @@ describe("private matching", () => {
 
     const s = (await views(sam))[0];
     r = await views(robin);
-    expect(s).toMatchObject({ role: "inviter", state: "done", peerName: "Robin", peerCount: 4, shared: ["Climbing", "zero knowledge"] });
+    expect(s).toMatchObject({ role: "inviter", state: "done", peerName: "Robinson", peerCount: 4, shared: ["Climbing", "zero knowledge"] });
     expect(r[0]).toMatchObject({ role: "invitee", state: "done", peerCount: 5, shared: ["climbing", "Zero Knowledge"] });
     expect(s.record?.secret).toBeUndefined();
 
-    // Nothing the server holds names an item.
+    // Nothing the server holds names an item. Every word looked for is long enough that the random ids and ciphertext cannot spell it by chance.
     const row = h.db.prepare("SELECT * FROM matches").get() as Record<string, string>;
     const stored = JSON.stringify(row).toLowerCase();
-    for (const word of ["rust", "climbing", "stockholm", "knowledge", "designer", "berlin", "sam", "robin", "builders"]) expect(stored).not.toContain(word);
+    for (const word of ["rustlang", "climbing", "stockholm", "knowledge", "designer", "berlin", "samwise", "robinson", "builders"]) expect(stored).not.toContain(word);
 
     // Both read logs hold every step.
     const steps = (h.db.prepare("SELECT memory_id FROM read_log WHERE app_id = ? ORDER BY at").all(row.id) as { memory_id: string }[]).map((x) => x.memory_id);

@@ -129,6 +129,14 @@ const publicEndpoints: Endpoint[] = [
     notes: "Hours without a seal are left out.",
   },
   {
+    id: "reputation-head",
+    method: "GET",
+    path: "/api/reputation/head/:key",
+    summary: "The head of the chain of verdicts about one vault, by its signing key: how many there are and the fingerprint of the newest. A reputation file that leaves the newest off the end does not match it.",
+    response: `{ "head": { "seq": 3, "hash": "0x..." } }`,
+    notes: "Open to any site. A vault with no verdicts answers seq 0 and hash null. 404 with code no_vault when this node keeps no vault with that key.",
+  },
+  {
     id: "certificate",
     method: "GET",
     path: "/api/certificates/:id",
@@ -917,7 +925,7 @@ export default function ApiReference() {
                 <code>/api/sync</code> (live sync sources), <code>/api/public/self</code> (the public AI self and its public copy), <code>/api/meets</code>{" "}
                 (selves meet), <code>/api/self/identity</code> (the self key&apos;s address and its signed statement), <code>/api/drafts</code> (the AI self&apos;s approval
                 queue), <code>/api/disclosures</code> (proofs of a fact), <code>/api/emergency</code> (the emergency card and its openings),{" "}
-                <code>/api/agreements</code> (sealed agreements), <code>/api/packs</code> (knowledge packs), <code>/api/bundle</code> and{" "}
+                <code>/api/agreements</code> (sealed agreements, and the verdicts on them), <code>/api/reputation</code> (the verdicts about this vault), <code>/api/packs</code> (knowledge packs), <code>/api/bundle</code> and{" "}
                 <code>/api/backups</code> (the vault&apos;s bundle and the record of each backup), <code>/api/nodes</code> (where the vault lives, and moves),{" "}
                 <code>/api/capture-keys</code>, <code>/api/sessions</code> and <code>/api/public/self/sessions</code> (bookings and the offer),{" "}
                 <code>/api/spaces/:id/heirs</code> and <code>/leave</code> (shared memory) and the sign-in routes under{" "}

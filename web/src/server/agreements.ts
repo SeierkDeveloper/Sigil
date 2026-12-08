@@ -12,6 +12,7 @@ import { HttpError, logEntry, logRead } from "./store";
 import { userByBoxKey, getBoxKey } from "./inbox";
 import { getSignKey } from "./life";
 import { proofFor, sealPending } from "./seal";
+import { verdictsOn, type VerdictView } from "./reputation";
 
 type Row = Record<string, unknown>;
 
@@ -37,6 +38,8 @@ export interface AgreementView {
   state: AgreementState;
   createdAt: string;
   signedAt: string | null;
+  /** The verdicts on a signed agreement: the one this vault gave, and the one it received. */
+  verdicts: { given: VerdictView | null; received: VerdictView | null };
 }
 
 function view(db: Db, r: Row, userId: string): AgreementView {
@@ -59,6 +62,7 @@ function view(db: Db, r: Row, userId: string): AgreementView {
     state: r.state as AgreementState,
     createdAt: String(r.created_at),
     signedAt: r.signed_at == null ? null : String(r.signed_at),
+    verdicts: r.state === "signed" ? verdictsOn(db, userId, String(r.hash)) : { given: null, received: null },
   };
 }
 

@@ -233,6 +233,7 @@ export function LogTab() {
       if (step.startsWith("proposed-")) return "An agreement was sent for signing";
       if (step.startsWith("declined-")) return "An agreement was declined";
       if (step.startsWith("withdrawn-")) return "An agreement was withdrawn";
+      if (step.startsWith("verdict-")) return "A verdict on a signed agreement was given, kept or broken: it is sealed with this hour and joins a reputation";
       return "An agreement was signed by both: its fingerprint is sealed with this hour";
     }
     if (e.kind === "pack") {
