@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sigil-memory-crewai"
+version = "0.1.0"
+description = "Sigil as memory for CrewAI: a Memory whose records live in each user's own Sigil vault, encrypted on your side, with no embeddings and no model calls."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "Sigil" }]
+keywords = ["crewai", "memory", "agents", "ai", "encryption", "privacy", "sigil"]
+classifiers = ["Programming Language :: Python :: 3", "Operating System :: OS Independent", "Intended Audience :: Developers"]
+dependencies = ["sigil-memory>=0.1.0", "crewai>=1.15"]
+
+[project.urls]
+Homepage = "https://sigilvault.fun/memory"
+Documentation = "https://sigilvault.fun/docs#frameworks"
+Source = "https://github.com/SeierkDeveloper/Sigil/tree/main/plugins/python/sigil-memory-crewai"
+Issues = "https://github.com/SeierkDeveloper/Sigil/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+sigil_memory_crewai = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

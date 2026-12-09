@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sigil-memory-llamaindex"
+version = "0.1.0"
+description = "Sigil as memory for LlamaIndex: a memory block, a retriever and tools, with what your app learns about each user kept encrypted in that user's own Sigil vault."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [{ name = "Sigil" }]
+keywords = ["llamaindex", "llama-index", "memory", "retriever", "ai", "agents", "encryption", "privacy", "sigil"]
+classifiers = ["Programming Language :: Python :: 3", "Operating System :: OS Independent", "Intended Audience :: Developers"]
+dependencies = ["sigil-memory>=0.1.0", "llama-index-core>=0.12.40"]
+
+[project.urls]
+Homepage = "https://sigilvault.fun/memory"
+Documentation = "https://sigilvault.fun/docs#frameworks"
+Source = "https://github.com/SeierkDeveloper/Sigil/tree/main/plugins/python/sigil-memory-llamaindex"
+Issues = "https://github.com/SeierkDeveloper/Sigil/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+sigil_memory_llamaindex = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
