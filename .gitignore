@@ -22,3 +22,8 @@ web/perf/last-engine.json
 web/perf/last-infra.json
 web/.data-seed
 packages/sdk/publish/
+plugins/python/.venv*/
+plugins/parity/.build/
+__pycache__/
+*.egg-info/
+.pytest_cache/

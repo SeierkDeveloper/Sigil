@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sigil-memory-langchain"
+version = "0.1.0"
+description = "Sigil as memory for LangChain and LangGraph: a LangGraph store, a retriever and tools, with what your app learns about each user kept encrypted in that user's own Sigil vault."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [{ name = "Sigil" }]
+keywords = ["langchain", "langgraph", "memory", "store", "retriever", "ai", "agents", "encryption", "privacy", "sigil"]
+classifiers = ["Programming Language :: Python :: 3", "Operating System :: OS Independent", "Intended Audience :: Developers"]
+dependencies = ["sigil-memory>=0.1.0", "langchain-core>=0.3"]
+
+[project.optional-dependencies]
+langgraph = ["langgraph>=0.3"]
+
+[project.urls]
+Homepage = "https://sigilvault.fun/memory"
+Documentation = "https://sigilvault.fun/docs#frameworks"
+Source = "https://github.com/SeierkDeveloper/Sigil/tree/main/plugins/python/sigil-memory-langchain"
+Issues = "https://github.com/SeierkDeveloper/Sigil/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+sigil_memory_langchain = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
