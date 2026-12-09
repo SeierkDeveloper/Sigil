@@ -1,0 +1,65 @@
+{
+  "name": "sigil-memory-openai-agents",
+  "version": "0.1.0",
+  "description": "Sigil as memory for the OpenAI Agents SDK: tools and a context filter, with what your agent learns about each user kept encrypted in that user's own Sigil vault.",
+  "keywords": [
+    "openai",
+    "openai-agents",
+    "agents",
+    "memory",
+    "tools",
+    "ai",
+    "encryption",
+    "privacy",
+    "sigil"
+  ],
+  "homepage": "https://sigilvault.fun/memory",
+  "bugs": {
+    "url": "https://github.com/SeierkDeveloper/Sigil/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SeierkDeveloper/Sigil.git",
+    "directory": "plugins/js/openai-agents"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "sigil-memory": "^0.5.0"
+  },
+  "devDependencies": {
+    "@openai/agents": "^0.23.1",
+    "@sigil/core": "*",
+    "@sigil/sdk": "*",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.1",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@openai/agents": ">=0.23.0 <1.0.0",
+    "zod": "^4.0.0"
+  }
+}

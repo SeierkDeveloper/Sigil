@@ -1,0 +1,66 @@
+{
+  "name": "sigil-memory-mastra",
+  "version": "0.1.0",
+  "description": "Sigil as memory for Mastra: tools and an input processor, with what your agent learns about each user kept encrypted in that user's own Sigil vault.",
+  "keywords": [
+    "mastra",
+    "memory",
+    "tools",
+    "processor",
+    "agents",
+    "ai",
+    "encryption",
+    "privacy",
+    "sigil"
+  ],
+  "homepage": "https://sigilvault.fun/memory",
+  "bugs": {
+    "url": "https://github.com/SeierkDeveloper/Sigil/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SeierkDeveloper/Sigil.git",
+    "directory": "plugins/js/mastra"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "sigil-memory": "^0.5.0"
+  },
+  "devDependencies": {
+    "@mastra/core": "^1.88.0",
+    "@sigil/core": "*",
+    "@sigil/sdk": "*",
+    "ai": "^7.1.3",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.1",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@mastra/core": "^1.0.0",
+    "zod": "^3.25.0 || ^4.0.0"
+  }
+}
