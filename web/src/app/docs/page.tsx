@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { CodeBlock } from "@/components/CodeBlock";
 import { buildFromSource, claudeCodeCommand, configLocations, mcpConfig, shellCommand, vscodeConfig } from "@/lib/connector";
@@ -8,7 +9,7 @@ import { site } from "@/lib/site";
 export const metadata: Metadata = {
   title: "Docs",
   description:
-    "Set up the Sigil connector for Claude Desktop, Claude Code, Cursor and ChatGPT, your AI self and ask links, the memory inbox, search by meaning, asking your whole vault one question, memory that thinks, local imports, live sync, meeting transcripts, protected folders, the public AI self, selves meet, the privacy score, the browser extension, Sign in with Sigil, sharing, legacy, your phone and other devices, agent vaults and team spaces, proof of a real life, the AI self at work, its identity and wallet, proving a fact, the emergency card, agreements and knowledge packs, voice, capture keys, sessions, shared memory, backups and restoring, running your own node and moving between nodes, Sigil Kept, the open standard, the API and the encryption model.",
+    "Set up the Sigil connector for Claude Desktop, Claude Code, Cursor and ChatGPT, your AI self and ask links, the memory inbox, search by meaning, asking your whole vault one question, memory that thinks, local imports, live sync, meeting transcripts, protected folders, the public AI self, selves meet, the privacy score, the browser extension, Sign in with Sigil, memory plugins for agent frameworks, sharing, legacy, your phone and other devices, agent vaults and team spaces, proof of a real life, the AI self at work, its identity and wallet, proving a fact, the emergency card, agreements and knowledge packs, voice, capture keys, sessions, shared memory, backups and restoring, running your own node and moving between nodes, Sigil Kept, the open standard, the API and the encryption model.",
 };
 
 const KEY = "sigil_app.<app id>.<secret>";
@@ -16,6 +17,94 @@ const KEY = "sigil_app.<app id>.<secret>";
 const syncEnv = `# Public OAuth client ids for live sync. No client secret on the server.
 SIGIL_GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com
 SIGIL_SLACK_CLIENT_ID=<id>`;
+
+const appKey = 'os.environ["SIGIL_APP_KEY"]';
+const pySigil = `sigil = SigilClient("${site.url}", ${appKey}, app_name="Tutor")`;
+const jsSigil = `const sigil = new SigilClient({ vault: "${site.url}", appKey: process.env.SIGIL_APP_KEY, appName: "Tutor" });`;
+
+const frameworks: { id: string; name: string; text: string; install: string; label: string; language: string; code: string }[] = [
+  {
+    id: "frameworks-python",
+    name: "Python, any app",
+    text: "sigil-memory for Python: the same client as the JavaScript package, with the same app key. AsyncSigilClient has the same calls for asyncio.",
+    install: "pip install sigil-memory",
+    label: "Python",
+    language: "python",
+    code: `import os\nfrom sigil_memory import SigilClient\n\n${pySigil}\n\nsigil.remember("Learning Spanish, prefers short lessons.")\ncontext = sigil.context("plan today's lesson")`,
+  },
+  {
+    id: "frameworks-langchain-python",
+    name: "LangChain and LangGraph (Python)",
+    text: "Tools for create_agent, a ToolNode or bind_tools, a retriever that gives memories as Documents, and a LangGraph store for a graph's long-term memory.",
+    install: 'pip install "sigil-memory-langchain[langgraph]"',
+    label: "Python",
+    language: "python",
+    code: `import os\nfrom sigil_memory import SigilClient\nfrom sigil_memory_langchain import SigilRetriever, SigilStore, sigil_tools\n\n${pySigil}\n\ntools = sigil_tools(sigil)\nretriever = SigilRetriever(sigil, k=5)\ngraph = builder.compile(store=SigilStore(sigil))`,
+  },
+  {
+    id: "frameworks-llamaindex",
+    name: "LlamaIndex",
+    text: "Tools, a memory block for LlamaIndex's Memory that puts what the vault holds in front of each turn, and a retriever.",
+    install: "pip install sigil-memory-llamaindex",
+    label: "Python",
+    language: "python",
+    code: `import os\nfrom llama_index.core.agent.workflow import FunctionAgent\nfrom llama_index.core.memory import Memory\nfrom sigil_memory import SigilClient\nfrom sigil_memory_llamaindex import SigilMemoryBlock, sigil_tools\n\n${pySigil}\n\nmemory = Memory.from_defaults(session_id="chat-1", memory_blocks=[SigilMemoryBlock(client=sigil)])\nagent = FunctionAgent(tools=sigil_tools(sigil), llm=llm)\nresponse = await agent.run(message, memory=memory)`,
+  },
+  {
+    id: "frameworks-crewai",
+    name: "CrewAI",
+    text: "A Memory for a Crew. Before each task the agents get what the vault holds that bears on it, and CrewAI's memory tools read and write the vault. No embeddings and no model calls.",
+    install: "pip install sigil-memory-crewai",
+    label: "Python",
+    language: "python",
+    code: `import os\nfrom crewai import Crew\nfrom sigil_memory import SigilClient\nfrom sigil_memory_crewai import SigilMemory\n\n${pySigil}\n\ncrew = Crew(agents=[planner], tasks=[plan_week], memory=SigilMemory(sigil))\nresult = crew.kickoff()`,
+  },
+  {
+    id: "frameworks-openai-agents-python",
+    name: "OpenAI Agents SDK (Python)",
+    text: "Function tools, and a call_model_input_filter that adds what the vault holds to the instructions before each model call.",
+    install: "pip install sigil-memory-openai-agents",
+    label: "Python",
+    language: "python",
+    code: `import os\nfrom agents import Agent, RunConfig, Runner\nfrom sigil_memory import SigilClient\nfrom sigil_memory_openai_agents import sigil_context, sigil_tools\n\n${pySigil}\n\nagent = Agent(name="Tutor", instructions="Teach Spanish.", tools=sigil_tools(sigil))\nresult = await Runner.run(agent, message, run_config=RunConfig(call_model_input_filter=sigil_context(sigil)))`,
+  },
+  {
+    id: "frameworks-ai-sdk",
+    name: "Vercel AI SDK",
+    text: "A tool set for generateText, streamText or an Agent, and a language model middleware that adds what the vault holds to the system message.",
+    install: "npm install sigil-memory sigil-memory-ai-sdk ai zod",
+    label: "JavaScript",
+    language: "js",
+    code: `import { generateText, stepCountIs, wrapLanguageModel } from "ai";\nimport { SigilClient } from "sigil-memory";\nimport { sigilContext, sigilTools } from "sigil-memory-ai-sdk";\n\n${jsSigil}\n\nconst { text } = await generateText({\n  model: wrapLanguageModel({ model, middleware: sigilContext(sigil) }),\n  tools: sigilTools(sigil),\n  prompt: message,\n  stopWhen: stepCountIs(5),\n});`,
+  },
+  {
+    id: "frameworks-langchain-js",
+    name: "LangChain.js and LangGraph.js",
+    text: "Tools for createAgent, a ToolNode or bindTools, a middleware for createAgent, and a retriever that gives memories as Documents.",
+    install: "npm install sigil-memory sigil-memory-langchain langchain @langchain/core zod",
+    label: "JavaScript",
+    language: "js",
+    code: `import { createAgent } from "langchain";\nimport { SigilClient } from "sigil-memory";\nimport { sigilContext, sigilTools } from "sigil-memory-langchain";\n\n${jsSigil}\n\nconst agent = createAgent({ model, tools: sigilTools(sigil), middleware: [sigilContext(sigil)] });\nawait agent.invoke({ messages: [{ role: "user", content: message }] });`,
+  },
+  {
+    id: "frameworks-mastra",
+    name: "Mastra",
+    text: "Tools for an Agent, and an input processor that adds what the vault holds as a system message, once per request.",
+    install: "npm install sigil-memory sigil-memory-mastra @mastra/core zod",
+    label: "JavaScript",
+    language: "js",
+    code: `import { Agent } from "@mastra/core/agent";\nimport { SigilClient } from "sigil-memory";\nimport { sigilContext, sigilTools } from "sigil-memory-mastra";\n\n${jsSigil}\n\nconst agent = new Agent({ id: "tutor", name: "Tutor", instructions: "Teach Spanish.", model, tools: sigilTools(sigil), inputProcessors: [sigilContext(sigil)] });\nconst { text } = await agent.generate(message);`,
+  },
+  {
+    id: "frameworks-openai-agents-js",
+    name: "OpenAI Agents SDK (JavaScript)",
+    text: "Function tools with strict schemas, and a callModelInputFilter that adds what the vault holds to the instructions before each model call.",
+    install: "npm install sigil-memory sigil-memory-openai-agents @openai/agents zod",
+    label: "JavaScript",
+    language: "js",
+    code: `import { Agent, run } from "@openai/agents";\nimport { SigilClient } from "sigil-memory";\nimport { sigilContext, sigilTools } from "sigil-memory-openai-agents";\n\n${jsSigil}\n\nconst agent = new Agent({ name: "Tutor", instructions: "Teach Spanish.", tools: sigilTools(sigil) });\nconst result = await run(agent, message, { callModelInputFilter: sigilContext(sigil) });`,
+  },
+];
 
 const toc = [
   ["quick-start", "Quick start"],
@@ -41,6 +130,7 @@ const toc = [
   ["thinking", "Memory that thinks"],
   ["extension", "Browser extension"],
   ["sign-in-with-sigil", "Sign in with Sigil"],
+  ["frameworks", "Frameworks"],
   ["sharing", "Sharing a folder"],
   ["legacy", "Legacy"],
   ["devices", "Phone and devices"],
@@ -884,6 +974,37 @@ if (r.rank >= 2) {
               label="JavaScript"
               language="js"
             />
+          </section>
+
+          <section id="frameworks" className="doc-section">
+            <h2>Frameworks</h2>
+            <p>
+              Plugins put an app&apos;s memory of its own into the frameworks agents are built with. Each one gives the model three tools,{" "}
+              <code>sigil_remember</code>, <code>sigil_recall</code> and <code>sigil_forget</code>, and puts what your vault already holds in front of
+              the model the way that framework does it: a middleware, a memory block, a context filter or a store. They run on the app key of an app
+              with a memory of its own, from <code>requestAccess({"{ memory: true }"})</code> above or made under <strong>Agents</strong>. One key is one
+              vault, so an app makes one client per person.
+            </p>
+            <ul>
+              <li>What the app saves is encrypted where the app runs, with its folder&apos;s key, before it is sent. The server stores ciphertext.</li>
+              <li>The search runs on the app&apos;s side, over titles, tags and first lines. Your message is never sent to the vault.</li>
+              <li>
+                The tools can delete only what that app saved. When you turn saving off or revoke the app, the model reads a fixed sentence, never the
+                vault&apos;s own words.
+              </li>
+              <li>
+                Every memory shows under <strong>Agents</strong> in the app&apos;s own folder, every read and write is in your read log, and revoking the
+                app under <strong>Apps</strong> stops its next call.
+              </li>
+            </ul>
+            {frameworks.map((f) => (
+              <Fragment key={f.id}>
+                <h3 id={f.id}>{f.name}</h3>
+                <p>{f.text}</p>
+                <CodeBlock code={f.install} label="Terminal" />
+                <CodeBlock code={f.code} label={f.label} language={f.language} />
+              </Fragment>
+            ))}
           </section>
 
           <section id="sharing" className="doc-section">

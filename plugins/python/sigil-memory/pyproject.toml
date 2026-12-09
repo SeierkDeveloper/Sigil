@@ -21,7 +21,7 @@ classifiers = [
 dependencies = ["cryptography>=42"]
 
 [project.urls]
-Homepage = "https://sigilvault.fun/memory"
+Homepage = "https://sigilvault.fun/docs#frameworks"
 Documentation = "https://sigilvault.fun/docs#frameworks"
 Source = "https://github.com/SeierkDeveloper/Sigil/tree/main/plugins/python/sigil-memory"
 Issues = "https://github.com/SeierkDeveloper/Sigil/issues"
