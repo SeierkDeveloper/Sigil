@@ -6,6 +6,7 @@
   "workspaces": [
     "packages/core",
     "packages/sdk",
+    "plugins/js/*",
     "connector",
     "extension",
     "web",
@@ -13,7 +14,7 @@
   ],
   "scripts": {
     "test": "npm run test:unit && npm run test:contracts && npm run test:e2e",
-    "test:unit": "npm run test -w @sigil/core && npm run test -w @sigil/web && npm run test -w sigil-connector && npm run test -w sigil-extension && npm run test -w @sigil/sdk",
+    "test:unit": "npm run test -w @sigil/core && npm run test -w @sigil/web && npm run test -w sigil-connector && npm run test -w sigil-extension && npm run test -w @sigil/sdk && npm run test:plugins",
     "test:contracts": "cd contracts && forge test",
     "test:e2e": "npm run build && npm run test -w @sigil/e2e",
     "build": "npm run build -w sigil-connector && npm run build -w sigil-extension && npm run build -w @sigil/sdk && npm run build -w @sigil/web",
@@ -23,7 +24,9 @@
     "lint": "npm run lint -w @sigil/web",
     "perf": "nice npm run perf -w @sigil/web",
     "seed": "nice npm run seed -w @sigil/web",
-    "telegram:setup": "node scripts/telegram-setup.mjs"
+    "telegram:setup": "node scripts/telegram-setup.mjs",
+    "test:plugins": "npm run test -w sigil-memory-langchain -w sigil-memory-ai-sdk -w sigil-memory-mastra -w sigil-memory-openai-agents",
+    "parity": "node plugins/parity/run.mjs make plugins/python/sigil-memory/tests/fixtures/js-vectors.json"
   },
   "engines": {
     "node": ">=22.13"
