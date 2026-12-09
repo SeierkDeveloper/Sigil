@@ -16,7 +16,7 @@ classifiers = ["Programming Language :: Python :: 3", "Operating System :: OS In
 dependencies = ["sigil-memory>=0.1.0", "openai-agents>=0.3"]
 
 [project.urls]
-Homepage = "https://sigilvault.fun/memory"
+Homepage = "https://sigilvault.fun/docs#frameworks"
 Documentation = "https://sigilvault.fun/docs#frameworks"
 Source = "https://github.com/SeierkDeveloper/Sigil/tree/main/plugins/python/sigil-memory-openai-agents"
 Issues = "https://github.com/SeierkDeveloper/Sigil/issues"
