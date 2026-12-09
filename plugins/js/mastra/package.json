@@ -56,7 +56,7 @@
     "@sigil/sdk": "*",
     "ai": "^7.1.3",
     "typescript": "^5.9.3",
-    "vitest": "^5.1.1",
+    "vitest": "^5.1.2",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
