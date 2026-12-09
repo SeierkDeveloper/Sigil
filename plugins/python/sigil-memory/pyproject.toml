@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sigil-memory"
+version = "0.1.0"
+description = "Memory for any app, kept in each person's own Sigil vault: remember, recall and forget what your app learns about its users, encrypted on your side."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [{ name = "Sigil" }]
+keywords = ["memory", "ai", "agents", "llm", "encryption", "privacy", "sigil"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+  "Topic :: Security :: Cryptography",
+  "Intended Audience :: Developers",
+]
+dependencies = ["cryptography>=42"]
+
+[project.urls]
+Homepage = "https://sigilvault.fun/memory"
+Documentation = "https://sigilvault.fun/docs#frameworks"
+Source = "https://github.com/SeierkDeveloper/Sigil/tree/main/plugins/python/sigil-memory"
+Issues = "https://github.com/SeierkDeveloper/Sigil/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+sigil_memory = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
