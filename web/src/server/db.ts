@@ -563,6 +563,53 @@ CREATE TABLE IF NOT EXISTS server_hours (
   max_ms REAL NOT NULL,
   buckets TEXT NOT NULL
 );
+-- Encrypted rooms: many vaults in one room. A room is a chain of signed entries (epochs, messages,
+-- leaves); the server holds each entry as signed and no room key. stale is set when a member left
+-- and the key has not been changed yet. A member reads the chain from from_seq to to_seq.
+CREATE TABLE IF NOT EXISTS rooms (
+  id TEXT PRIMARY KEY,
+  host_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  host_key TEXT NOT NULL,
+  epoch INTEGER NOT NULL,
+  head_seq INTEGER NOT NULL,
+  head_hash TEXT NOT NULL,
+  stale INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL CHECK (state IN ('open', 'closed')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS room_members (
+  room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  box_key TEXT NOT NULL,
+  sign_key TEXT,
+  state TEXT NOT NULL CHECK (state IN ('invited', 'accepted', 'member', 'left', 'removed', 'declined', 'withdrawn')),
+  inviter_id TEXT,
+  inviter_key TEXT,
+  invite TEXT,
+  answer TEXT,
+  from_seq INTEGER,
+  to_seq INTEGER,
+  box TEXT,
+  hidden INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (room_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS room_members_by_user ON room_members (user_id);
+CREATE INDEX IF NOT EXISTS room_members_by_inviter ON room_members (inviter_id, created_at);
+CREATE TABLE IF NOT EXISTS room_entries (
+  room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+  seq INTEGER NOT NULL,
+  hash TEXT NOT NULL,
+  epoch INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('epoch', 'say', 'leave')),
+  by_key TEXT NOT NULL,
+  body TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (room_id, seq)
+);
 CREATE TABLE IF NOT EXISTS meet_messages (
   meet_id TEXT NOT NULL REFERENCES meets(id) ON DELETE CASCADE,
   turn INTEGER NOT NULL,

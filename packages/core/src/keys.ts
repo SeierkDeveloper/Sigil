@@ -54,6 +54,7 @@ export const AAD = {
   publicApp: (appId: string, selfId: string) => `sigil:public-self-app:${appId}:${selfId}`,
   meetOwner: (meetId: string) => `sigil:meet:${meetId}`,
   matchOwner: (matchId: string) => `sigil:match:${matchId}`,
+  roomOwner: (roomId: string) => `sigil:room:${roomId}`,
   draft: (draftId: string) => `sigil:draft:${draftId}`,
   disclosure: (disclosureId: string) => `sigil:disclosure:${disclosureId}`,
   agreementOwner: (agreementId: string) => `sigil:agreement:${agreementId}`,

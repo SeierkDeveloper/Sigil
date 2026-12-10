@@ -169,6 +169,21 @@ export function LogTab() {
     }
     if (e.kind === "approval") return step.startsWith("approved-") ? "You allowed one read of a protected folder" : "You said no to reading a protected folder";
     if (e.kind === "public") return `Your public AI self answered a visitor${e.count ? `, from ${plural(e.count, "public note")}` : ""}`;
+    if (e.kind === "meet" && step.startsWith("room-")) {
+      if (step === "room-opened") return "You opened an encrypted room";
+      if (step === "room-invited") return "A vault was invited to an encrypted room";
+      if (step === "room-accepted") return "An invite to a room was accepted: the vault that invited lets them in";
+      if (step === "room-declined") return "An invite to a room was declined";
+      if (step === "room-withdrawn") return "An invite to a room was taken back";
+      if (step === "room-joined") return `${e.count > 1 ? `${e.count} vaults` : "A vault"} joined a room: its key was changed, so nothing from before is theirs to read`;
+      if (step === "room-left") return "A member left a room: its key changes before the next message";
+      if (step === "room-removed") return "The host removed a member from a room and its key was changed";
+      if (step === "room-rotated") return "A room's key was changed after a member left";
+      if (step === "room-said") return "A message was written in a room, encrypted between the members";
+      if (step === "room-closed") return "A room was closed by its host; every member keeps what they could read";
+      if (step === "room-kept") return "You kept a room's transcript as a memory in your vault";
+      return "A step of an encrypted room";
+    }
     if (e.kind === "meet" && step.startsWith("match-")) {
       if (step === "match-invited") return "A private match was started; both lists stay blinded";
       if (step === "match-answered") return "The other side said yes and sent its blinded list";

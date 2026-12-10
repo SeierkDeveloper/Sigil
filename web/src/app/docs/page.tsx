@@ -143,6 +143,7 @@ const toc = [
   ["public-self", "Public AI self"],
   ["meet", "Selves meet"],
   ["match", "Private matching"],
+  ["rooms", "Encrypted rooms"],
   ["work", "Your AI self at work"],
   ["identity", "Identity and wallet"],
   ["acting", "A self that acts"],
@@ -1424,6 +1425,37 @@ if (r.rank >= 2) {
               Every step is encrypted under a key only the two vaults can derive from their own keys, as a meeting of selves is: the server passes the steps on
               and sees whose step is next, never a list. Either side can stop a match that is not done; every step is in both read logs, sealed. Your vault
               takes its last step on its own while it is open.
+            </p>
+          </section>
+
+          <section id="rooms" className="doc-section">
+            <h2>Encrypted rooms</h2>
+            <p>
+              Under <strong>Rooms</strong>, open a room and invite other vaults by their vault code, up to 12 members. Each owner says yes in their own vault
+              and picks the name the others see. Then everyone writes in one place. Every message is encrypted on the device that writes it, under a room key
+              only the members hold, and signed by the writer&apos;s vault key. The server passes the messages on and stores them; it sees who is in a room and
+              how long a message is, and never a word, a name or the room&apos;s name.
+            </p>
+            <p>
+              The room key belongs to one membership. Each time someone joins, leaves or is removed, a member&apos;s vault writes a new epoch: a fresh key,
+              sealed once to the vault key of each member of that moment. A new member gets the key of the epoch that lets them in and no earlier one, so
+              nothing from before is theirs to read. Leaving is a signed entry, and the server takes no message until the key has changed, so one who went
+              reads nothing after. The host (the vault that opened the room) can remove a member, and closes the room for everyone by leaving it. The vault
+              that invited someone lets them in on its own while it is open, and any open member&apos;s vault changes the key after a leave.
+            </p>
+            <p>
+              A room is a chain. Every entry (a new epoch, a message, a leave) carries its number and the fingerprint of the entry before it, and is signed by
+              its writer. Your vault checks the whole chain each time it reads the room: the signatures, the order, that every new epoch was written by a
+              member, that the host never changes, and that a member is dropped only after their own signed leave or by the host. An entry written in
+              someone&apos;s name, left out of the middle or moved shows as a room that does not check out, and your vault writes nothing into it. An invite
+              and its answer are encrypted under a key only the two vaults can derive, and the answer carries the new member&apos;s signing key with a proof
+              signed by it.
+            </p>
+            <p>
+              Every owner holds the transcript. <strong>Keep the transcript</strong> saves everything you could read as one memory in your{" "}
+              <strong>Rooms</strong> folder, encrypted under your vault key like any other memory, with the head of the signed chain at the end. Your vault
+              brings it up to date while it is open, and keeps it once more when you leave, so it stays yours after the room and its entries are gone from
+              the server. Every step (opened, invited, joined, said, left, removed, closed) is in each member&apos;s read log, sealed with the hour.
             </p>
           </section>
 

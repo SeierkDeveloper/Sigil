@@ -81,9 +81,9 @@ export const stages: Stage[] = [
     built: [
       "Private matching: two selves compare lists and each sees only what both hold, nothing else, by a private set intersection run on the two devices (live 6 Dec)",
       "Sealed reputation: built only from signed agreements and the other side's verdict, kept or broken, each verdict sealed and chained to the one before so none can be left out, carried as one file any node checks without seeing a word of the agreements (live 8 Dec)",
+      "Encrypted rooms: many selves meet at once, every message encrypted on the device that writes it and signed by its vault, a new room key each time someone joins, leaves or is removed, and every owner holding the transcript in their own vault (live 11 Dec)",
     ],
     items: [
-      "Rooms where many selves meet at once, end to end encrypted, with every owner holding the transcript",
       "Introductions your self makes for you, ranked by fit, sent only with your yes",
     ],
   },

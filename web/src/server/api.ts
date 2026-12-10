@@ -14,6 +14,7 @@ import {
   isHandle,
   isMeetBox,
   isMatchStep,
+  isRoomStep,
   isRelayBox,
   isSealed,
   isSettingName,
@@ -170,6 +171,7 @@ import {
 } from "./public";
 import { acceptMeet, addTurn, declineMeet, invite, listMeets, meetsWaiting, removeMeet, stopMeet } from "./meets";
 import { answerMatch, declineMatch, finishMatch, inviteMatch, listMatches, matchesToFinish, removeMatch, stopMatch } from "./matches";
+import { acceptRoom, addRoomEntry, declineRoom, inviteToRoom, listRooms, openRoom, removeRoom, roomEntries, setRoomBox, withdrawInvite } from "./rooms";
 import { getIdentity, publicStatement, putStatement, setSelfKey, withdrawStatement } from "./identity";
 import { createDraft, deleteDraft, listDrafts, logLesson, updateDraft } from "./work";
 import { addReceipt, deleteReceipt, listReceipts } from "./receipts";
@@ -302,6 +304,7 @@ const publicItemShape = z.object({ id, title: z.string().max(300), body: z.strin
 const wallShape = z.object({ question: z.string().max(2000), answer: z.string().max(4000), sources: z.array(z.object({ id, title: z.string().max(300) })).max(12) });
 const meetBox = z.string().max(16 * 1024).refine(isMeetBox, "Expected a meet box");
 const matchStep = z.string().max(16 * 1024).refine(isMatchStep, "Expected a match step");
+const roomStep = z.string().max(4000).refine(isRoomStep, "Expected a room invite");
 const hex32 = z.string().regex(/^0x[0-9a-f]{64}$/, "Expected a 32-byte hash");
 const evmAddress = z.string().regex(/^0x[0-9a-fA-F]{40}$/, "Expected an address");
 const edSignature = z.string().regex(/^[A-Za-z0-9_-]{86}$/, "Expected a signature");
@@ -1800,6 +1803,73 @@ route("POST", "matches/:id/stop", (ctx, [matchId]) => {
 
 route("DELETE", "matches/:id", (ctx, [matchId]) => {
   removeMatch(ctx.db, userOf(ctx), matchId);
+  return json({ ok: true });
+});
+
+// ---- encrypted rooms: many vaults, a chain of signed entries, a room key per epoch the server never holds
+
+const roomEntryShape = z.object({
+  entry: z.object({
+    room: id,
+    seq: z.number().int().min(1).max(1_000_000),
+    prev: hex32.nullable(),
+    epoch: z.number().int().min(1).max(1_000_000),
+    by: signKey,
+    kind: z.enum(["epoch", "say", "leave"]),
+    body: z.string().max(24_000),
+    at: isoTime,
+  }),
+  signature: edSignature,
+});
+
+route("GET", "rooms", (ctx) => json({ rooms: listRooms(ctx.db, userOf(ctx)) }));
+
+route("POST", "rooms", async (ctx) => {
+  const userId = userOf(ctx);
+  rateLimit(`room-open:${userId}`, 30, 3_600_000);
+  return json({ room: openRoom(ctx.db, userId, parse(roomEntryShape, await readJson(ctx.req, 64 * KB))) }, 201);
+});
+
+route("GET", "rooms/:id/entries", (ctx, [roomId]) => {
+  const after = Number(ctx.url.searchParams.get("after") ?? 0);
+  return json(roomEntries(ctx.db, userOf(ctx), roomId, Number.isFinite(after) && after > 0 ? after : 0));
+});
+
+route("POST", "rooms/:id/entries", async (ctx, [roomId]) => {
+  const userId = userOf(ctx);
+  rateLimit(`room-entry:${userId}`, 240, 60_000);
+  return json({ room: addRoomEntry(ctx.db, userId, roomId, parse(roomEntryShape, await readJson(ctx.req, 64 * KB))) }, 201);
+});
+
+route("POST", "rooms/:id/invites", async (ctx, [roomId]) => {
+  const userId = userOf(ctx);
+  rateLimit(`room-invite:${userId}`, 60, 3_600_000);
+  return json({ room: inviteToRoom(ctx.db, userId, roomId, parse(z.object({ toKey: boxPublicKey, invite: roomStep }), await readJson(ctx.req, 16 * KB))) }, 201);
+});
+
+route("DELETE", "rooms/:id/invites/:key", (ctx, [roomId, key]) => {
+  withdrawInvite(ctx.db, userOf(ctx), roomId, parse(boxPublicKey, key));
+  return json({ ok: true });
+});
+
+route("POST", "rooms/:id/accept", async (ctx, [roomId]) => {
+  const userId = userOf(ctx);
+  return json({ room: acceptRoom(ctx.db, userId, roomId, parse(z.object({ answer: roomStep }), await readJson(ctx.req, 16 * KB))) });
+});
+
+route("POST", "rooms/:id/decline", (ctx, [roomId]) => {
+  declineRoom(ctx.db, userOf(ctx), roomId);
+  return json({ ok: true });
+});
+
+route("PUT", "rooms/:id/box", async (ctx, [roomId]) => {
+  const userId = userOf(ctx);
+  setRoomBox(ctx.db, userId, roomId, parse(z.object({ box: envelope(4 * KB) }), await readJson(ctx.req, 16 * KB)).box);
+  return json({ ok: true });
+});
+
+route("DELETE", "rooms/:id", (ctx, [roomId]) => {
+  removeRoom(ctx.db, userOf(ctx), roomId);
   return json({ ok: true });
 });
 
