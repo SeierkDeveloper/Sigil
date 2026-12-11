@@ -610,6 +610,43 @@ CREATE TABLE IF NOT EXISTS room_entries (
   at TEXT NOT NULL,
   PRIMARY KEY (room_id, seq)
 );
+-- Introductions: a vault's card (its lists under its own vault key, and a key made for introductions
+-- alone, never its vault code) and each comparison between two cards. The steps are boxes only the two
+-- sides can open; the server sees who compares with whom and never a list, a count or a name. seen_at is
+-- the time the asking side is shown: a no does not move it, so a no reads like a request nobody answered.
+CREATE TABLE IF NOT EXISTS intro_cards (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  intro_key TEXT NOT NULL UNIQUE,
+  box TEXT NOT NULL,
+  reputation INTEGER NOT NULL DEFAULT 0,
+  open INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS intros (
+  id TEXT PRIMARY KEY,
+  seeker_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  candidate_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  eph TEXT NOT NULL,
+  cand_key TEXT NOT NULL,
+  query TEXT,
+  answer TEXT,
+  request TEXT,
+  reply TEXT,
+  seeker_box TEXT,
+  candidate_box TEXT,
+  state TEXT NOT NULL CHECK (state IN ('asked', 'answered', 'compared', 'dismissed', 'sent', 'declined', 'connected', 'withdrawn', 'expired')),
+  room_id TEXT,
+  seen_at TEXT NOT NULL,
+  sent_at TEXT,
+  expires_at TEXT,
+  seeker_hidden INTEGER NOT NULL DEFAULT 0,
+  candidate_hidden INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS intros_by_seeker ON intros (seeker_id, created_at);
+CREATE INDEX IF NOT EXISTS intros_by_candidate ON intros (candidate_id, state);
 CREATE TABLE IF NOT EXISTS meet_messages (
   meet_id TEXT NOT NULL REFERENCES meets(id) ON DELETE CASCADE,
   turn INTEGER NOT NULL,

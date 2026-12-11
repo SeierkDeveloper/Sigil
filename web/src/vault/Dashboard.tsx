@@ -31,6 +31,8 @@ import { MatchTab } from "./tabs/Match";
 import { useMatchFinisher } from "./useMatchFinisher";
 import { RoomsTab } from "./tabs/Rooms";
 import { useRoomTender } from "./useRoomTender";
+import { IntroductionsTab } from "./tabs/Introductions";
+import { useIntroTender } from "./useIntroTender";
 import { useLiveSync } from "./useLiveSync";
 import { useLiveVault } from "./useLiveVault";
 import { sendPresence } from "./lifeOps";
@@ -90,6 +92,7 @@ const TAB_GROUPS: { label: string; tabs: { id: TabId; label: string }[] }[] = [
       { id: "meet", label: "Meet" },
       { id: "match", label: "Match" },
       { id: "rooms", label: "Rooms" },
+      { id: "introductions", label: "Introductions" },
       { id: "telegram", label: "Telegram" },
     ],
   },
@@ -342,6 +345,7 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
   const agent = useSelfAgent(api, vault, settled, semantic, updateData);
   useMatchFinisher(api, vault, settled?.box ?? null);
   useRoomTender(api, vault, settled, updateData);
+  useIntroTender(api, vault, settled?.box ?? null);
   const liveSync = useLiveSync(api, vault, settled, setData);
   const telegram = useTelegramAgent(api, vault, settled, semantic, updateData, reload);
   // What agents, apps and other devices change shows up by itself; the read log refreshes on logTick.
@@ -581,6 +585,7 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
           {tab === "meet" ? <MeetTab /> : null}
           {tab === "match" ? <MatchTab /> : null}
           {tab === "rooms" ? <RoomsTab /> : null}
+          {tab === "introductions" ? <IntroductionsTab /> : null}
           {tab === "agreements" ? <AgreementsTab /> : null}
           {tab === "review" ? <ReviewTab /> : null}
           {tab === "timeline" ? <TimelineTab /> : null}

@@ -11,6 +11,22 @@ export interface Release {
 export const releases: Release[] = [
   {
     date: "2026-12-11",
+    title: "Introductions your self makes for you, sent only with your yes",
+    area: "AI self",
+    summary:
+      "The last part of the network of selves. Your self looks for people worth meeting among the vaults that turned introductions on and ranks them by fit, counted on your device from blinded lists. A suggestion names nobody. Nothing that names you is sent until you say yes, the two of you are connected only when they say yes too, and a no is never shown to the one who asked.",
+    items: [
+      "Introductions, a new section of the vault: a card with what you are about and what you look for, kept in your vault under your vault key. Only vaults that turned introductions on are compared, and only they can compare",
+      "Cards compared blinded, by a private set intersection run on the two devices: the vault that asks learns only how many items meet and never which, the vault that answers learns nothing, and neither learns who the other is. Sigil passes the steps on and never sees a list, a count or a fit",
+      "Ranked by fit on your device: what you look for that they are and what they look for that you are count twice, what you both are once, weighed by their sealed reputation when they show it. A suggestion shows the fit and the counts, never a name",
+      "Sent only with your yes: your name, a line and the counts go to the other vault, which counts the fit itself and sees which of its own items fit. Its owner says yes or no",
+      "On a yes from both, each sees the other's name, line and vault code and what you share, and your two vaults open an encrypted room for the two of you on their own",
+      "A no ends it at once for the one who says it and is never shown to the one who asked: it reads like a request nobody answered, and closes the same way after 7 days. Not now puts a suggestion aside without the other side ever knowing",
+      "Every step is in the read log of each vault that took part and in its hourly seal: on, asked, answered, counted, sent, declined, taken back, connected and the room",
+    ],
+  },
+  {
+    date: "2026-12-11",
     title: "Encrypted rooms, where many selves meet at once",
     area: "AI self",
     summary:

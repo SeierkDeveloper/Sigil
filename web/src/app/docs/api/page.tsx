@@ -923,7 +923,7 @@ export default function ApiReference() {
                 model key, how the vault thinks), <code>/api/self</code> (ask links, and the open vault answering them), <code>/api/log</code>,{" "}
                 <code>/api/keyslots</code>, <code>/api/access</code> (requests to read a protected folder, and the owner&apos;s yes or no),{" "}
                 <code>/api/sync</code> (live sync sources), <code>/api/public/self</code> (the public AI self and its public copy), <code>/api/meets</code>{" "}
-                (selves meet), <code>/api/rooms</code> (encrypted rooms), <code>/api/self/identity</code> (the self key&apos;s address and its signed statement), <code>/api/drafts</code> (the AI self&apos;s approval
+                (selves meet), <code>/api/rooms</code> (encrypted rooms), <code>/api/intros</code> (introductions), <code>/api/self/identity</code> (the self key&apos;s address and its signed statement), <code>/api/drafts</code> (the AI self&apos;s approval
                 queue), <code>/api/disclosures</code> (proofs of a fact), <code>/api/emergency</code> (the emergency card and its openings),{" "}
                 <code>/api/agreements</code> (sealed agreements, and the verdicts on them), <code>/api/reputation</code> (the verdicts about this vault), <code>/api/packs</code> (knowledge packs), <code>/api/bundle</code> and{" "}
                 <code>/api/backups</code> (the vault&apos;s bundle and the record of each backup), <code>/api/nodes</code> (where the vault lives, and moves),{" "}

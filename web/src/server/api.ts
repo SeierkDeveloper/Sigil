@@ -15,6 +15,7 @@ import {
   isMeetBox,
   isMatchStep,
   isRoomStep,
+  isIntroStep,
   isRelayBox,
   isSealed,
   isSettingName,
@@ -172,6 +173,25 @@ import {
 import { acceptMeet, addTurn, declineMeet, invite, listMeets, meetsWaiting, removeMeet, stopMeet } from "./meets";
 import { answerMatch, declineMatch, finishMatch, inviteMatch, listMatches, matchesToFinish, removeMatch, stopMatch } from "./matches";
 import { acceptRoom, addRoomEntry, declineRoom, inviteToRoom, listRooms, openRoom, removeRoom, roomEntries, setRoomBox, withdrawInvite } from "./rooms";
+import {
+  acceptIntro,
+  answerCompare,
+  askCompare,
+  comparesToAnswer,
+  comparesToFinish,
+  declineIntro,
+  dismissIntro,
+  finishCompare,
+  getIntroCard,
+  introCandidates,
+  linkIntroRoom,
+  listIntros,
+  putIntroCard,
+  removeIntro,
+  sendIntro,
+  setIntroBox,
+  withdrawIntro,
+} from "./intros";
 import { getIdentity, publicStatement, putStatement, setSelfKey, withdrawStatement } from "./identity";
 import { createDraft, deleteDraft, listDrafts, logLesson, updateDraft } from "./work";
 import { addReceipt, deleteReceipt, listReceipts } from "./receipts";
@@ -305,6 +325,7 @@ const wallShape = z.object({ question: z.string().max(2000), answer: z.string().
 const meetBox = z.string().max(16 * 1024).refine(isMeetBox, "Expected a meet box");
 const matchStep = z.string().max(16 * 1024).refine(isMatchStep, "Expected a match step");
 const roomStep = z.string().max(4000).refine(isRoomStep, "Expected a room invite");
+const introStep = z.string().max(16 * 1024).refine(isIntroStep, "Expected an introduction step");
 const hex32 = z.string().regex(/^0x[0-9a-f]{64}$/, "Expected a 32-byte hash");
 const evmAddress = z.string().regex(/^0x[0-9a-fA-F]{40}$/, "Expected an address");
 const edSignature = z.string().regex(/^[A-Za-z0-9_-]{86}$/, "Expected a signature");
@@ -1870,6 +1891,90 @@ route("PUT", "rooms/:id/box", async (ctx, [roomId]) => {
 
 route("DELETE", "rooms/:id", (ctx, [roomId]) => {
   removeRoom(ctx.db, userOf(ctx), roomId);
+  return json({ ok: true });
+});
+
+// ---- introductions: cards compared blinded, ranked on the device, sent only with a yes from each side
+
+route("GET", "intros/card", (ctx) => json({ card: getIntroCard(ctx.db, userOf(ctx)) }));
+
+route("PUT", "intros/card", async (ctx) => {
+  const userId = userOf(ctx);
+  rateLimit(`intro-card:${userId}`, 60, 3_600_000);
+  const body = parse(z.object({ introKey: boxPublicKey, box: envelope(32 * KB), reputation: z.boolean(), open: z.boolean() }), await readJson(ctx.req, 48 * KB));
+  return json({ card: putIntroCard(ctx.db, userId, body) });
+});
+
+route("GET", "intros", (ctx) => json(listIntros(ctx.db, userOf(ctx))));
+
+route("GET", "intros/candidates", (ctx) => {
+  const userId = userOf(ctx);
+  rateLimit(`intro-look:${userId}`, 30, 3_600_000);
+  return json({ candidates: introCandidates(ctx.db, userId) });
+});
+
+route("POST", "intros/compares", async (ctx) => {
+  const userId = userOf(ctx);
+  rateLimit(`intro-compare:${userId}`, 40, 3_600_000);
+  const body = parse(z.object({ id, toKey: boxPublicKey, eph: boxPublicKey, query: introStep, box: envelope(32 * KB) }), await readJson(ctx.req, 64 * KB));
+  return json(askCompare(ctx.db, userId, body), 201);
+});
+
+route("GET", "intros/compares/waiting", (ctx) => json({ compares: comparesToAnswer(ctx.db, userOf(ctx)) }));
+
+route("GET", "intros/compares/finish", (ctx) => json({ compares: comparesToFinish(ctx.db, userOf(ctx)) }));
+
+route("POST", "intros/compares/:id/answer", async (ctx, [introId]) => {
+  const userId = userOf(ctx);
+  answerCompare(ctx.db, userId, introId, parse(z.object({ answer: introStep, box: envelope(32 * KB) }), await readJson(ctx.req, 64 * KB)));
+  return json({ ok: true });
+});
+
+route("POST", "intros/compares/:id/finish", async (ctx, [introId]) => {
+  const userId = userOf(ctx);
+  finishCompare(ctx.db, userId, introId, parse(z.object({ box: envelope(32 * KB) }), await readJson(ctx.req, 48 * KB)));
+  return json({ ok: true });
+});
+
+route("POST", "intros/:id/dismiss", (ctx, [introId]) => {
+  dismissIntro(ctx.db, userOf(ctx), introId);
+  return json({ ok: true });
+});
+
+route("POST", "intros/:id/send", async (ctx, [introId]) => {
+  const userId = userOf(ctx);
+  rateLimit(`intro-send:${userId}`, 20, 3_600_000);
+  return json({ intro: sendIntro(ctx.db, userId, introId, parse(z.object({ request: introStep, box: envelope(32 * KB) }), await readJson(ctx.req, 64 * KB))) });
+});
+
+route("POST", "intros/:id/accept", async (ctx, [introId]) => {
+  const userId = userOf(ctx);
+  return json({ intro: acceptIntro(ctx.db, userId, introId, parse(z.object({ reply: introStep, box: envelope(32 * KB) }), await readJson(ctx.req, 64 * KB))) });
+});
+
+route("POST", "intros/:id/decline", (ctx, [introId]) => {
+  declineIntro(ctx.db, userOf(ctx), introId);
+  return json({ ok: true });
+});
+
+route("POST", "intros/:id/withdraw", (ctx, [introId]) => {
+  withdrawIntro(ctx.db, userOf(ctx), introId);
+  return json({ ok: true });
+});
+
+route("PUT", "intros/:id/box", async (ctx, [introId]) => {
+  const userId = userOf(ctx);
+  setIntroBox(ctx.db, userId, introId, parse(z.object({ box: envelope(32 * KB) }), await readJson(ctx.req, 48 * KB)).box);
+  return json({ ok: true });
+});
+
+route("POST", "intros/:id/room", async (ctx, [introId]) => {
+  const userId = userOf(ctx);
+  return json({ intro: linkIntroRoom(ctx.db, userId, introId, parse(z.object({ roomId: id }), await readJson(ctx.req, 4 * KB)).roomId) });
+});
+
+route("DELETE", "intros/:id", (ctx, [introId]) => {
+  removeIntro(ctx.db, userOf(ctx), introId);
   return json({ ok: true });
 });
 

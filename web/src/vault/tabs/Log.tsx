@@ -114,6 +114,7 @@ export function LogTab() {
     if (e.kind === "capture") return appName.get(e.appId) ?? "A capture key";
     if (e.kind === "node") return e.appId === "vault" ? "Your vault" : `The node ${e.appId}`;
     if (e.kind === "backup") return e.appId === "vault" ? "Your vault, on a device" : (appName.get(e.appId) ?? "A connector");
+    if (e.kind === "meet" && e.memoryId?.startsWith("intro-")) return "Your self's introductions";
     return (
       appName.get(e.appId) ??
       (e.kind === "shared" ? "A vault you no longer share with" : e.kind === "ask" ? "A deleted ask link" : e.kind === "public" ? "A public AI self you deleted" : e.kind === "meet" ? "A conversation you removed" : "Removed app")
@@ -169,6 +170,23 @@ export function LogTab() {
     }
     if (e.kind === "approval") return step.startsWith("approved-") ? "You allowed one read of a protected folder" : "You said no to reading a protected folder";
     if (e.kind === "public") return `Your public AI self answered a visitor${e.count ? `, from ${plural(e.count, "public note")}` : ""}`;
+    if (e.kind === "meet" && step.startsWith("intro-")) {
+      if (step === "intro-on") return "You turned introductions on: your card can be compared, blinded";
+      if (step === "intro-off") return "You turned introductions off: nothing open with your card is kept";
+      if (step === "intro-card") return "You changed your introduction card; earlier comparisons were dropped";
+      if (step === "intro-asked") return "Your self asked one vault in the pool to compare cards, blinded and without your name";
+      if (step === "intro-answered") return "Your self answered a comparison, blinded; it was not told who asked, and nothing that names you was sent";
+      if (step === "intro-compared") return "Your self counted a comparison on this device; the fit stays here";
+      if (step === "intro-dismissed") return "You put a suggestion aside; the other side is never told";
+      if (step === "intro-sent") return "An introduction was sent with a yes";
+      if (step === "intro-declined") return "You said no to an introduction; the one who asked is not told";
+      if (step === "intro-withdrawn") return "An introduction was taken back before it was answered";
+      if (step === "intro-connected") return "Both said yes: the two vaults were introduced";
+      if (step === "intro-room") return "An encrypted room was opened for an introduction";
+      if (step === "intro-closed") return "An introduction you sent did not go ahead";
+      if (step === "intro-expired") return "An introduction to you ran out without an answer";
+      return "A step of an introduction";
+    }
     if (e.kind === "meet" && step.startsWith("room-")) {
       if (step === "room-opened") return "You opened an encrypted room";
       if (step === "room-invited") return "A vault was invited to an encrypted room";

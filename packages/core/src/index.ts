@@ -27,6 +27,7 @@ export * from "./score";
 export * from "./meet";
 export * from "./match";
 export * from "./room";
+export * from "./introduce";
 export * from "./publicself";
 export * from "./sync/index";
 export * from "./identity";
