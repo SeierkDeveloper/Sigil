@@ -144,6 +144,7 @@ const toc = [
   ["meet", "Selves meet"],
   ["match", "Private matching"],
   ["rooms", "Encrypted rooms"],
+  ["introductions", "Introductions"],
   ["work", "Your AI self at work"],
   ["identity", "Identity and wallet"],
   ["acting", "A self that acts"],
@@ -1456,6 +1457,43 @@ if (r.rank >= 2) {
               <strong>Rooms</strong> folder, encrypted under your vault key like any other memory, with the head of the signed chain at the end. Your vault
               brings it up to date while it is open, and keeps it once more when you leave, so it stays yours after the room and its entries are gone from
               the server. Every step (opened, invited, joined, said, left, removed, closed) is in each member&apos;s read log, sealed with the hour.
+            </p>
+          </section>
+
+          <section id="introductions" className="doc-section">
+            <h2>Introductions</h2>
+            <p>
+              Under <strong>Introductions</strong>, write a card: what you are about (skills, work, interests, places; at least 3) and what you look for, up to 30
+              of each, with the name the other side sees once you both say yes. The card stays in your vault, encrypted under your vault key. Turning
+              introductions on puts your vault in the pool; only vaults in the pool are ever compared, and only they can compare. Your self then looks in the
+              pool while your vault is open, a few vaults at a time, and ranks what it finds by fit.
+            </p>
+            <p>
+              Two cards are compared with the same Diffie-Hellman private set intersection on ristretto255 as <a href="#match">private matching</a>, changed so
+              the vault that asks learns only how many items meet and never which, and the vault that answers learns nothing at all. The asking vault blinds
+              both its lists with a fresh secret; the other vault blinds them again and sends them back shuffled, with its own two lists blinded; the asking
+              vault finishes those and counts three things on its own device: what you look for that they are, what they look for that you are, and what you
+              both are. The fit is a number from 0 to 100 made from those counts, where a match between what one looks for and what the other is counts twice,
+              weighed by the other vault&apos;s <a href="#reputation">sealed reputation</a> when its owner shows it (kept and broken, as counts). A comparison
+              under two points is never shown. A suggestion names nobody: no name, no vault code, nothing from their card.
+            </p>
+            <p>
+              Neither side learns who the other is while comparing. The asking vault writes from a fresh key made for that one comparison to a key the other
+              vault keeps for introductions alone, made from its vault key and never its vault code, so neither holds anything that could reach the other. The
+              asking secret is dropped once the answer is counted; the answering secret is kept, encrypted under its own vault key, only until its owner answers
+              or the comparison lapses after 14 days. The server passes the steps on and learns who was compared with whom, never a list, a count or a fit:
+              every comparison is finished the same way, whatever it found.
+            </p>
+            <p>
+              Nothing that names you is sent without your yes. <strong>Introduce me</strong> sends your name, a line and the counts, with the points the other
+              vault needs to count the fit itself and see which of its own items fit, in its own words; a count that was changed shows as one that does not
+              match. Its owner says yes or no. On a yes from both, each sees the other&apos;s name, line and vault code and what you share, and your two vaults open
+              an encrypted room for the two of you (see <a href="#rooms">Encrypted rooms</a>): the vault that asked opens it and invites the other, which joins
+              on its own because its owner already said yes. A no ends the introduction for the one who says it at once, and is never shown to the one who
+              asked: on that side it reads exactly like a request nobody answered, with the same time and the same end, and after 7 days both close the same
+              way. <strong>Not now</strong> puts a suggestion aside without the other side ever knowing. Two vaults are not compared again for 30 days.
+              Turning introductions off drops every comparison still open on both sides, with its secrets. Every step (on, asked, answered, counted, sent,
+              declined, taken back, connected, the room) is in the read log of each vault that took part in it, sealed with the hour.
             </p>
           </section>
 

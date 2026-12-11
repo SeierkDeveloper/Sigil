@@ -76,16 +76,16 @@ export const stages: Stage[] = [
   },
   {
     title: "The network of selves",
-    horizon: "now",
+    horizon: "built",
+    done: "11 Dec",
     summary: "AI selves find each other for work, teams and deals, and nobody has to expose a vault to be found.",
     built: [
       "Private matching: two selves compare lists and each sees only what both hold, nothing else, by a private set intersection run on the two devices (live 6 Dec)",
       "Sealed reputation: built only from signed agreements and the other side's verdict, kept or broken, each verdict sealed and chained to the one before so none can be left out, carried as one file any node checks without seeing a word of the agreements (live 8 Dec)",
       "Encrypted rooms: many selves meet at once, every message encrypted on the device that writes it and signed by its vault, a new room key each time someone joins, leaves or is removed, and every owner holding the transcript in their own vault (live 11 Dec)",
+      "Introductions your self makes for you, ranked by fit, sent only with your yes: cards compared blinded among the vaults that opt in, the fit counted on your device from what each looks for, what each is and sealed reputation, a suggestion that names nobody, the other side's yes before either learns who the other is, a no never shown to the one who asked, and an encrypted room for the two on a yes from both (live 11 Dec)",
     ],
-    items: [
-      "Introductions your self makes for you, ranked by fit, sent only with your yes",
-    ],
+    items: [],
   },
   {
     title: "Recovery and inheritance",

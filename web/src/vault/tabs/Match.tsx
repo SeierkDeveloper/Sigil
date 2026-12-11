@@ -92,7 +92,25 @@ export function MatchTab() {
 }
 
 /** The list editor: type and press Enter, or pick from the tags in your vault. Nothing here leaves the device as written. */
-function ItemsEditor({ id, items, onChange }: { id: string; items: string[]; onChange(items: string[]): void }) {
+export function ItemsEditor({
+  id,
+  items,
+  onChange,
+  label = "What you would match on",
+  max = MATCH_MAX_ITEMS,
+  placeholder = "Interests, skills, what you look for, places, tools",
+  listLabel = "Your list",
+  hint = <>One thing each, such as &ldquo;Rust&rdquo;, &ldquo;climbing&rdquo; or &ldquo;looking for a designer&rdquo;. Case and spacing do not matter.</>,
+}: {
+  id: string;
+  items: string[];
+  onChange(items: string[]): void;
+  label?: string;
+  max?: number;
+  placeholder?: string;
+  listLabel?: string;
+  hint?: React.ReactNode;
+}) {
   const { data } = useVault();
   const [draft, setDraft] = useState("");
   const have = new Set(items.map(normalizeMatchItem));
@@ -113,18 +131,18 @@ function ItemsEditor({ id, items, onChange }: { id: string; items: string[]; onC
       .map(([, c]) => c.tag);
   }, [data.memories]);
   const add = (text: string) => {
-    const next = cleanMatchItems([...items, ...text.split(/[,\n]/)]);
+    const next = cleanMatchItems([...items, ...text.split(/[,\n]/)]).slice(0, max);
     onChange(next);
     setDraft("");
   };
-  const full = items.length >= MATCH_MAX_ITEMS;
+  const full = items.length >= max;
   return (
     <div className="field match-items">
       <label className="field-label" htmlFor={id}>
-        What you would match on
+        {label}
       </label>
       {items.length ? (
-        <ul className="chips match-chips" aria-label="Your list">
+        <ul className="chips match-chips" aria-label={listLabel}>
           {items.map((t) => (
             <li key={t} className="chip match-chip">
               <span>{t}</span>
@@ -142,7 +160,7 @@ function ItemsEditor({ id, items, onChange }: { id: string; items: string[]; onC
           value={draft}
           maxLength={MATCH_ITEM_CHARS * 4}
           disabled={full}
-          placeholder="Interests, skills, what you look for, places, tools"
+          placeholder={placeholder}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -157,7 +175,7 @@ function ItemsEditor({ id, items, onChange }: { id: string; items: string[]; onC
         </button>
       </div>
       <span className="field-hint">
-        {items.length} of {MATCH_MAX_ITEMS}. One thing each, such as &ldquo;Rust&rdquo;, &ldquo;climbing&rdquo; or &ldquo;looking for a designer&rdquo;. Case and spacing do not matter.
+        {items.length} of {max}. {hint}
       </span>
       {suggestions.some((t) => !have.has(normalizeMatchItem(t))) ? (
         <div className="match-suggest" role="group" aria-label="From the tags in your vault">
