@@ -10,6 +10,20 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-12",
+    title: "Moth, private models below list price",
+    area: "AI self",
+    summary:
+      "Moth is now a model choice next to Anthropic, OpenAI and Raeto. One Moth key reaches Claude, GPT, Gemini, Grok, Kimi, DeepSeek and more below list price, Moth removes who is asking before any model sees the call, and every answer under Ask shows what it cost.",
+    items: [
+      "Choose Moth under AI self, Model, and paste a Moth key. Ask, the AI self, briefs, drafts and apps that answer as you all write through it",
+      "claude-sonnet-5.5 by default, with Claude, GPT, Gemini, Grok, Kimi and DeepSeek models suggested in the model box, or any chat model Moth lists",
+      "Each Ask answer shows the model and the cost Moth charged for it",
+      "Get a key and top it up with USDG on Robinhood Chain at console.runmoth.ai. When the credit is used up Ask says so in plain words",
+      "Same privacy as any key: encrypted in your vault and called from your browser straight to Moth, never through Sigil's server",
+    ],
+  },
+  {
     date: "2026-12-11",
     title: "Introductions your self makes for you, sent only with your yes",
     area: "AI self",

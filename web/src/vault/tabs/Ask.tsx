@@ -267,8 +267,8 @@ export function AskTab() {
           <span>
             {semantic.status.state === "ready" ? "Searched by words and by meaning on this device" : "Searched by words on this device"}
             {useModel && data.model
-              ? data.model.provider === "raeto"
-                ? `, written through Raeto (${data.model.model}) with your own key`
+              ? data.model.provider === "raeto" || data.model.provider === "moth"
+                ? `, written through ${data.model.provider === "moth" ? "Moth" : "Raeto"} (${data.model.model}) with your own key`
                 : `, written by ${data.model.model} with your own key`
               : ""}
             {useModel && !data.model
@@ -399,7 +399,7 @@ function Result({
   const meta =
     answer.kind === "answer"
       ? answer.route
-        ? `Written by ${answer.route.model} through Raeto${answer.route.costUsd !== null ? `, ${usd(answer.route.costUsd)}` : ""}, from ${plural(answer.sources.length, "memory", "memories")}`
+        ? `Written by ${answer.route.model} through ${answer.route.via ?? "Raeto"}${answer.route.costUsd !== null ? `, ${usd(answer.route.costUsd)}` : ""}, from ${plural(answer.sources.length, "memory", "memories")}`
         : answer.model === holderOps.INCLUDED_MODEL
           ? `Written with an included answer from ${plural(answer.sources.length, "memory", "memories")}`
           : `Written by ${answer.model} from ${plural(answer.sources.length, "memory", "memories")}`
