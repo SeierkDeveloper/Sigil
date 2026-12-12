@@ -116,6 +116,7 @@ const toc = [
   ["tools", "Tools"],
   ["ai-self", "Your AI self"],
   ["raeto", "Raeto: every model, one key"],
+  ["moth", "Moth, private models below list price"],
   ["local", "Local mode: a model on your machine"],
   ["holder", "Holder tiers"],
   ["pass", "Sigil Pass"],
@@ -663,6 +664,38 @@ if (r.rank >= 2) {
               </li>
               <li>
                 <strong>When the balance runs out,</strong> Ask says so. Top it up at raeto.cc, or switch Ask to Memories only, which needs no model.
+              </li>
+            </ul>
+          </section>
+
+          <section id="moth" className="doc-section">
+            <h2>Moth, private models below list price</h2>
+            <p>
+              <a href="https://runmoth.ai" target="_blank" rel="noopener noreferrer">
+                Moth
+              </a>{" "}
+              is private inference below list price. One key reaches Claude, GPT, Gemini, Grok, Kimi, DeepSeek and more, topped up with USDG on Robinhood
+              Chain. Choose Moth under AI self, Model, paste a Moth key, and Ask, your AI self, briefs, drafts and apps that answer as you all write through it.
+            </p>
+            <ul>
+              <li>
+                <strong>Pick the model.</strong> <code>claude-sonnet-5.5</code> is the default. The model box suggests Claude, GPT, Gemini, Grok, Kimi and
+                DeepSeek models, and any chat model id Moth lists works too.
+              </li>
+              <li>
+                <strong>The model never sees who is asking.</strong> Moth removes who you are before the request reaches any model.
+              </li>
+              <li>
+                <strong>Every answer says what it cost.</strong> An answer under Ask shows the model and the cost Moth charged for it.
+              </li>
+              <li>
+                <strong>Same privacy as any key.</strong> The key is encrypted in your vault, and the call goes from your browser straight to Moth.
+                Sigil&apos;s server never sees the key, the question or the answer. Memories reach Moth only when an answer needs them, after the immune
+                system has checked them, exactly as with any other provider.
+              </li>
+              <li>
+                <strong>Get a key</strong> in the Moth console at console.runmoth.ai by signing in with a wallet on Robinhood Chain. When the credit runs out
+                Ask says so. Top it up there, or switch Ask to Memories only, which needs no model.
               </li>
             </ul>
           </section>

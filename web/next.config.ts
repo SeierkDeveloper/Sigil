@@ -71,7 +71,7 @@ const csp = [
   "img-src 'self' data: blob:",
   "font-src 'self'",
   // A model on the owner's own machine (local mode) answers on localhost only.
-  `connect-src 'self' https://api.anthropic.com https://api.openai.com https://api.raeto.cc http://localhost:* http://127.0.0.1:* https://api.github.com ${SYNC_ORIGINS.join(" ")} ${backupOrigins}${chainRead}${identityRead}${isProd ? "" : " ws: wss:"}`,
+  `connect-src 'self' https://api.anthropic.com https://api.openai.com https://api.raeto.cc https://api.runmoth.ai http://localhost:* http://127.0.0.1:* https://api.github.com ${SYNC_ORIGINS.join(" ")} ${backupOrigins}${chainRead}${identityRead}${isProd ? "" : " ws: wss:"}`,
   "media-src 'self' blob:",
   "manifest-src 'self'",
   "frame-ancestors 'none'",

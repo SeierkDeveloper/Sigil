@@ -11,6 +11,7 @@ import {
   LOCAL_DEFAULT_URL,
   LOCAL_PRESETS,
   maskKey,
+  MOTH_MODELS,
   PROVIDER_NAMES,
   RAETO_MODELS,
   splitList,
@@ -24,7 +25,7 @@ import * as holderOps from "../holderOps";
 import type { AskLinkView } from "../ops";
 import { errorText, useVault } from "../context";
 import { reportCaught } from "../immuneOps";
-import { ChatGptIcon, ClaudeIcon, DeviceIcon, RaetoIcon } from "@/components/icons";
+import { ChatGptIcon, ClaudeIcon, DeviceIcon, MothIcon, RaetoIcon } from "@/components/icons";
 import { AppMark } from "../marks";
 import { Band, CopyButton, Empty, Notice, PlateHead, Quiet } from "../ui";
 import { PublicSelfSection } from "./PublicSelf";
@@ -165,7 +166,7 @@ function ModelSection() {
         <>
           <div className="self-model">
             <span className="mark" aria-hidden="true">
-              {data.model.provider === "openai" ? <ChatGptIcon /> : data.model.provider === "raeto" ? <RaetoIcon /> : data.model.provider === "local" ? <DeviceIcon /> : <ClaudeIcon />}
+              {data.model.provider === "openai" ? <ChatGptIcon /> : data.model.provider === "raeto" ? <RaetoIcon /> : data.model.provider === "moth" ? <MothIcon /> : data.model.provider === "local" ? <DeviceIcon /> : <ClaudeIcon />}
             </span>
             <p className="self-model-line">
               {data.model.provider === "local" ? (
@@ -223,6 +224,7 @@ function ModelSection() {
                 <option value="anthropic">Anthropic</option>
                 <option value="openai">OpenAI</option>
                 <option value="raeto">Raeto (400+ models, one key)</option>
+                <option value="moth">Moth (private, below list price)</option>
                 <option value="local">Your own machine (Ollama, LM Studio)</option>
               </select>
             </div>
@@ -237,11 +239,18 @@ function ModelSection() {
                 onChange={(e) => setModel(e.target.value)}
                 autoComplete="off"
                 spellCheck={false}
-                list={provider === "raeto" ? "self-raeto-models" : undefined}
+                list={provider === "raeto" ? "self-raeto-models" : provider === "moth" ? "self-moth-models" : undefined}
               />
               {provider === "raeto" ? (
                 <datalist id="self-raeto-models">
                   {RAETO_MODELS.map((m) => (
+                    <option key={m} value={m} />
+                  ))}
+                </datalist>
+              ) : null}
+              {provider === "moth" ? (
+                <datalist id="self-moth-models">
+                  {MOTH_MODELS.map((m) => (
                     <option key={m} value={m} />
                   ))}
                 </datalist>
@@ -256,6 +265,19 @@ function ModelSection() {
                 answer shows which model wrote it and what it cost. Get a key and top it up with USDG or a card at{" "}
                 <a href="https://raeto.cc" target="_blank" rel="noopener noreferrer">
                   raeto.cc
+                </a>
+                .
+              </span>
+            </p>
+          ) : null}
+          {provider === "moth" ? (
+            <p className="device-line" data-testid="moth-note">
+              <MothIcon />
+              <span>
+                Moth is private inference below list price. One key reaches Claude, GPT, Gemini, Grok, Kimi, DeepSeek and more, and Moth removes who is
+                asking before any model sees the call. Every answer shows what it cost. Get a key and top it up with USDG on Robinhood Chain at{" "}
+                <a href="https://console.runmoth.ai/console/keys/" target="_blank" rel="noopener noreferrer">
+                  console.runmoth.ai
                 </a>
                 .
               </span>

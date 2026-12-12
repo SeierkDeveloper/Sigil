@@ -105,16 +105,16 @@ describe("Raeto, one key for every model", () => {
     expect(p.calls[0].headers.get("authorization")).toBe(`Bearer ${RKEY}`);
     expect(p.calls[0].body).toMatchObject({ model: "raeto/auto", max_tokens: 500, messages: [{ role: "system", content: "Be brief." }, { role: "user", content: "Hi" }] });
     expect(p.calls[0].body.max_completion_tokens).toBeUndefined();
-    expect(caller.lastRoute).toEqual({ model: "deepseek/deepseek-v4", costUsd: 0.000412 });
+    expect(caller.lastRoute).toEqual({ model: "deepseek/deepseek-v4", costUsd: 0.000412, via: "Raeto" });
   });
 
   it("falls back to the body, then to the model asked, when headers are missing", async () => {
     const fromBody = createModelCaller({ provider: "raeto", model: "raeto/auto", apiKey: RKEY }, { fetch: raeto(200, { ...reply("ok"), raeto: { model: "qwen/qwen3", cost_usd: 0.0002 } }).fetch });
     await fromBody.complete({ system: "s", messages: [{ role: "user", content: "q" }] });
-    expect(fromBody.lastRoute).toEqual({ model: "qwen/qwen3", costUsd: 0.0002 });
+    expect(fromBody.lastRoute).toEqual({ model: "qwen/qwen3", costUsd: 0.0002, via: "Raeto" });
     const bare = createModelCaller({ provider: "raeto", model: "raeto/auto:cheap", apiKey: RKEY }, { fetch: raeto(200, reply("ok")).fetch });
     await bare.complete({ system: "s", messages: [{ role: "user", content: "q" }] });
-    expect(bare.lastRoute).toEqual({ model: "raeto/auto:cheap", costUsd: null });
+    expect(bare.lastRoute).toEqual({ model: "raeto/auto:cheap", costUsd: null, via: "Raeto" });
   });
 
   it("says plainly when the Raeto balance is used up or the key is wrong", async () => {
@@ -134,5 +134,49 @@ describe("Raeto, one key for every model", () => {
     const caller = createModelCaller({ provider: "openai", model: "gpt-5", apiKey: "sk-test-0123456789abcdef" }, { fetch: raeto(200, reply("ok"), { "x-raeto-model": "nope" }).fetch });
     await caller.complete({ system: "s", messages: [{ role: "user", content: "q" }] });
     expect(caller.lastRoute ?? null).toBeNull();
+  });
+});
+
+describe("Moth, private inference with one key", () => {
+  const MKEY = "moth_test_0123456789abcdef";
+  function moth(status: number, body: unknown, headers: Record<string, string> = {}) {
+    const calls: { url: string; headers: Headers; body: Record<string, unknown> }[] = [];
+    const fetch = async (input: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(input), headers: new Headers(init?.headers), body: JSON.parse(String(init?.body ?? "{}")) });
+      return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+    };
+    return { calls, fetch };
+  }
+  const reply = (text: string) => ({ choices: [{ message: { role: "assistant", content: text } }] });
+
+  it("calls Moth with the owner's key and reads what the answer cost", async () => {
+    const p = moth(200, reply("Hello through Moth."), { "moth-charged-micros": "18" });
+    const caller = createModelCaller({ provider: "moth", model: "gemini-3.8-flash", apiKey: MKEY }, { fetch: p.fetch });
+    const text = await caller.complete({ system: "Be brief.", messages: [{ role: "user", content: "Hi" }], maxTokens: 500 });
+    expect(text).toBe("Hello through Moth.");
+    expect(p.calls[0].url).toBe("https://api.runmoth.ai/v1/chat/completions");
+    expect(p.calls[0].headers.get("authorization")).toBe(`Bearer ${MKEY}`);
+    expect(p.calls[0].body).toMatchObject({ model: "gemini-3.8-flash", max_tokens: 500, messages: [{ role: "system", content: "Be brief." }, { role: "user", content: "Hi" }] });
+    expect(caller.lastRoute).toEqual({ model: "gemini-3.8-flash", costUsd: 0.000018, via: "Moth" });
+  });
+
+  it("keeps the model when Moth sends no cost", async () => {
+    const caller = createModelCaller({ provider: "moth", model: "kimi-k3", apiKey: MKEY }, { fetch: moth(200, reply("ok")).fetch });
+    await caller.complete({ system: "s", messages: [{ role: "user", content: "q" }] });
+    expect(caller.lastRoute).toEqual({ model: "kimi-k3", costUsd: null, via: "Moth" });
+  });
+
+  it("says plainly when the Moth credit is used up or the key is wrong", async () => {
+    const run = (status: number) =>
+      createModelCaller({ provider: "moth", model: "claude-sonnet-5.5", apiKey: MKEY }, { fetch: moth(status, { error: { type: "insufficient_credit", message: "x" } }).fetch }).complete({ system: "s", messages: [{ role: "user", content: "q" }] });
+    await expect(run(402)).rejects.toMatchObject({ code: "balance" });
+    await expect(run(401)).rejects.toMatchObject({ code: "auth" });
+    await expect(run(429)).rejects.toMatchObject({ code: "rate" });
+  });
+
+  it("keeps Moth settings and defaults to Claude Sonnet 5.5", () => {
+    expect(cleanModelSettings({ provider: "moth", apiKey: ` ${MKEY} ` })).toEqual({ provider: "moth", model: "claude-sonnet-5.5", apiKey: MKEY });
+    expect(cleanModelSettings({ provider: "moth", model: "grok-4.7", apiKey: MKEY })?.model).toBe("grok-4.7");
+    expect(cleanModelSettings({ provider: "moth", apiKey: "" })).toBeNull();
   });
 });
