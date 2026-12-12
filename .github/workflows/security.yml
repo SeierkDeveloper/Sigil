@@ -27,12 +27,12 @@ jobs:
       matrix:
         language: [javascript-typescript, actions]
     steps:
-      - uses: actions/checkout@v4
-      - uses: github/codeql-action/init@v3
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
           queries: security-extended
-      - uses: github/codeql-action/analyze@v3
+      - uses: github/codeql-action/analyze@v4
 
   slither:
     # Each of Sigil's own contracts on its own. The zero-knowledge verifiers in contracts/src/zk are
@@ -48,8 +48,8 @@ jobs:
       matrix:
         contract: [SigilSelfWallet, SigilSelfRegistry, SigilSeal]
     steps:
-      - uses: actions/checkout@v4
-      - uses: crytic/slither-action@v0.4.1
+      - uses: actions/checkout@v7
+      - uses: crytic/slither-action@v0.4.2
         id: slither
         with:
           target: contracts/src/${{ matrix.contract }}.sol
@@ -57,7 +57,7 @@ jobs:
           slither-args: --compile-force-framework solc --solc-args "--optimize --optimize-runs 10000"
           fail-on: none
           sarif: results.sarif
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: ${{ steps.slither.outputs.sarif }}
           category: slither-${{ matrix.contract }}
@@ -67,10 +67,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -79,8 +79,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       - name: npm audit (production dependencies, high and critical)
@@ -91,7 +91,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/dependency-review-action@v4
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: high
