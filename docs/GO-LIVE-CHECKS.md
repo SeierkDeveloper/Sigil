@@ -5,7 +5,7 @@ Everything below was built and tested against stand-ins: recorded provider answe
 The scripts are in `scripts/live-checks/`. They read what they need from the environment, or ask for it on the terminal without showing what you type. They print secrets only as their length. They never run in `npm test` or in CI (they refuse to when `CI` is set). Run them from the repository root after `npm install` and `npm run build`.
 
 ```
-node scripts/live-checks/run.mjs <health|oauth-google|oauth-slack|storage|connector|speech-model|capture>
+node scripts/live-checks/run.mjs <health|oauth-google|oauth-slack|storage|connector|speech-model|capture|seal-signature>
 sh scripts/live-checks/docker.sh
 sh scripts/live-checks/contracts.sh
 ```
@@ -139,3 +139,9 @@ Tested against a stand-in for the Bot API (`e2e/telegram/fakeBotApi.ts`); no tes
 5. With Telegram Premium, connect the bot under Settings, Business, Chatbots, with the right to reply, and have someone write to you: a draft arrives, and Send delivers it in your own chat.
 6. Add the bot to a test group, turn group privacy off in @BotFather, and try `/catchup`.
 7. Send `/lockdown` from a test vault and check that its apps stop working and its sessions end.
+
+## 14. A seal's post-quantum signature
+
+**Script:** `run.mjs seal-signature` with `SIGIL_URL`, and optionally `SIGIL_SEAL_HOUR` (when unset, the newest seal that is both anchored and signed) and `SIGIL_SEAL_PUBLIC_KEY` (the SLH-DSA public key you hold; the check then fails if the node shows another one). It reads the key and the seal's `pqSignature` from `/api/seals`, and only reads: no key, no transaction. The read address comes from `/api/seals` when `SIGIL_CHAIN_READ_RPC` is set on the node, otherwise give `SIGIL_CHAIN_RPC`. For a result that does not rely on the node, set `SIGIL_SEAL_PUBLIC_KEY` and point `SIGIL_CHAIN_RPC` at a Robinhood Chain RPC you choose.
+
+The script reads the seal's root and leaves from SigilSeal, compares them with the node's, rebuilds the signed message (chain id, SigilSeal address, hour, root and leaves, 96 bytes) and calls `verify` with the context `sigil/seal/v1` on Mortise's SlhDsaVerifier (`0x69f2f5a002ACF42e49c2e3A785576ba1c4A6A4b3` on Robinhood Chain, chain 4663). That contract has no owner and no storage, so nobody can change what it accepts. Expected: `PASS public key` (only with `SIGIL_SEAL_PUBLIC_KEY`), `PASS seal on chain`, `PASS the node shows the same root and leaves`, `PASS signature`, and `PASS control` (the same signature over the message with one bit changed is rejected).
