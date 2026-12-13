@@ -3,7 +3,7 @@
 //
 //   node scripts/live-checks/run.mjs <check> [options]
 //
-// Checks: health, oauth-google, oauth-slack, storage, connector, speech-model, capture.
+// Checks: health, oauth-google, oauth-slack, storage, connector, speech-model, capture, seal-signature.
 // Each reads what it needs from the environment, or asks for it on the terminal
 // without echoing it. No check prints a secret: tokens and keys show as their
 // length only. These scripts are never run by npm test or CI. See docs/GO-LIVE-CHECKS.md.
@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const CHECKS = ["health", "oauth-google", "oauth-slack", "storage", "connector", "speech-model", "capture"];
+const CHECKS = ["health", "oauth-google", "oauth-slack", "storage", "connector", "speech-model", "capture", "seal-signature"];
 const name = process.argv[2];
 if (!CHECKS.includes(name)) {
   process.stderr.write(`Usage: node scripts/live-checks/run.mjs <${CHECKS.join("|")}>\n`);
