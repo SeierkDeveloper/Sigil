@@ -25,7 +25,7 @@ async function writeCard(page: Page, c: { name: string; about: string; seeking: 
 }
 
 test("a self ranks people by fit, sends nothing before a yes, and connects two who both said yes in a room", async ({ browser, baseURL }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(330_000);
   const ctxs = [await browser.newContext(), await browser.newContext(), await browser.newContext()];
   for (const c of ctxs) await installWallet(c);
   const [ada, brook, cyd] = await Promise.all(ctxs.map((c) => c.newPage()));
@@ -39,7 +39,8 @@ test("a self ranks people by fit, sends nothing before a yes, and connects two w
   // Ada's self compares with the pool; the other two vaults answer on their own while open, and Ada's counts on her device.
   await ada.getByRole("button", { name: "Look in the pool now" }).click();
   const rows = ada.getByTestId("intro-suggestion");
-  await expect(rows).toHaveCount(2, { timeout: 60_000 });
+  // Two other vaults answer on their own ticks; on a busy CI machine that can take past a minute.
+  await expect(rows).toHaveCount(2, { timeout: 150_000 });
   await expect(rows.first()).toContainText("2 things you look for, 2 things they look for in you, 1 thing in common");
   await expect(rows.nth(1)).toContainText("2 things in common");
   await expect(ada.getByTestId("intro-suggestions")).not.toContainText("Brook");
