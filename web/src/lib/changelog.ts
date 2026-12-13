@@ -11,6 +11,20 @@ export interface Release {
 export const releases: Release[] = [
   {
     date: "2026-12-13",
+    title: "Seal signatures hardened after Mortise's review",
+    area: "Seals",
+    summary:
+      "Mortise reviewed the post-quantum seal signing and sent a live check for it. Five changes follow from that review: only seals already on chain are signed, the key is checked before it signs, the list of seals is light again, each signature keeps its key and message, and the public key is pinned outside the site.",
+    items: [
+      "A seal is signed only once it is anchored in SigilSeal, so no root is ever signed before it is on chain",
+      "The signing key is checked at start: rebuilt from its seeds, its public key must be the expected one. A key that is not signs nothing and says so in the log; sealing and anchoring go on",
+      "/api/seals leaves the signatures out unless asked for with signatures=on, and says signed on each seal. /api/seals/<hour> still gives the signature. The seal lists have a rate limit",
+      "Each signature is kept with the public key and the 96-byte message it was made with, and /api/seals/<hour> gives both, so an old signature stays checkable after a key change or a contract move",
+      "The public key is pinned in the README and the docs, with Mortise's live check, run.mjs seal-signature, to check a seal against the chain without relying on the site",
+    ],
+  },
+  {
+    date: "2026-12-13",
     title: "Every seal signed with a post-quantum key",
     area: "Seals",
     summary:

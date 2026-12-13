@@ -61,7 +61,7 @@ async function sources() {
   let chain: ChainInfo | null = null;
   let period = 3600;
   try {
-    const r = await fetch("/api/seals?limit=1&signatures=off", { cache: "no-store" });
+    const r = await fetch("/api/seals?limit=1", { cache: "no-store" });
     if (r.ok) {
       const body = (await r.json()) as { chain?: ChainInfo | null; periodSeconds?: number };
       chain = body.chain ?? null;
