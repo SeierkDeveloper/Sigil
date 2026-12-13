@@ -11,6 +11,24 @@ export interface Release {
 export const releases: Release[] = [
   {
     date: "2026-12-13",
+    title: "Recovery through people you trust",
+    area: "Vault",
+    summary:
+      "Under Recovery you name five people. Your browser makes a recovery secret, splits it into five pieces and seals one to each of them. Any three bring your vault back on a new device. Two hold nothing that opens it, and Sigil holds only sealed pieces. The first part of Recovery and inheritance.",
+    items: [
+      "The secret is split with Shamir's secret sharing over GF(256), with the shamir-secret-sharing library the legacy plan already uses. Three of five is what the vault offers; two of three, or another number of three to nine people, is yours to choose, and never one person alone",
+      "A person with a vault gets their piece sealed to their vault key, named by vault code and fingerprint. A person without a vault gets a link and a 20-character code that you hand over yourself: the piece is encrypted under a key stretched from the code with scrypt, and the code is never sent",
+      "Every piece carries a SHA-256 commitment for each of the five. A piece that was changed is named and left out before anything is combined",
+      "To recover, a new device at /vault/recover makes a one-time key and shows a request with a fingerprint. Each person compares the fingerprint with you and sends their piece, sealed again to that device and that request alone",
+      "With three pieces the device rebuilds the secret, signs in with a token made from it, and opens the vault key from a recovery slot the server kept encrypted under a key from the secret. With two it gets nothing",
+      "Right after, the vault rotates: a new recovery phrase replaces the old one and the pieces are dealt again with a new secret, so the pieces just used and the old slot open nothing",
+      "Take a person out or put another in and the pieces are dealt again the same way. A code handed over before keeps working for the new piece; the person taken out holds a piece of nothing",
+      "A request closes after seven days, when you close it from your vault, or when the pieces are dealt again. The server stores sealed pieces, the encrypted slot, hashes of tokens and the state of a request, and can open none of them",
+      "Every step is written to your read log and sealed with it: the deal, each person's piece sent, a request closed, the vault opened. A person with a vault reads in their own log that they were named, sent a piece, or hold one no longer",
+    ],
+  },
+  {
+    date: "2026-12-13",
     title: "Seal signatures hardened after Mortise's review",
     area: "Seals",
     summary:

@@ -12,6 +12,21 @@ import { Empty, Notice, Spinner } from "../ui";
 
 type Verify = { state: "checking" } | ops.VerifyResult;
 
+const RECOVERY_STEPS: Record<string, string> = {
+  dealt: "You dealt the pieces of your recovery secret to the people you trust",
+  "dealt-again": "You dealt the pieces again with a new recovery secret; the pieces from before fit nothing",
+  ended: "You ended recovery through people; every piece was deleted",
+  removed: "A person was taken out of your recovery and holds a piece of nothing",
+  asked: "A device asked to recover your vault, and a first trusted person answered",
+  yes: "A trusted person sent their piece, sealed to the device that asked",
+  cancelled: "You closed a recovery request; what had come back for it was deleted",
+  withdrawn: "The device that asked took its recovery request back",
+  opened: "Your vault was opened with the rebuilt recovery secret",
+  named: "Someone named you as a trusted person and dealt you a piece of their recovery",
+  released: "A piece you held for someone's recovery was taken back",
+  gave: "You sent your piece of someone's recovery, sealed to their new device",
+};
+
 const LEGACY_STEPS: Record<string, string> = {
   made: "You made a legacy plan",
   changed: "You sealed your legacy plan again, with a new legacy key",
@@ -106,6 +121,7 @@ export function LogTab() {
   );
   const people = useMemo(() => new Map((data.legacy.record?.people ?? []).map((p) => [p.id, p.label] as const)), [data.legacy.record]);
   const whoDid = (e: ops.LogEntryView) => {
+    if (e.kind === "legacy" && e.memoryId?.startsWith("recovery-")) return "Recovery through people";
     if (e.kind === "legacy") return e.appId === "legacy" || e.appId === data.legacy.plan?.id ? "Your legacy plan" : (people.get(e.appId) ?? "A trusted person from an earlier plan");
     if (e.kind === "device") return "Your devices";
     if (e.kind === "emergency") return appName.get(e.appId) ?? "An earlier emergency card";
@@ -136,6 +152,10 @@ export function LogTab() {
 
   const describe = (e: ops.LogEntryView) => {
     const step = e.memoryId ?? "";
+    if (e.kind === "legacy" && step.startsWith("recovery-")) {
+      const text = RECOVERY_STEPS[step.slice(9)] ?? "A step of recovery through people";
+      return step === "recovery-yes" && e.count ? `${text} (${e.count} so far)` : text;
+    }
     if (e.kind === "legacy") {
       if (step.startsWith("ask-")) return `Your AI self answered a question in legacy mode${e.count ? `, from ${plural(e.count, "memory", "memories")}` : ""}`;
       return LEGACY_STEPS[step] ?? "A step of your legacy plan";

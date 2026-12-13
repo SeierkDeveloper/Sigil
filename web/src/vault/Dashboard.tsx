@@ -22,6 +22,7 @@ import { ProfileTab } from "./tabs/Profile";
 import { SelfTab } from "./tabs/Self";
 import { ReviewTab } from "./tabs/Review";
 import { LegacyTab } from "./tabs/Legacy";
+import { RecoveryTab } from "./tabs/Recovery";
 import { DevicesTab } from "./tabs/Devices";
 import { AgentsTab } from "./tabs/Agents";
 import { ProofTab } from "./tabs/Proof";
@@ -115,6 +116,7 @@ const TAB_GROUPS: { label: string; tabs: { id: TabId; label: string }[] }[] = [
       { id: "packs", label: "Packs" },
       { id: "shared", label: "Shared memory" },
       { id: "legacy", label: "Legacy" },
+      { id: "recovery", label: "Recovery" },
       { id: "agreements", label: "Agreements" },
       { id: "emergency", label: "Emergency" },
     ],
@@ -595,6 +597,7 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
           {tab === "agents" ? <AgentsTab /> : null}
           {tab === "devices" ? <DevicesTab /> : null}
           {tab === "legacy" ? <LegacyTab /> : null}
+          {tab === "recovery" ? <RecoveryTab /> : null}
           {tab === "proof" ? <ProofTab /> : null}
           {tab === "emergency" ? <EmergencyTab /> : null}
           {tab === "packs" ? <PacksTab /> : null}

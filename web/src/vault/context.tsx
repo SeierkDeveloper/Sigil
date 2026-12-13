@@ -59,6 +59,7 @@ export type TabId =
   | "agents"
   | "devices"
   | "legacy"
+  | "recovery"
   | "proof"
   | "emergency"
   | "packs"
@@ -92,7 +93,7 @@ export function errorText(err: unknown): string {
   if (!(err instanceof Error)) return "Something went wrong. Please try again.";
   const name = err.name;
   const msg = err.message ?? "";
-  if (name === "ApiError" || name === "ModelError" || name === "SyncError" || name === "LegacyError" || name === "ImportError" || name === "LocalImportError") return msg || "Something went wrong. Please try again.";
+  if (name === "ApiError" || name === "ModelError" || name === "SyncError" || name === "LegacyError" || name === "RecoveryError" || name === "ImportError" || name === "LocalImportError") return msg || "Something went wrong. Please try again.";
   if (name === "NotAllowedError" || name === "AbortError") return "The request was cancelled or timed out. Try again when you are ready.";
   if (name === "DecryptError") return "This could not be opened with your vault key. It may belong to another vault, or it was changed.";
   if (name === "QuotaExceededError") return "This browser has no room left to keep that. Free some space and try again.";

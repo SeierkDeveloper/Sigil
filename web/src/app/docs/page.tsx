@@ -171,6 +171,7 @@ const toc = [
   ["frameworks", "Frameworks"],
   ["sharing", "Sharing a folder"],
   ["legacy", "Legacy"],
+  ["recovery", "Recovery through people"],
   ["devices", "Phone and devices"],
   ["agents", "Agent vaults"],
   ["spaces", "Team spaces"],
@@ -1144,6 +1145,70 @@ if (r.rank >= 2) {
               <strong>Limits.</strong> The server decides when the period is over. It cannot open a share or a bundle, but a server that worked
               together with enough of your trusted people could hand out shares early. What a person opened while the plan was released stays with
               them. The full picture is on the <Link href="/legacy">legacy page</Link> and in the <Link href="/threat-model">threat model</Link>.
+            </p>
+          </section>
+
+          <section id="recovery" className="doc-section">
+            <h2>Recovery through people you trust</h2>
+            <p>
+              Under <strong>Recovery</strong> you name the people who can bring your vault back together if you lose every way into it: five people,
+              any three of them, unless you choose otherwise (two of three, or any number from three to nine people; never one person alone). Your
+              recovery phrase, passkeys and wallets go on working as before. This is one more way in, and it opens only when enough of those people
+              say yes.
+            </p>
+            <ol>
+              <li>
+                <strong>Naming someone.</strong> A person with a vault is named by their vault code, and you compare its fingerprint with them. A
+                person without a vault gets a link and a 20-character code, made when you deal. You hand both over yourself, in person or on a call.
+                The code is shown once and is not kept anywhere in readable form.
+              </li>
+              <li>
+                <strong>Dealing.</strong> Your browser makes a 32-byte recovery secret and splits it with Shamir&apos;s secret sharing over GF(256)
+                (the same <code>shamir-secret-sharing</code> library as the legacy plan), one piece per person. A piece for a vault is sealed to that
+                vault&apos;s public key (X25519, HKDF-SHA256, XChaCha20-Poly1305). A piece for a code is encrypted with AES-256-GCM under a key
+                stretched from the code with scrypt. Every piece carries a SHA-256 commitment for each person&apos;s piece. Your vault key is then
+                encrypted under a key derived from the secret and kept by the server as a recovery slot, next to a lookup id and the hash of a
+                sign-in token, both derived from the secret too. The secret itself is thrown away.
+              </li>
+              <li>
+                <strong>Asking.</strong> On a new device, open <code>/vault/recover</code>. It makes a one-time X25519 key pair and shows a request,{" "}
+                <code>sigil_recover.&lt;id&gt;.&lt;public key&gt;.&lt;check&gt;</code>, with a fingerprint. Give the request to the people you named and
+                read each of them the fingerprint, so they know it is yours.
+              </li>
+              <li>
+                <strong>Their yes.</strong> A person with a vault pastes the request under Recovery, in <em>Pieces you hold for others</em>. A person
+                with a link opens it, types their code, and pastes the request there. Their browser opens their own piece and seals it again to the
+                key in the request, bound to that request alone. The server refuses a yes whose key is not the one the request was opened with, and
+                a yes from anyone the pieces were not dealt to.
+              </li>
+              <li>
+                <strong>Rebuilding.</strong> The new device opens what came back, keeps the pieces that agree on one deal, checks each against its
+                commitment and leaves out any that was changed. With enough of them it rebuilds the secret, signs in with the token the secret gives,
+                receives the recovery slot and opens your vault key. With fewer it has nothing: two pieces of a three of five deal leave every value of
+                the secret as likely as before.
+              </li>
+              <li>
+                <strong>Rotating.</strong> Right after, the device makes a new recovery phrase (the old one stops working) and deals again: a new
+                secret, new pieces, a new slot. The pieces just used fit nothing. Remove any passkey, wallet or device you no longer hold under
+                Devices and Settings.
+              </li>
+              <li>
+                <strong>Changing the people.</strong> Take someone out, put someone in, or deal new pieces to the same people at any time. Every
+                deal is a new secret and a new epoch, and the server replaces the slot and every piece at once. A code handed over before keeps
+                opening that person&apos;s new piece. A person taken out holds a piece of nothing.
+              </li>
+            </ol>
+            <p>
+              <strong>What the server holds.</strong> Sealed pieces, the encrypted recovery slot, public keys, hashes of tokens, and the state of a
+              request: who answered and when. It cannot open a piece, the secret or the slot. A request closes after seven days, when you close it
+              from your vault, or when the pieces are dealt again; what came back for it is deleted. Every step goes into your read log and is
+              sealed with it, and a person with a vault reads their own steps in theirs.
+            </p>
+            <p>
+              <strong>Limits.</strong> Any three of your five, acting together, can open your vault: choose people who would not, and who would
+              check with you before they send a piece. Someone who had the old recovery slot and three pieces of the same deal could still open the
+              vault key from them after a new deal, because the vault key itself does not change; a new deal makes the server&apos;s copy of the old
+              slot and the old pieces go away. A code is as strong as where its holder keeps it.
             </p>
           </section>
 

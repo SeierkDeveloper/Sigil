@@ -395,7 +395,7 @@ export interface ServerVault {
 
 export const DEFAULT_FOLDER = "Notes";
 
-async function unlockedFrom(raw: Uint8Array): Promise<Unlocked> {
+export async function unlockedFrom(raw: Uint8Array): Promise<Unlocked> {
   return { raw, key: await vaultCryptoKey(raw) };
 }
 

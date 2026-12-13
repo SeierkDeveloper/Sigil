@@ -57,6 +57,7 @@ Every AI app keeps its own memory of you, locked inside that app, readable by th
 - **Sessions with an expert's AI self.** Open times when anyone may book a short conversation with your public AI self, with topics, a number of questions, an intake and house rules. Free.
 - **Shared family and team memory.** A timeline of stories with people and photos, who added what, heirs who become members when a member's legacy plan releases, and a copy to print.
 - **An open standard and a privacy score.** The formats, keys, tools and log written down with test vectors from the code, and a score per app from your own read log.
+- **Recovery through people you trust.** Name five people; a recovery secret is split in your browser into five pieces, one sealed to each. Any three bring your vault back on a new device, two hold nothing that opens it, and the server holds only sealed pieces.
 - **Legacy.** Name the people who receive your vault, the folders each gets and whether they may talk to your AI self. A legacy key is split in your browser and each share sealed to one person; they open it together, only after you have been away for the period you chose.
 - **Your phone and every device.** Install it like an app, add a device by QR code with the vault key sealed to that device only, revoke it, and capture text, links and photos into your inbox (from the share sheet on Android, from the capture screen anywhere).
 - **Agents get their own memory.** Agent vaults for Cursor, Claude Code and any MCP client: their own folder, read and write rules, remember, recall, forget and handoff notes, and team spaces shared by vaults and agents.
@@ -132,6 +133,7 @@ sequenceDiagram
 | **Ask link key** (X25519) | Your browser, one per link | The vault key, and for a link an app answers, a key from that app's secret; the public half rides in the link after `#` | The conversation key each asker derives with a fresh key pair of their own |
 | **Model key** (yours, from Anthropic or OpenAI) | You paste it | The vault key, and for an app you allow, a key from that app's secret | Your AI self's model calls, made from your browser or your connector |
 | **Legacy key** | Your browser, new for every change of the plan | Split with Shamir's secret sharing; each share sealed to one trusted person's vault; the key itself under your vault key | Each person's bundle (their folder keys, and your AI self's rules if allowed), also sealed to that person |
+| **Recovery secret** | Your browser, new for every deal, then thrown away | Split with Shamir's secret sharing, three of five by default; each piece sealed to one person's vault, or under a key stretched with scrypt from a code you hand over | A recovery slot: your vault key under a key derived from the secret, opened only by whoever rebuilt it |
 | **Device secret** | The signed-in device, per paired device | Sent sealed to the new device's one-time X25519 key; kept there as a non-extractable key | That device's sign-in token and the key that wraps the vault key in its key slot |
 | **Agent key pair** (X25519) | Derived from the agent's app secret, on your device and in the connector | Never stored | Receiving the keys of team spaces |
 | **Space key** | The browser of the vault that makes the space | Sealed to every member's public key, new when a member is removed | A team space's name and memories, and member tags |
@@ -163,6 +165,7 @@ Data for a vault that is not open is a **sealed box**: a fresh X25519 key pair p
 | That an ask link exists, its limits, how often it was used, when your AI self last checked in | Your model key, your AI self's rules, the questions and answers of your links |
 | For a memory with an expiry, the time to delete it | The expiry date itself, and anything else about the memory |
 | A legacy plan's period, threshold, folder ids per person, when you were last active | Your legacy key, any share, any bundle, who the people are to you |
+| That you named people for recovery, how many are needed, their vault public keys, who answered a request and when | The recovery secret, any piece, any code, your vault key |
 | That a device is paired, a hash of its token | The device secret, the vault key it receives |
 | An agent's rules and folder modes, a space's members and roles | The handoff notes, the space key, what is in a space |
 | One presence signature per hour your vault was open | Anything in the vault: a certificate holds hours, hashes and signatures only |
@@ -631,6 +634,37 @@ sequenceDiagram
 - **Legacy mode.** If you allowed it, the person talks to your AI self: your rules, only their folders, your model key if you left it (or theirs), clearly labelled, every question and answer sealed into your log.
 - **Change or cancel at any time.** Every change makes a new legacy key, so old shares stop fitting. Coming back closes a released plan; seal it again for a new key.
 - **The limit.** The server keeps the clock. It cannot open anything, but with enough of your trusted people it could release early.
+
+## Recovery through people you trust
+
+Under **Recovery** you name five people and how many of them it takes (three unless you choose otherwise; two of three is allowed, one is not). It is one more way into the vault, next to the passkey, the wallet and the recovery phrase.
+
+```mermaid
+sequenceDiagram
+    participant O as Your browser
+    participant S as Sigil server
+    participant P as Three of your five
+    participant N as Your new device
+    O->>O: new recovery secret R, Shamir split into 5 pieces, a commitment per piece
+    O->>S: each piece sealed to one person; the vault key under a key from R (the recovery slot)
+    Note over O: R is thrown away
+    N->>S: a one-time public key (a request)
+    N-->>P: the request and its fingerprint, from you, not through Sigil
+    P->>S: each their own piece, sealed again to the request's key
+    S-->>N: the sealed pieces
+    N->>N: check commitments, combine 3, rebuild R
+    N->>S: the token R gives
+    S-->>N: the recovery slot
+    N->>N: open the vault key
+    N->>S: a new recovery phrase, and a new deal: new R, new pieces, new slot
+```
+
+- **Pieces.** Shamir's secret sharing over GF(256), with the same `shamir-secret-sharing` library as the legacy plan. Any three pieces give the secret back; two leave every value of it as likely as before. A piece that was changed fails its SHA-256 commitment and is left out.
+- **People with a vault, and without.** A piece is sealed to a vault's public key, or, for someone without a vault, encrypted under a key stretched with scrypt from a 20-character code that you hand over yourself with a link (`/recover/help#hold=...`). The server keeps only the hash of a token made from that key.
+- **A request.** `/vault/recover` on a new device makes a one-time X25519 key and shows `sigil_recover.<id>.<key>.<check>` with a fingerprint. Each person compares the fingerprint with you before their browser seals their piece to that key, bound to that request. The server refuses a yes for another key.
+- **Rotation.** Opening a vault this way replaces the recovery phrase and deals again at once. Taking a person out deals again too. Every deal is a new secret, and the server replaces the slot and every piece together, so the pieces from before fit nothing it holds.
+- **Sealed and logged.** Every step is a line in the read log, sealed with it: the deal, each piece sent, a request closed, the vault opened.
+- **The limit.** Three of your five acting together can open your vault. The vault key itself does not change at a new deal, so someone who kept an old slot and three old pieces could still open it from those.
 
 ## Your phone and every device
 
