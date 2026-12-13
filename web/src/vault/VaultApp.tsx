@@ -13,6 +13,7 @@ import { Notice, Spinner } from "./ui";
 import { offlineCopy, thisDevice } from "./offline";
 import { OfflineVault } from "./OfflineVault";
 import { RestoreApp } from "./RestoreApp";
+import { RecoverApp } from "./RecoverApp";
 import { startGuide } from "./guideOps";
 import { passkeysMayFail, type TelegramLaunch } from "@/tg/bridge";
 
@@ -22,7 +23,8 @@ type Phase =
   | { kind: "offline-copy" }
   | { kind: "gate"; mode: GateMode }
   | { kind: "restore" }
-  | { kind: "phrase"; vault: ops.Unlocked; phrase: string }
+  | { kind: "recover" }
+  | { kind: "phrase"; vault: ops.Unlocked; phrase: string; recovered?: { dealtAgain: boolean } }
   | { kind: "open"; vault: ops.Unlocked; fresh?: Fresh };
 
 /** A vault made a moment ago: its recovery phrase, offered inside the vault, and the holder link of the wallet path. */
@@ -36,7 +38,7 @@ const GATE_ANCHOR = "make-your-own";
  * Sign in with Sigil window: once open, it asks about one web app instead of
  * showing the dashboard.
  */
-export function VaultApp({ consent, restore = false, telegram = null }: { consent?: ConsentRequest | null; restore?: boolean; telegram?: TelegramLaunch | null } = {}) {
+export function VaultApp({ consent, restore = false, recover = false, telegram = null }: { consent?: ConsentRequest | null; restore?: boolean; recover?: boolean; telegram?: TelegramLaunch | null } = {}) {
   const api = useMemo(() => createApi(), []);
   const [phase, setPhase] = useState<Phase>({ kind: "checking" });
 
@@ -44,6 +46,8 @@ export function VaultApp({ consent, restore = false, telegram = null }: { consen
   const firstPhase = useCallback(async (): Promise<Phase> => {
     // Restoring a bundle, or arriving from another node, starts on its own step, signed in or not.
     if (restore) return { kind: "restore" };
+    // A new device with no way in starts on recovery through trusted people.
+    if (recover) return { kind: "recover" };
     try {
       const s = await api.get<{ signedIn: boolean }>("session");
       if (s.signedIn) return { kind: "gate", mode: "unlock" };
@@ -53,7 +57,7 @@ export function VaultApp({ consent, restore = false, telegram = null }: { consen
     } catch {
       return { kind: "offline", copy: !!(await offlineCopy().catch(() => null)) };
     }
-  }, [api, restore, telegram]);
+  }, [api, restore, recover, telegram]);
 
   const check = useCallback(async () => setPhase(await firstPhase()), [firstPhase]);
 
@@ -106,6 +110,19 @@ export function VaultApp({ consent, restore = false, telegram = null }: { consen
             }}
           />
         ) : null}
+        {phase.kind === "recover" ? (
+          <RecoverApp
+            api={api}
+            onRecovered={(vault, phrase, dealtAgain) => {
+              window.history.replaceState(null, "", "/vault");
+              setPhase({ kind: "phrase", vault, phrase, recovered: { dealtAgain } });
+            }}
+            onBack={() => {
+              window.history.replaceState(null, "", "/vault");
+              setPhase({ kind: "gate", mode: "signin" });
+            }}
+          />
+        ) : null}
         {phase.kind === "gate" ? (
           <div className="onboard" data-ready={phase.mode === "create" && consent === undefined ? "true" : undefined}>
             {phase.mode === "create" && consent === undefined && !telegram ? (
@@ -149,12 +166,23 @@ export function VaultApp({ consent, restore = false, telegram = null }: { consen
         ) : null}
         {phase.kind === "phrase" ? (
           <div className="vault-gate">
+            {phase.recovered ? (
+              <Notice kind="success">
+                Your vault is open on this device. The recovery phrase from before no longer works: this is the new one.{" "}
+                {phase.recovered.dealtAgain
+                  ? "The pieces were dealt again to the same people, so the ones just used fit nothing."
+                  : "The pieces could not be dealt again just now. Open Recovery in your vault and deal them again."}{" "}
+                Under Devices and Settings, remove any passkey, wallet or device you no longer hold.
+              </Notice>
+            ) : null}
             <PhraseScreen
               phrase={phase.phrase}
-              title="Save your recovery phrase"
+              title={phase.recovered ? "Save your new recovery phrase" : "Save your recovery phrase"}
               check
               onDone={() => {
                 const vault = phase.vault;
+                // A recovered vault opens as it is: its guide was done long ago.
+                if (phase.recovered) return setPhase({ kind: "open", vault });
                 // The getting-started guide begins here; if its note cannot be saved, the vault opens all the same.
                 void startGuide(api, vault, true)
                   .catch(() => undefined)

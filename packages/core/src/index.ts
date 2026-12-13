@@ -18,6 +18,7 @@ export * from "./ask";
 export * from "./relay";
 export * from "./thinks";
 export * from "./legacy";
+export * from "./recovery";
 export * from "./pairing";
 export * from "./agent";
 export * from "./space";

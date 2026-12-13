@@ -647,6 +647,58 @@ CREATE TABLE IF NOT EXISTS intros (
 );
 CREATE INDEX IF NOT EXISTS intros_by_seeker ON intros (seeker_id, created_at);
 CREATE INDEX IF NOT EXISTS intros_by_candidate ON intros (candidate_id, state);
+
+-- Recovery through trusted people. A plan is the recovery slot: the vault key under a key derived from
+-- a secret nobody holds whole, with the lookup id and the hash of the sign-in token that secret gives.
+-- Each holder's piece of the secret is sealed to their vault key, or under a key from a code the owner
+-- handed over (auth_hash is the hash of a token from that code). A request is a new device's one-time
+-- public key; returns are pieces sealed again to that key. The server opens none of it.
+CREATE TABLE IF NOT EXISTS recovery_plans (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  epoch INTEGER NOT NULL,
+  threshold INTEGER NOT NULL,
+  check_value TEXT NOT NULL,
+  lookup_id TEXT NOT NULL UNIQUE,
+  auth_hash TEXT NOT NULL,
+  wrapped_key TEXT NOT NULL,
+  owner_box TEXT NOT NULL,
+  last_opened_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recovery_holders (
+  id TEXT PRIMARY KEY,
+  plan_id TEXT NOT NULL REFERENCES recovery_plans(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('vault', 'code')),
+  public_key TEXT,
+  auth_hash TEXT,
+  sealed TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS recovery_holders_by_plan ON recovery_holders (plan_id);
+CREATE INDEX IF NOT EXISTS recovery_holders_by_key ON recovery_holders (public_key);
+CREATE TABLE IF NOT EXISTS recovery_requests (
+  id TEXT PRIMARY KEY,
+  public_key TEXT NOT NULL,
+  poll_hash TEXT NOT NULL,
+  plan_id TEXT,
+  epoch INTEGER,
+  state TEXT NOT NULL CHECK (state IN ('open', 'cancelled', 'done')),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  closed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS recovery_requests_by_plan ON recovery_requests (plan_id, state);
+CREATE TABLE IF NOT EXISTS recovery_returns (
+  request_id TEXT NOT NULL REFERENCES recovery_requests(id) ON DELETE CASCADE,
+  holder_id TEXT NOT NULL,
+  plan_id TEXT NOT NULL,
+  epoch INTEGER NOT NULL,
+  sealed TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (request_id, holder_id)
+);
 CREATE TABLE IF NOT EXISTS meet_messages (
   meet_id TEXT NOT NULL REFERENCES meets(id) ON DELETE CASCADE,
   turn INTEGER NOT NULL,

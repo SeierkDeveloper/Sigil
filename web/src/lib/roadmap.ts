@@ -89,10 +89,12 @@ export const stages: Stage[] = [
   },
   {
     title: "Recovery and inheritance",
-    horizon: "later",
+    horizon: "now",
     summary: "You never lose your vault, and the people you choose never lose you.",
+    built: [
+      "Recovery through people you trust: any three of five bring your vault back, none of them can open it alone (live 13 Dec)",
+    ],
     items: [
-      "Recovery through people you trust: any three of five bring your vault back, none of them can open it alone",
       "Your legacy self speaks in your voice and style to the people you chose, from what you left for them",
       "Time capsules: memories and messages that open on a date, an age or an event you define",
       "A last instruction set: what is deleted, what is kept, what is passed on, carried out by the network",

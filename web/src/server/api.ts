@@ -175,6 +175,19 @@ import { acceptMeet, addTurn, declineMeet, invite, listMeets, meetsWaiting, remo
 import { answerMatch, declineMatch, finishMatch, inviteMatch, listMatches, matchesToFinish, removeMatch, stopMatch } from "./matches";
 import { acceptRoom, addRoomEntry, declineRoom, inviteToRoom, listRooms, openRoom, removeRoom, roomEntries, setRoomBox, withdrawInvite } from "./rooms";
 import {
+  approveWithCode,
+  approveWithVault,
+  cancelRequest,
+  heldByCode,
+  openRequest,
+  openSlot,
+  recoveryView,
+  removeDeal,
+  requestStatus,
+  saveDeal,
+  withdrawRequest,
+} from "./recovery";
+import {
   acceptIntro,
   answerCompare,
   askCompare,
@@ -305,6 +318,25 @@ const planShape = z.object({
   ownerBox: envelope(64 * 1024),
   people: z.array(personShape).min(1).max(12),
 });
+const recoveryHolderShape = z.object({
+  id,
+  kind: z.enum(["vault", "code"]),
+  publicKey: boxPublicKey.nullable(),
+  auth: token.nullable(),
+  sealed: z.string().max(8 * 1024).refine((v) => isSealed(v) || isEnvelope(v), "Expected a sealed piece"),
+});
+const recoveryDealShape = z.object({
+  id,
+  epoch: z.number().int().min(1).max(1_000_000),
+  threshold: z.number().int().min(2).max(9),
+  check: hexTag,
+  lookupId,
+  authToken: token,
+  wrappedKey: envelope(256),
+  ownerBox: envelope(16 * 1024),
+  holders: z.array(recoveryHolderShape).min(3).max(9),
+});
+const recoveryYesShape = z.object({ requestId: id, publicKey: boxPublicKey, sealed: sealed(8 * 1024) });
 const modeGrant = z.object({ folderId: id, wrappedKey: envelope(256), mode: z.enum(["read", "write"]).optional() });
 const agentRulesShape = z.object({ remember: z.boolean(), recall: z.boolean(), forget: z.boolean(), handoff: z.boolean() });
 const signKey = z.string().refine(isSigningKey, "Expected a signing key");
@@ -1240,6 +1272,84 @@ route("POST", "connector/v1/self/asked", async (ctx) => {
   const body = parse(z.object({ id, note: sealed(128 * KB), cited: z.number().int().min(0).max(50) }), await readJson(ctx.req, 160 * KB));
   logSelfAnswer(ctx.db, auth, body.id, body.note, body.cited);
   return json({ ok: true }, 201);
+});
+
+// ---- recovery through trusted people: the slot and the pieces, a request from a new device, each person's yes
+
+route("GET", "recovery", (ctx) => json(recoveryView(ctx.db, userOf(ctx))));
+
+route("PUT", "recovery", async (ctx) => {
+  const userId = userOf(ctx);
+  rateLimit(`recovery-deal:${userId}`, 30, 3_600_000);
+  saveDeal(ctx.db, userId, parse(recoveryDealShape, await readJson(ctx.req, 128 * KB)));
+  return json(recoveryView(ctx.db, userId));
+});
+
+route("DELETE", "recovery", (ctx) => {
+  const userId = userOf(ctx);
+  removeDeal(ctx.db, userId);
+  return json(recoveryView(ctx.db, userId));
+});
+
+// A new device has no session: it holds nothing yet. Its request is a public key and the hash of a secret only it keeps.
+route("POST", "recovery/requests", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`recovery-request:${clientIp(ctx.req)}`, 10, 3_600_000);
+  const body = parse(z.object({ id, publicKey: boxPublicKey, pollSecret: token }), await readJson(ctx.req, 4 * KB));
+  return json(openRequest(ctx.db, body), 201);
+});
+
+route("POST", "recovery/requests/:id/status", async (ctx, [requestId]) => {
+  assertSameOrigin(ctx.req);
+  rateLimit(`recovery-status:${clientIp(ctx.req)}`, 240, 3_600_000);
+  const body = parse(z.object({ pollSecret: token }), await readJson(ctx.req, 4 * KB));
+  return json(requestStatus(ctx.db, requestId, body.pollSecret), 200, { "cache-control": "no-store" });
+});
+
+route("POST", "recovery/requests/:id/withdraw", async (ctx, [requestId]) => {
+  assertSameOrigin(ctx.req);
+  authLimit(ctx);
+  withdrawRequest(ctx.db, requestId, parse(z.object({ pollSecret: token }), await readJson(ctx.req, 4 * KB)).pollSecret);
+  return json({ ok: true });
+});
+
+route("POST", "recovery/requests/:id/cancel", (ctx, [requestId]) => {
+  const userId = userOf(ctx);
+  cancelRequest(ctx.db, userId, requestId);
+  return json(recoveryView(ctx.db, userId));
+});
+
+route("POST", "recovery/yes", async (ctx) => {
+  const userId = userOf(ctx);
+  rateLimit(`recovery-yes:${userId}`, 30, 3_600_000);
+  const body = parse(recoveryYesShape.extend({ planId: id, holderId: id }), await readJson(ctx.req, 16 * KB));
+  return json(approveWithVault(ctx.db, userId, body));
+});
+
+// A person without a vault: the token their code gives stands in for a sign-in, for their own piece alone.
+route("POST", "recovery/code/held", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  const body = parse(z.object({ holderId: id, auth: token }), await readJson(ctx.req, 4 * KB));
+  rateLimit(`recovery-code:${clientIp(ctx.req)}`, 30, 3_600_000);
+  rateLimit(`recovery-code-holder:${body.holderId}`, 20, 3_600_000);
+  return json(heldByCode(ctx.db, body.holderId, body.auth), 200, { "cache-control": "no-store" });
+});
+
+route("POST", "recovery/code/yes", async (ctx) => {
+  assertSameOrigin(ctx.req);
+  const body = parse(recoveryYesShape.extend({ holderId: id, auth: token }), await readJson(ctx.req, 16 * KB));
+  rateLimit(`recovery-code:${clientIp(ctx.req)}`, 30, 3_600_000);
+  rateLimit(`recovery-code-holder:${body.holderId}`, 20, 3_600_000);
+  return json(approveWithCode(ctx.db, body));
+});
+
+// The rebuilt secret signs in, like a recovery phrase does: a lookup id and a token, and the slot comes back.
+route("POST", "recovery/open", async (ctx) => {
+  authLimit(ctx);
+  assertSameOrigin(ctx.req);
+  const body = parse(z.object({ lookupId, authToken: token, requestId: id.optional(), pollSecret: token.optional() }), await readJson(ctx.req, 8 * KB));
+  const slot = openSlot(ctx.db, body);
+  return signedIn(ctx, slot.userId, { recovery: { planId: slot.planId, epoch: slot.epoch, wrappedKey: slot.wrappedKey } });
 });
 
 // ---- legacy: the owner's plan

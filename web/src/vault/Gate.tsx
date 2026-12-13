@@ -325,6 +325,14 @@ export function Gate({ api, mode, onMode, onCreated, onUnlocked, onSignOut, noti
           </a>
         </p>
       ) : null}
+      {mode !== "unlock" && !preview ? (
+        <p className="small muted gate-signout">
+          Lost every way in, and named people you trust?{" "}
+          <a className="text-button" href="/vault/recover" data-testid="recover-link">
+            Recover through them
+          </a>
+        </p>
+      ) : null}
       {mode === "create" ? (
         <p className="small faint gate-terms">
           By creating a vault you accept the <a href="/terms">terms</a>. Sigil cannot recover a vault if every way into it is lost.
