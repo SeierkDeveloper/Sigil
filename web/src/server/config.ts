@@ -39,6 +39,14 @@ export const serverConfig = {
     const v = process.env.SIGIL_SEAL_PQ_KEY?.trim() || "";
     return /^(0x)?[0-9a-fA-F]{128}$/.test(v) ? (v.startsWith("0x") ? v : "0x" + v) : null;
   },
+  /**
+   * The public key the seal signing key must have (32 bytes, hex). Optional: when set, a secret key
+   * whose public key differs signs nothing. Unset, the key of the newest signed seal is expected.
+   */
+  get sealSigningPublicKey(): string | null {
+    const v = process.env.SIGIL_SEAL_PQ_PUBLIC_KEY?.trim() || "";
+    return /^(0x)?[0-9a-fA-F]{64}$/.test(v) ? (v.startsWith("0x") ? v : "0x" + v).toLowerCase() : null;
+  },
   /** Search by meaning in the vault. The model runs in the browser; the server only hands out its files. On by default. */
   get semanticEnabled(): boolean {
     return flag("SIGIL_SEMANTIC", true);

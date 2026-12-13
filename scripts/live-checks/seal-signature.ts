@@ -12,7 +12,7 @@ const SEAL_ABI = parseAbi(["function sealOf(uint64 hour) view returns ((bytes32 
 const VERIFIER_ABI = parseAbi(["function verify(bytes pk, bytes ctx, bytes message, bytes signature) view returns (bool)"]);
 
 type Pq = { publicKey?: string; contextHex?: string; verifier?: string; contract?: string } | null;
-type Seal = { hour: number; root?: string; leaves?: number; anchorTx?: string | null; pqSignature?: string | null; pqMessage?: string | null };
+type Seal = { hour: number; root?: string; leaves?: number; anchorTx?: string | null; signed?: boolean; pqSignature?: string | null; pqMessage?: string | null; pqPublicKey?: string | null };
 
 async function getJson<T>(url: string): Promise<T> {
   const r = await fetch(url).catch((e: Error) => fail(`${url} did not answer: ${e.message}`));
@@ -22,13 +22,13 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 const base = baseUrl(await ask("SIGIL_URL", "Address of the node (https://...)"));
-// The newest seals with their signatures (about 16 KB each), to pick one that is both anchored and signed.
+// The newest seals, to pick one that is both anchored and signed. The list says signed: true; older nodes gave the signature itself.
 const listing = await getJson<{ mode?: string; chain?: { contract: string; rpcUrl: string } | null; pq?: Pq; seals?: Seal[] }>(`${base}/api/seals?limit=5`);
 if (listing.mode !== "anchored") fail("This node does not anchor its seals, so there is nothing on chain to check.");
 if (!listing.pq?.publicKey) fail("This node does not sign its seals (no pq key in /api/seals).");
 
 // A new hour is anchored and signed a few minutes after it is sealed, so the default is the newest seal that is both.
-const ready = listing.seals?.find((s) => s.anchorTx && s.pqSignature);
+const ready = listing.seals?.find((s) => s.anchorTx && (s.signed || s.pqSignature));
 const hourText = process.env.SIGIL_SEAL_HOUR?.trim() || (ready ? String(ready.hour) : "");
 if (!hourText) fail("None of the node's five newest seals is both anchored and signed yet. Set SIGIL_SEAL_HOUR to an earlier one.");
 if (!/^\d{1,12}$/.test(hourText)) fail("A seal number is a whole number, up to 12 digits.");
@@ -38,8 +38,8 @@ const signature = fromNode.seal?.pqSignature as Hex | null | undefined;
 if (!signature) fail(`Seal ${hour} is not signed yet; a new hour is signed a few minutes after it is sealed. Set SIGIL_SEAL_HOUR to an earlier one.`);
 if (!isHex(signature) || signature.length !== 2 + 7856 * 2) fail("An SLH-DSA-SHA2-128s signature is 7,856 bytes.");
 
-// The key the node shows, unless a key you hold yourself is given; then the two must match.
-const shown = fromNode.pq?.publicKey ?? listing.pq.publicKey;
+// The key the node shows for this seal, unless a key you hold yourself is given; then the two must match.
+const shown = fromNode.seal?.pqPublicKey ?? fromNode.pq?.publicKey ?? listing.pq.publicKey;
 const pinned = process.env.SIGIL_SEAL_PUBLIC_KEY?.trim();
 const publicKey = (pinned || shown) as Hex;
 if (!isHex(publicKey) || publicKey.length !== 66) fail("The public key is 0x followed by 64 hex characters.");

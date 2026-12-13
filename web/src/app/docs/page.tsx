@@ -24,7 +24,7 @@ const site = "${site.url}";
 const hour = 499207; // any sealed hour
 const chain = createPublicClient({ transport: http("https://rpc.mainnet.chain.robinhood.com") });
 
-// 1. The key, the context and the signature, from the site. The key is the one shown on /seals.
+// 1. The signature, and the key it was made with, from the site. Compare the key with the one pinned in the README.
 const { pq, seal } = await (await fetch(\`\${site}/api/seals/\${hour}\`)).json();
 
 // 2. The seal as the SigilSeal contract holds it, read from the chain, not from the site.
@@ -46,7 +46,7 @@ const ok = await chain.readContract({
   address: pq.verifier,
   abi: parseAbi(["function verify(bytes pk, bytes ctx, bytes message, bytes signature) view returns (bool)"]),
   functionName: "verify",
-  args: [pq.publicKey, toHex(pq.context), message, seal.pqSignature],
+  args: [seal.pqPublicKey, toHex(pq.context), message, seal.pqSignature],
 });
 console.log(ok ? "signed by Sigil's seal key" : "NOT signed");`;
 
@@ -2048,9 +2048,15 @@ if (r.rank >= 2) {
           <section id="seal-signatures" className="doc-section">
             <h2>Post-quantum seal signatures</h2>
             <p>
-              Every hourly seal is also signed with one SLH-DSA-SHA2-128s key (FIPS 205). SLH-DSA is built only from hash functions, so a quantum computer
-              cannot forge it. The signature says that the root and count stored in the SigilSeal contract for that hour are the ones Sigil sealed. The public
-              key is shown once on <Link href="/seals#signatures">Seals</Link> and in every answer of <code>/api/seals</code>.
+              Every hourly seal is also signed with one SLH-DSA-SHA2-128s key (FIPS 205), once it is on chain. SLH-DSA is built only from hash functions, so a
+              quantum computer cannot forge it. The signature says that the root and count stored in the SigilSeal contract for that hour are the ones Sigil
+              sealed. The public key is shown once on <Link href="/seals#signatures">Seals</Link> and in every answer of <code>/api/seals</code>.
+            </p>
+            <p>
+              So you need not take it from the site, the public key of sigilvault.fun&apos;s seal signatures is also pinned in the{" "}
+              <a href={`${site.githubUrl}#hourly-seals`}>README</a>: <code>0x049efcd4d70ea492e1b657fc4e04a5425fd003d8656b3cab2f65f211f7a6f600</code>. The live
+              check <code>node scripts/live-checks/run.mjs seal-signature</code> with <code>SIGIL_SEAL_PUBLIC_KEY</code> set to it and{" "}
+              <code>SIGIL_CHAIN_RPC</code> set to an RPC you choose checks a seal against the chain without relying on the site.
             </p>
             <p>
               Anyone can check a signature on chain, for free, with Mortise&apos;s verifier, an SLH-DSA verifier on Robinhood Chain at{" "}
@@ -2072,9 +2078,11 @@ if (r.rank >= 2) {
             </ul>
             <p>
               <code>/api/seals</code> and <code>/api/seals/&lt;hour&gt;</code> give <code>pq</code> (scheme, <code>publicKey</code>, <code>context</code>,{" "}
-              <code>contextHex</code>, <code>verifier</code>, <code>chainId</code> and <code>contract</code>) and, on each seal, <code>pqSignature</code> and the{" "}
-              <code>pqMessage</code> it signs. Add <code>signatures=off</code> to leave the signatures out. A new hour is signed a few minutes after it is sealed;
-              every hour sealed before signing began has been signed too. The encoder is <code>sealMessage</code> in <code>packages/core/src/sealsig.ts</code>.
+              <code>contextHex</code>, <code>verifier</code>, <code>chainId</code> and <code>contract</code>). <code>/api/seals/&lt;hour&gt;</code> gives the
+              seal&apos;s <code>pqSignature</code>, the <code>pqMessage</code> it signs and the <code>pqPublicKey</code> it was made with, all three kept with the
+              seal, so an old signature stays checkable after the key changes or SigilSeal moves. The list says only <code>signed</code> on each seal; add{" "}
+              <code>signatures=on</code> for the signatures too, up to 50 seals at a time. A new hour is signed a few minutes after it is anchored; every hour
+              sealed before signing began has been signed too. The encoder is <code>sealMessage</code> in <code>packages/core/src/sealsig.ts</code>.
             </p>
             <CodeBlock code={sealCheck} label="check-seal.mjs" language="js" />
             <p>Or with Foundry, from the values in the API:</p>
@@ -2192,7 +2200,7 @@ if (r.rank >= 2) {
                       <code>GET /api/seals?limit=24</code>
                     </td>
                     <td>
-                      <code>{"{ mode, periodSeconds, pq, seals: [{ hour, root, leaves, sealedAt, anchorTx, pqSignature }] }"}</code>
+                      <code>{"{ mode, periodSeconds, pq, seals: [{ hour, root, leaves, sealedAt, anchorTx, signed }] }"}</code>
                     </td>
                   </tr>
                   <tr>

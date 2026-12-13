@@ -108,8 +108,8 @@ Verifier    ${pq.verifier}`
                 Every seal is signed with a post-quantum key
               </h2>
               <p className="section-lead">
-                Each seal also carries an SLH-DSA signature, a hash-based signature from FIPS 205 that a quantum computer cannot forge. It signs the chain,
-                the SigilSeal contract, the hour, the root and the count, so it says the root on chain is the one Sigil sealed.
+                Each seal also carries an SLH-DSA signature, a hash-based signature from FIPS 205 that a quantum computer cannot forge, made once the seal
+                is on chain. It signs the chain, the SigilSeal contract, the hour, the root and the count, so it says the root on chain is the one Sigil sealed.
               </p>
               <ol className="mini-steps">
                 <li>
@@ -120,7 +120,7 @@ Verifier    ${pq.verifier}`
                 </li>
                 <li>
                   <strong>Check the signature.</strong> Call verify on Mortise&apos;s SLH-DSA verifier with the key and the signature from{" "}
-                  <code>/api/seals</code>. The call is free and needs no wallet.
+                  <code>/api/seals/&lt;hour&gt;</code>. The call is free and needs no wallet.
                 </li>
               </ol>
               <p className="muted">

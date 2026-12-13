@@ -680,6 +680,15 @@ Every request a connected app makes is written to your read log with a random sa
 
 - **Verify any entry in your browser.** The vault's read log has a Verify button on each entry: it rebuilds the path from the entry to the hour's root.
 - **On chain, when switched on.** `contracts/src/SigilSeal.sol` records hourly roots so nobody, Sigil included, could change them later. It is written and tested (16 Foundry tests, including fuzzing and a shared test vector that proves the browser and the contract compute seals the same way) and has been live on chain since 26 Nov 2026. The AI self's registry and wallet are next to it, with tests of their own, including the proofs of the HeyResearch security review adapted to the fixes, and are live too. While `SIGIL_ANCHOR` is off, every seal is labelled *Local*.
+- **Signed with a post-quantum key.** Once a seal is on chain, it is signed with one SLH-DSA-SHA2-128s key (FIPS 205) over 96 bytes: chain id, SigilSeal address, hour, root and leaf count, with the context `sigil/seal/v1`. Anyone can check a signature for free with Mortise's verifier at `0x69f2f5a002ACF42e49c2e3A785576ba1c4A6A4b3` on Robinhood Chain.
+
+The public key of sigilvault.fun's seal signatures, pinned here so you can check it without trusting the site:
+
+```
+SLH-DSA-SHA2-128s  0x049efcd4d70ea492e1b657fc4e04a5425fd003d8656b3cab2f65f211f7a6f600
+```
+
+To check a seal: `SIGIL_URL=https://sigilvault.fun SIGIL_SEAL_PUBLIC_KEY=<the key above> SIGIL_CHAIN_RPC=<a Robinhood Chain RPC you choose> node scripts/live-checks/run.mjs seal-signature`. It reads the root and count from SigilSeal, rebuilds the message and asks the verifier; see [docs/GO-LIVE-CHECKS.md](docs/GO-LIVE-CHECKS.md), section 14, and the docs under Post-quantum seal signatures. `/api/seals/<hour>` gives each seal's signature with the public key and the message it was made with.
 
 ---
 
@@ -847,6 +856,8 @@ For development: `npm run dev`. Settings are in `web/.env.example`:
 | `NEXT_PUBLIC_SITE_URL` | | The public address, used in connector snippets |
 | `SIGIL_ORIGIN` | | The origin trusted for passkeys in production |
 | `SIGIL_AGENT_ONLINE_SECONDS` | `30` | How long after it last checked in your AI self counts as online for an ask link |
+| `SIGIL_SEAL_PQ_KEY` | | The SLH-DSA-SHA2-128s secret key (64 bytes, hex) that signs each anchored seal. A secret; needs anchoring on |
+| `SIGIL_SEAL_PQ_PUBLIC_KEY` | | The public key that signing key must have. When set, any other key signs nothing; unset, the key of the newest signed seal is expected |
 | `SIGIL_CHAIN_READ_RPC` | | A public, read-only RPC address of the anchoring chain. With anchoring on, the verify page reads roots from SigilSeal in the visitor's browser |
 | `SIGIL_LEGACY_DAY_MS` | `86400000` | The length of a day for legacy plans. Only tests shorten it |
 | `SIGIL_GOOGLE_CLIENT_ID` | | Public OAuth client id for Gmail, Calendar and Drive live sync. No secret on the server |

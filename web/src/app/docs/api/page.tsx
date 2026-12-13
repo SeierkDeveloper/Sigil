@@ -59,10 +59,10 @@ const publicEndpoints: Endpoint[] = [
     id: "seals",
     method: "GET",
     path: "/api/seals",
-    summary: "The newest seals, newest first, each with its post-quantum signature.",
+    summary: "The newest seals, newest first, each saying whether it carries a post-quantum signature.",
     params: [
-      ["limit", "1 to 200. Default 24."],
-      ["signatures", "off leaves out pqSignature and pqMessage, which are about 16 KB per seal."],
+      ["limit", "1 to 200. Default 24. Up to 50 with signatures=on."],
+      ["signatures", "on adds pqSignature, pqMessage and pqPublicKey to each seal, about 16 KB per seal. Left out by default."],
     ],
     response: `{
   "mode": "anchored",
@@ -86,25 +86,24 @@ const publicEndpoints: Endpoint[] = [
       "sealedAt": "2026-11-20T10:00:01.220Z",
       "anchorTx": "0x...",
       "anchoredAt": "2026-11-20T10:00:09.511Z",
-      "pqSignature": "0x...",
-      "pqMessage": "0x..."
+      "signed": true
     }
   ]
 }`,
-    notes: "hour is the seal number: the Unix time divided by the period. mode is local, or anchored when roots are also published on chain. pq is null when the node does not sign its seals, and pqSignature is null for an hour not signed yet. How to check a signature on chain is in the docs, under Post-quantum seal signatures.",
+    notes: "hour is the seal number: the Unix time divided by the period. mode is local, or anchored when roots are also published on chain. pq is null when the node does not sign its seals, and signed is false for an hour not signed yet (an hour is signed once it is anchored). 240 requests a minute per address, and 30 a minute with signatures=on. How to check a signature on chain is in the docs, under Post-quantum seal signatures.",
   },
   {
     id: "seal",
     method: "GET",
     path: "/api/seals/:hour",
-    summary: "One seal by its number.",
+    summary: "One seal by its number, with its post-quantum signature, the message it signs and the key it was made with.",
     response: `{
-  "mode": "local",
+  "mode": "anchored",
   "periodSeconds": 3600,
   "pq": { "scheme": "SLH-DSA-SHA2-128s", "publicKey": "0x...", "context": "sigil/seal/v1", ... },
-  "seal": { "hour": 496233, "root": "0x...", "leaves": 7, "sealedAt": "...", "anchorTx": null, "anchoredAt": null, "pqSignature": "0x...", "pqMessage": "0x..." }
+  "seal": { "hour": 496233, "root": "0x...", "leaves": 7, "sealedAt": "...", "anchorTx": "0x...", "anchoredAt": "...", "signed": true, "pqSignature": "0x...", "pqMessage": "0x...", "pqPublicKey": "0x..." }
 }`,
-    notes: "404 with code no_seal when that hour has no seal.",
+    notes: "pqMessage and pqPublicKey are kept with the seal when it is signed, so an old signature stays checkable after the key changes or SigilSeal moves. 404 with code no_seal when that hour has no seal.",
   },
   {
     id: "proof",

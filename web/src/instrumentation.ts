@@ -17,7 +17,7 @@ export async function register() {
   const { getDb } = await import("./server/db");
   const { sealPending } = await import("./server/seal");
   const { anchorPending, anchorStatus } = await import("./server/anchor");
-  const { signPendingSeals } = await import("./server/sealsign");
+  const { checkSealKey, signPendingSeals } = await import("./server/sealsign");
   const { serverConfig } = await import("./server/config");
   const { purgeExpired } = await import("./server/store");
   const { cleanQuestions } = await import("./server/self");
@@ -96,8 +96,6 @@ export async function register() {
     try {
       const db = getDb();
       sealPending(db);
-      // Post-quantum signatures on the seals, on a worker thread behind the seal job: a slow or failed signature never holds up a seal.
-      void signPendingSeals(db).then((n) => n && console.log(`[sigil] seals signed: ${n}`));
       // Memories past their grace period after expiry are deleted for real; old relay boxes go too.
       purgeExpired(db);
       cleanQuestions(db);
@@ -150,6 +148,8 @@ export async function register() {
         .then((summary) => summary && console.log(`[sigil] kept: ${summary}`))
         .catch((err) => console.error("[sigil] kept qhooks round failed", err));
       if (anchorStatus().mode === "anchored") await anchorPending(db);
+      // Post-quantum signatures on the seals that are now on chain, on a worker thread behind the seal job: a slow or failed signature never holds up a seal.
+      void signPendingSeals(db).then((n) => n && console.log(`[sigil] seals signed: ${n}`));
     } catch (err) {
       console.error("[sigil] seal job failed", err);
     }
@@ -168,6 +168,10 @@ export async function register() {
   }
   // Kept v3: block-by-block alerts, pre-claimed launches, the check queue, bonds, the registry, clean verdicts.
   void import("./server/keptv3").then((m) => m.startKeptV3(getDb)).catch((err) => console.error("[sigil] kept v3 failed to start", err));
+  // The seal signing key is checked once at start, and says so loudly in the log when it is not the expected one.
+  if (serverConfig.sealSigningKey && anchorStatus().mode === "anchored") {
+    void checkSealKey(getDb()).catch((err) => console.error("[sigil] seal signing key check failed; tried again next round", err));
+  }
   const every = Math.min(serverConfig.sealSeconds * 1000, 5 * 60_000);
   const timer = setInterval(tick, every);
   timer.unref?.();

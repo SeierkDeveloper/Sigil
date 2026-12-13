@@ -1278,6 +1278,10 @@ export function openDb(file: string): Db {
   addColumn(db, "self_receipts", "area", "TEXT");
   // The post-quantum signature of each seal (server/sealsign.ts), written after the seal itself.
   addColumn(db, "seals", "pq_signature", "TEXT");
+  // The public key and the exact 96-byte message each signature was made with, kept with the row, so an
+  // old signature stays checkable after the key is changed or SigilSeal moves to another contract.
+  addColumn(db, "seals", "pq_public_key", "TEXT");
+  addColumn(db, "seals", "pq_message", "TEXT");
   db.exec("CREATE INDEX IF NOT EXISTS memories_to_delete ON memories (delete_after) WHERE delete_after IS NOT NULL;");
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
   // Fresh planner statistics for the tables that changed since the last start.

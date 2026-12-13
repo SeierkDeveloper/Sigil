@@ -116,7 +116,7 @@ import {
   setSelfApp,
 } from "./self";
 import { getSeal, listSeals, proofFor, proofForLeaf, publicStats, sealPending, sealQueue, sealStats } from "./seal";
-import { sealSignatures, sealSigningInfo } from "./sealsign";
+import { sealSignatures, sealSigningInfo, signedHours } from "./sealsign";
 import { anchorStatus } from "./anchor";
 import {
   assertNotCrossSite,
@@ -487,20 +487,46 @@ route("GET", "growth", async (ctx) => {
   return json(await readGrowth(ctx.db));
 });
 
+/** With signatures=on the list is at most this many seals: a signature is 7,856 bytes, about 16 KB as hex. */
+const SIGNED_SEALS_MAX = 50;
+
 route("GET", "seals", (ctx) => {
+  rateLimit(`public:${clientIp(ctx.req)}`, 240, 60_000);
+  // The signatures are left out unless asked for: each one is about 16 KB. signed says whether an hour has one.
+  const withSignatures = /^(on|1|true)$/i.test(ctx.url.searchParams.get("signatures") ?? "");
+  if (withSignatures) rateLimit(`seals-signed:${clientIp(ctx.req)}`, 30, 60_000);
   sealPending(ctx.db);
-  const limit = Math.min(Math.max(Number(ctx.url.searchParams.get("limit")) || 24, 1), 200);
+  const limit = Math.min(Math.max(Number(ctx.url.searchParams.get("limit")) || 24, 1), withSignatures ? SIGNED_SEALS_MAX : 200);
   const anchor = anchorStatus();
   const seals = listSeals(ctx.db, limit);
-  // A signature is 7,856 bytes: signatures=off leaves them out for pages that only need the roots.
-  const withSignatures = ctx.url.searchParams.get("signatures") !== "off";
-  return json({ mode: anchor.mode, periodSeconds: serverConfig.sealSeconds, chain: chainInfo(), pq: sealSigningInfo(), seals: withSignatures ? signed(ctx.db, seals) : seals });
+  return json({
+    mode: anchor.mode,
+    periodSeconds: serverConfig.sealSeconds,
+    chain: chainInfo(),
+    pq: sealSigningInfo(),
+    seals: withSignatures ? signed(ctx.db, seals) : flagged(ctx.db, seals),
+  });
 });
 
-/** The seals with their post-quantum signature and the 96-byte message it signs (null when an hour is not signed yet). */
-function signed<T extends { hour: number }>(db: Db, seals: T[]): (T & { pqSignature: string | null; pqMessage: string | null })[] {
+/** The seals with whether each one is signed, without the signatures. */
+function flagged<T extends { hour: number }>(db: Db, seals: T[]): (T & { signed: boolean })[] {
+  const has = signedHours(db, seals.map((s) => s.hour));
+  return seals.map((s) => ({ ...s, signed: has.has(s.hour) }));
+}
+
+/**
+ * The seals with their post-quantum signature, the 96-byte message it signs and the public key it was
+ * made with, as kept with the seal (null when an hour is not signed yet).
+ */
+function signed<T extends { hour: number }>(
+  db: Db,
+  seals: T[],
+): (T & { signed: boolean; pqSignature: string | null; pqMessage: string | null; pqPublicKey: string | null })[] {
   const sigs = sealSignatures(db, seals.map((s) => s.hour));
-  return seals.map((s) => ({ ...s, pqSignature: sigs.get(s.hour)?.signature ?? null, pqMessage: sigs.get(s.hour)?.message ?? null }));
+  return seals.map((s) => {
+    const sig = sigs.get(s.hour);
+    return { ...s, signed: !!sig, pqSignature: sig?.signature ?? null, pqMessage: sig?.message ?? null, pqPublicKey: sig?.publicKey ?? null };
+  });
 }
 
 /** Where a browser can read the anchored roots itself: only when anchoring is on and a public read address is set. */
