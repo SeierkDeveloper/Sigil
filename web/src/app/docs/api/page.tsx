@@ -59,23 +59,39 @@ const publicEndpoints: Endpoint[] = [
     id: "seals",
     method: "GET",
     path: "/api/seals",
-    summary: "The newest seals, newest first.",
-    params: [["limit", "1 to 200. Default 24."]],
+    summary: "The newest seals, newest first, each with its post-quantum signature.",
+    params: [
+      ["limit", "1 to 200. Default 24."],
+      ["signatures", "off leaves out pqSignature and pqMessage, which are about 16 KB per seal."],
+    ],
     response: `{
-  "mode": "local",
+  "mode": "anchored",
   "periodSeconds": 3600,
+  "chain": { "contract": "0x...", "rpcUrl": "https://..." },
+  "pq": {
+    "scheme": "SLH-DSA-SHA2-128s",
+    "publicKey": "0x...",
+    "context": "sigil/seal/v1",
+    "contextHex": "0x...",
+    "verifier": "0x69f2f5a002ACF42e49c2e3A785576ba1c4A6A4b3",
+    "chainId": 4663,
+    "contract": "0x...",
+    "message": "chainId uint256 | contract address | hour uint64 | root bytes32 | leaves uint32, packed big-endian, 96 bytes"
+  },
   "seals": [
     {
       "hour": 496233,
       "root": "0x...",
       "leaves": 7,
       "sealedAt": "2026-11-20T10:00:01.220Z",
-      "anchorTx": null,
-      "anchoredAt": null
+      "anchorTx": "0x...",
+      "anchoredAt": "2026-11-20T10:00:09.511Z",
+      "pqSignature": "0x...",
+      "pqMessage": "0x..."
     }
   ]
 }`,
-    notes: "hour is the seal number: the Unix time divided by the period. mode is local, or anchored when roots are also published on chain.",
+    notes: "hour is the seal number: the Unix time divided by the period. mode is local, or anchored when roots are also published on chain. pq is null when the node does not sign its seals, and pqSignature is null for an hour not signed yet. How to check a signature on chain is in the docs, under Post-quantum seal signatures.",
   },
   {
     id: "seal",
@@ -85,7 +101,8 @@ const publicEndpoints: Endpoint[] = [
     response: `{
   "mode": "local",
   "periodSeconds": 3600,
-  "seal": { "hour": 496233, "root": "0x...", "leaves": 7, "sealedAt": "...", "anchorTx": null, "anchoredAt": null }
+  "pq": { "scheme": "SLH-DSA-SHA2-128s", "publicKey": "0x...", "context": "sigil/seal/v1", ... },
+  "seal": { "hour": 496233, "root": "0x...", "leaves": 7, "sealedAt": "...", "anchorTx": null, "anchoredAt": null, "pqSignature": "0x...", "pqMessage": "0x..." }
 }`,
     notes: "404 with code no_seal when that hour has no seal.",
   },

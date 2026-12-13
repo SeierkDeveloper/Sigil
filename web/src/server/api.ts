@@ -116,6 +116,7 @@ import {
   setSelfApp,
 } from "./self";
 import { getSeal, listSeals, proofFor, proofForLeaf, publicStats, sealPending, sealQueue, sealStats } from "./seal";
+import { sealSignatures, sealSigningInfo } from "./sealsign";
 import { anchorStatus } from "./anchor";
 import {
   assertNotCrossSite,
@@ -490,8 +491,17 @@ route("GET", "seals", (ctx) => {
   sealPending(ctx.db);
   const limit = Math.min(Math.max(Number(ctx.url.searchParams.get("limit")) || 24, 1), 200);
   const anchor = anchorStatus();
-  return json({ mode: anchor.mode, periodSeconds: serverConfig.sealSeconds, chain: chainInfo(), seals: listSeals(ctx.db, limit) });
+  const seals = listSeals(ctx.db, limit);
+  // A signature is 7,856 bytes: signatures=off leaves them out for pages that only need the roots.
+  const withSignatures = ctx.url.searchParams.get("signatures") !== "off";
+  return json({ mode: anchor.mode, periodSeconds: serverConfig.sealSeconds, chain: chainInfo(), pq: sealSigningInfo(), seals: withSignatures ? signed(ctx.db, seals) : seals });
 });
+
+/** The seals with their post-quantum signature and the 96-byte message it signs (null when an hour is not signed yet). */
+function signed<T extends { hour: number }>(db: Db, seals: T[]): (T & { pqSignature: string | null; pqMessage: string | null })[] {
+  const sigs = sealSignatures(db, seals.map((s) => s.hour));
+  return seals.map((s) => ({ ...s, pqSignature: sigs.get(s.hour)?.signature ?? null, pqMessage: sigs.get(s.hour)?.message ?? null }));
+}
 
 /** Where a browser can read the anchored roots itself: only when anchoring is on and a public read address is set. */
 function chainInfo(): { contract: string; rpcUrl: string } | null {
@@ -523,7 +533,7 @@ route("GET", "seals/:hour", (ctx, [hour]) => {
   sealPending(ctx.db);
   const seal = getSeal(ctx.db, sealHour(hour));
   if (!seal) throw new HttpError(404, "There is no seal with that number.", "no_seal");
-  return json({ mode: anchorStatus().mode, periodSeconds: serverConfig.sealSeconds, seal });
+  return json({ mode: anchorStatus().mode, periodSeconds: serverConfig.sealSeconds, pq: sealSigningInfo(), seal: signed(ctx.db, [seal])[0] });
 });
 
 // Anyone holding a fingerprint can ask for its proof. The fingerprint is a salted

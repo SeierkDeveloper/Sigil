@@ -22,7 +22,7 @@ export function SealList({ limit = 12 }: { limit?: number }) {
 
   useEffect(() => {
     let alive = true;
-    fetch(`/api/seals?limit=${limit}`)
+    fetch(`/api/seals?limit=${limit}&signatures=off`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d) => alive && setState({ status: "ready", mode: d.mode, periodSeconds: d.periodSeconds, seals: d.seals }))
       .catch(() => alive && setState({ status: "error" }));

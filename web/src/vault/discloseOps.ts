@@ -108,7 +108,7 @@ async function make(api: Api, vault: Unlocked, claim: Claim, base: { origin: str
 
 /** The site's address and seal period, for a statement. */
 export async function siteBase(): Promise<{ origin: string; periodSeconds: number }> {
-  const r = await fetch("/api/seals?limit=1", { cache: "no-store", credentials: "same-origin" });
+  const r = await fetch("/api/seals?limit=1&signatures=off", { cache: "no-store", credentials: "same-origin" });
   const body = r.ok ? ((await r.json()) as { periodSeconds?: number }) : {};
   return { origin: window.location.origin, periodSeconds: body.periodSeconds ?? 3600 };
 }

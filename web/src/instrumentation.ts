@@ -1,7 +1,8 @@
 // Runs once when the server starts. Seals finished hours of the read log on a
 // timer (requests also seal lazily), deletes expired memories whose grace
 // period is over, writes the legacy warning stages the owners reached, and
-// publishes seals on chain only when anchoring is on. It also makes heirs of
+// publishes seals on chain only when anchoring is on, and signs each seal with
+// the post-quantum key when one is set. It also makes heirs of
 // shared memories members once a plan released, and deletes vaults that moved
 // to another node once their period of sending links on is over. Once an
 // hour it tidies the database: expired sessions out, the write-ahead log folded back.
@@ -16,6 +17,7 @@ export async function register() {
   const { getDb } = await import("./server/db");
   const { sealPending } = await import("./server/seal");
   const { anchorPending, anchorStatus } = await import("./server/anchor");
+  const { signPendingSeals } = await import("./server/sealsign");
   const { serverConfig } = await import("./server/config");
   const { purgeExpired } = await import("./server/store");
   const { cleanQuestions } = await import("./server/self");
@@ -94,6 +96,8 @@ export async function register() {
     try {
       const db = getDb();
       sealPending(db);
+      // Post-quantum signatures on the seals, on a worker thread behind the seal job: a slow or failed signature never holds up a seal.
+      void signPendingSeals(db).then((n) => n && console.log(`[sigil] seals signed: ${n}`));
       // Memories past their grace period after expiry are deleted for real; old relay boxes go too.
       purgeExpired(db);
       cleanQuestions(db);

@@ -115,7 +115,7 @@ export function Verifier({ modes = ["fingerprint", "entry", "manual"] }: { modes
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/seals?limit=200")
+    fetch("/api/seals?limit=200&signatures=off")
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d: SealsResponse) => {
         if (!alive) return;

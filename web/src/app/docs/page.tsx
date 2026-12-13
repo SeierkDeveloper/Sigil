@@ -9,7 +9,7 @@ import { site } from "@/lib/site";
 export const metadata: Metadata = {
   title: "Docs",
   description:
-    "Set up the Sigil connector for Claude Desktop, Claude Code, Cursor and ChatGPT, your AI self and ask links, the memory inbox, search by meaning, asking your whole vault one question, memory that thinks, local imports, live sync, meeting transcripts, protected folders, the public AI self, selves meet, the privacy score, the browser extension, Sign in with Sigil, memory plugins for agent frameworks, sharing, legacy, your phone and other devices, agent vaults and team spaces, proof of a real life, the AI self at work, its identity and wallet, proving a fact, the emergency card, agreements and knowledge packs, voice, capture keys, sessions, shared memory, backups and restoring, running your own node and moving between nodes, Sigil Kept, the open standard, the API and the encryption model.",
+    "Set up the Sigil connector for Claude Desktop, Claude Code, Cursor and ChatGPT, your AI self and ask links, the memory inbox, search by meaning, asking your whole vault one question, memory that thinks, local imports, live sync, meeting transcripts, protected folders, the public AI self, selves meet, the privacy score, the browser extension, Sign in with Sigil, memory plugins for agent frameworks, sharing, legacy, your phone and other devices, agent vaults and team spaces, proof of a real life, the AI self at work, its identity and wallet, proving a fact, the emergency card, agreements and knowledge packs, voice, capture keys, sessions, shared memory, backups and restoring, running your own node and moving between nodes, Sigil Kept, the open standard, post-quantum seal signatures, the API and the encryption model.",
 };
 
 const KEY = "sigil_app.<app id>.<secret>";
@@ -17,6 +17,43 @@ const KEY = "sigil_app.<app id>.<secret>";
 const syncEnv = `# Public OAuth client ids for live sync. No client secret on the server.
 SIGIL_GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com
 SIGIL_SLACK_CLIENT_ID=<id>`;
+
+const sealCheck = `import { createPublicClient, encodePacked, http, parseAbi, toHex } from "viem";
+
+const site = "${site.url}";
+const hour = 499207; // any sealed hour
+const chain = createPublicClient({ transport: http("https://rpc.mainnet.chain.robinhood.com") });
+
+// 1. The key, the context and the signature, from the site. The key is the one shown on /seals.
+const { pq, seal } = await (await fetch(\`\${site}/api/seals/\${hour}\`)).json();
+
+// 2. The seal as the SigilSeal contract holds it, read from the chain, not from the site.
+const { root, leaves } = await chain.readContract({
+  address: pq.contract,
+  abi: parseAbi(["function sealOf(uint64) view returns ((bytes32 root, uint32 leaves, uint64 sealedAt))"]),
+  functionName: "sealOf",
+  args: [BigInt(hour)],
+});
+
+// 3. The 96 bytes that were signed.
+const message = encodePacked(
+  ["uint256", "address", "uint64", "bytes32", "uint32"],
+  [BigInt(pq.chainId), pq.contract, BigInt(hour), root, leaves],
+);
+
+// 4. Mortise's SLH-DSA verifier checks the signature on chain. A read: free, no wallet.
+const ok = await chain.readContract({
+  address: pq.verifier,
+  abi: parseAbi(["function verify(bytes pk, bytes ctx, bytes message, bytes signature) view returns (bool)"]),
+  functionName: "verify",
+  args: [pq.publicKey, toHex(pq.context), message, seal.pqSignature],
+});
+console.log(ok ? "signed by Sigil's seal key" : "NOT signed");`;
+
+const sealCast = `cast call 0x69f2f5a002ACF42e49c2e3A785576ba1c4A6A4b3 \\
+  "verify(bytes,bytes,bytes,bytes)(bool)" \\
+  <publicKey> <contextHex> <message> <signature> \\
+  --rpc-url https://rpc.mainnet.chain.robinhood.com`;
 
 const appKey = 'os.environ["SIGIL_APP_KEY"]';
 const pySigil = `sigil = SigilClient("${site.url}", ${appKey}, app_name="Tutor")`;
@@ -163,6 +200,7 @@ const toc = [
   ["kept", "Sigil Kept"],
   ["spec", "Open standard"],
   ["import", "Importing"],
+  ["seal-signatures", "Post-quantum seal signatures"],
   ["api", "API"],
   ["encryption", "Encryption model"],
   ["run-locally", "Run Sigil yourself"],
@@ -2007,6 +2045,42 @@ if (r.rank >= 2) {
             </p>
           </section>
 
+          <section id="seal-signatures" className="doc-section">
+            <h2>Post-quantum seal signatures</h2>
+            <p>
+              Every hourly seal is also signed with one SLH-DSA-SHA2-128s key (FIPS 205). SLH-DSA is built only from hash functions, so a quantum computer
+              cannot forge it. The signature says that the root and count stored in the SigilSeal contract for that hour are the ones Sigil sealed. The public
+              key is shown once on <Link href="/seals#signatures">Seals</Link> and in every answer of <code>/api/seals</code>.
+            </p>
+            <p>
+              Anyone can check a signature on chain, for free, with Mortise&apos;s verifier, an SLH-DSA verifier on Robinhood Chain at{" "}
+              <code>0x69f2f5a002ACF42e49c2e3A785576ba1c4A6A4b3</code> that answers{" "}
+              <code>verify(bytes pk, bytes ctx, bytes message, bytes signature) returns (bool)</code> to a plain read.
+            </p>
+            <ul>
+              <li>
+                <strong>Read the seal.</strong> Call <code>sealOf(hour)</code> on SigilSeal for its <code>root</code> and <code>leaves</code>.
+              </li>
+              <li>
+                <strong>Rebuild the message.</strong> Exactly 96 bytes, packed and big-endian: chain id as uint256 (32 bytes), the SigilSeal address (20),
+                the hour as uint64 (8), the root (32) and the leaves as uint32 (4). The same as Solidity&apos;s <code>abi.encodePacked</code>.
+              </li>
+              <li>
+                <strong>Call verify</strong> with the public key, the context <code>sigil/seal/v1</code> as UTF-8 bytes, the message and the seal&apos;s{" "}
+                <code>pqSignature</code>. It answers true, and false if one bit of any of them is changed.
+              </li>
+            </ul>
+            <p>
+              <code>/api/seals</code> and <code>/api/seals/&lt;hour&gt;</code> give <code>pq</code> (scheme, <code>publicKey</code>, <code>context</code>,{" "}
+              <code>contextHex</code>, <code>verifier</code>, <code>chainId</code> and <code>contract</code>) and, on each seal, <code>pqSignature</code> and the{" "}
+              <code>pqMessage</code> it signs. Add <code>signatures=off</code> to leave the signatures out. A new hour is signed a few minutes after it is sealed;
+              every hour sealed before signing began has been signed too. The encoder is <code>sealMessage</code> in <code>packages/core/src/sealsig.ts</code>.
+            </p>
+            <CodeBlock code={sealCheck} label="check-seal.mjs" language="js" />
+            <p>Or with Foundry, from the values in the API:</p>
+            <CodeBlock code={sealCast} label="Terminal" />
+          </section>
+
           <section id="api" className="doc-section">
             <h2>API</h2>
             <p>
@@ -2118,7 +2192,7 @@ if (r.rank >= 2) {
                       <code>GET /api/seals?limit=24</code>
                     </td>
                     <td>
-                      <code>{"{ mode, periodSeconds, seals: [{ hour, root, leaves, sealedAt, anchorTx }] }"}</code>
+                      <code>{"{ mode, periodSeconds, pq, seals: [{ hour, root, leaves, sealedAt, anchorTx, pqSignature }] }"}</code>
                     </td>
                   </tr>
                   <tr>

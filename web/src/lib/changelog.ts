@@ -10,6 +10,21 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-13",
+    title: "Every seal signed with a post-quantum key",
+    area: "Seals",
+    summary:
+      "Each hourly seal now carries an SLH-DSA signature (FIPS 205), a hash-based signature that a quantum computer cannot forge. It signs the chain, the SigilSeal contract, the hour, the root and the count, and anyone can check it on chain for free with Mortise's SLH-DSA verifier.",
+    items: [
+      "One SLH-DSA-SHA2-128s key signs every seal. Its public key is shown on Seals and in every answer of /api/seals",
+      "The signed message is 96 bytes: chain id, contract, hour, root and count, packed. Rebuild it from sealOf(hour) on SigilSeal and call verify on Mortise's verifier at 0x69f2f5a002ACF42e49c2e3A785576ba1c4A6A4b3",
+      "/api/seals and /api/seals/<hour> give the key, the context and each seal's signature and message. signatures=off leaves them out",
+      "Signing runs beside the seal job, never in its way: a seal is written first and a signature that fails is tried again next round",
+      "Every hour sealed before today is signed too. The SigilSeal contract is unchanged",
+      "The docs show the whole check, with a script and a one-line Foundry call",
+    ],
+  },
+  {
     date: "2026-12-12",
     title: "Moth, private models below list price",
     area: "AI self",

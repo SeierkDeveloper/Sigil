@@ -21,7 +21,7 @@ async function check(text: string): Promise<State> {
   }
   let chain: ChainInfo | null = null;
   try {
-    const r = await fetch("/api/seals?limit=1", { cache: "no-store" });
+    const r = await fetch("/api/seals?limit=1&signatures=off", { cache: "no-store" });
     if (r.ok) chain = ((await r.json()) as { chain?: ChainInfo | null }).chain ?? null;
   } catch {
     chain = null;
