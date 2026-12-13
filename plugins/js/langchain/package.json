@@ -53,13 +53,13 @@
     "sigil-memory": "^0.5.0"
   },
   "devDependencies": {
-    "@langchain/core": "^1.5.3",
-    "@langchain/langgraph": "^1.7.7",
+    "@langchain/core": "^1.5.4",
+    "@langchain/langgraph": "^1.7.8",
     "@sigil/core": "*",
     "@sigil/sdk": "*",
     "langchain": "^1.6.11",
     "typescript": "^5.9.3",
-    "vitest": "^5.1.1",
+    "vitest": "^5.1.2",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
