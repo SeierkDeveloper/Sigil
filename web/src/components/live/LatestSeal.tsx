@@ -7,7 +7,7 @@ import { untilNextSeal, useLive, useNow, type SealsResponse } from "./useLive";
 
 /** The newest seal on this server, live, with the time left until the running hour closes. */
 export function LatestSeal() {
-  const live = useLive<SealsResponse>("/api/seals?limit=1", 60_000);
+  const live = useLive<SealsResponse>("/api/seals?limit=1&signatures=off", 60_000);
   const now = useNow();
 
   if (live.status === "loading") {

@@ -65,3 +65,4 @@ export const SPEC_VERSION = "1.11.0";
 export * from "./you";
 export * from "./lifemap";
 export * from "./brief";
+export * from "./sealsig";

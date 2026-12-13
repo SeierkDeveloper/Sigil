@@ -1276,6 +1276,8 @@ export function openDb(file: string): Db {
   // A self that acts: a receipt an app signed is sealed to the vault's public key and names the app, and the area it acted in.
   addColumn(db, "self_receipts", "app_id", "TEXT");
   addColumn(db, "self_receipts", "area", "TEXT");
+  // The post-quantum signature of each seal (server/sealsign.ts), written after the seal itself.
+  addColumn(db, "seals", "pq_signature", "TEXT");
   db.exec("CREATE INDEX IF NOT EXISTS memories_to_delete ON memories (delete_after) WHERE delete_after IS NOT NULL;");
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
   // Fresh planner statistics for the tables that changed since the last start.

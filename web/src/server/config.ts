@@ -31,6 +31,14 @@ export const serverConfig = {
       sealerKey: process.env.SIGIL_SEALER_KEY || "",
     };
   },
+  /**
+   * The SLH-DSA-SHA2-128s secret key (64 bytes, hex) that signs every seal (server/sealsign.ts).
+   * A secret: set it only as a service variable. Unset, seals are not signed.
+   */
+  get sealSigningKey(): string | null {
+    const v = process.env.SIGIL_SEAL_PQ_KEY?.trim() || "";
+    return /^(0x)?[0-9a-fA-F]{128}$/.test(v) ? (v.startsWith("0x") ? v : "0x" + v) : null;
+  },
   /** Search by meaning in the vault. The model runs in the browser; the server only hands out its files. On by default. */
   get semanticEnabled(): boolean {
     return flag("SIGIL_SEMANTIC", true);
