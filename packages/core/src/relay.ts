@@ -244,6 +244,8 @@ export interface AskNote {
   answer: string;
   citations: { id: string; title: string }[];
   refused: string | null;
+  /** Set when a legacy self answered in the owner's voice. */
+  voice?: boolean;
 }
 
 export function askNoteContext(entryRef: string, by: string): string {

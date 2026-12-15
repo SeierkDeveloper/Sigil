@@ -263,7 +263,7 @@ describe("what a trusted person keeps", () => {
       v: 1 as const,
       planId: "p9",
       epoch: 4,
-      bundle: { v: 1 as const, planId: "p9", epoch: 4, trusteeId: "t1234567", owner: "Sam", ownerKey: null, folders: [{ id: "folder123", key: "A".repeat(43) }], self: null },
+      bundle: { v: 1 as const, planId: "p9", epoch: 4, trusteeId: "t1234567", owner: "Sam", ownerKey: null, folders: [{ id: "folder123", key: "A".repeat(43) }], self: null, words: "", voice: null, sealedAt: "" },
     };
     const env = await sealKept(mine, kept);
     expect(await openKept(mine, "p9", env)).toMatchObject({ planId: "p9", epoch: 4, bundle: { owner: "Sam", folders: [{ id: "folder123" }] } });

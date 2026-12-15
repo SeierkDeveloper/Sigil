@@ -501,14 +501,19 @@ function AskNoteView({ entry }: { entry: ops.LogEntryView }) {
           {note.citations.map((c, i) => (
             <span key={c.id}>
               {i ? ", " : ""}
-              <button type="button" className="text-button" onClick={() => openMemory(c.id)}>
-                {c.title}
-              </button>
+              {c.id.startsWith("words-") ? (
+                "what you wrote for them"
+              ) : (
+                <button type="button" className="text-button" onClick={() => openMemory(c.id)}>
+                  {c.title}
+                </button>
+              )}
             </span>
           ))}
           .
         </p>
       ) : null}
+      {note.voice ? <p className="small faint ask-note-voice">Answered in your voice, as your plan allows.</p> : null}
     </div>
   );
 }

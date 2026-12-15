@@ -10,8 +10,11 @@
 //                   independently audited shamir-secret-sharing library. Each
 //                   trusted person's share is sealed to that person's vault
 //                   public key (box.ts).
-//   bundles         per trusted person: the keys of the folders they get, and
-//                   the AI self's rules if allowed. AES-256-GCM under a key
+//   bundles         per trusted person: the keys of the folders they get, the
+//                   AI self's rules if allowed, the words the owner wrote for
+//                   that person and the owner's voice (legacyvoice.ts), so the
+//                   legacy self speaks to them the way the owner wrote.
+//                   AES-256-GCM under a key
 //                   derived from L, and that envelope sealed to the person's
 //                   vault public key. Opening one takes k shares AND that
 //                   person's own vault, so no trusted person can open another's.
@@ -29,6 +32,7 @@ import { decodeBoxPublicKey, isBoxPublicKey, openSealedBytes, openSealedJson, se
 import { DecryptError, decryptJson, encryptJson, hkdf, importKey, randomBytes, randomId } from "./crypto";
 import { equalBytes, fromBase64Url, fromUtf8, toBase64Url, toHex, utf8 } from "./encoding";
 import { AAD } from "./keys";
+import { MAX_LEGACY_WORDS, buildLegacyVoice, cleanVoice, cleanVoiceSettings, cleanWords, NO_VOICE, ownWriting, voiceSpeaks, type LegacyVoice, type LegacyVoiceSettings, type VoiceText } from "./legacyvoice";
 import { cleanModelSettings, type ModelSettings } from "./model";
 import { cleanRules, type SelfRules } from "./self";
 import type { OpenFolder } from "./vault";
@@ -202,6 +206,12 @@ export interface LegacyBundle {
   folders: { id: string; key: string }[];
   /** The AI self in legacy mode: the owner's rules, reading only these folders, and the owner's model if they included it. */
   self: { rules: SelfRules; model: ModelSettings | null } | null;
+  /** What the owner wrote for this person, as written. Empty when nothing was. */
+  words: string;
+  /** How the owner writes, for the legacy self to speak in. Null when the owner left it out or the person may not talk to the AI self. */
+  voice: LegacyVoice | null;
+  /** When the owner's device sealed this bundle: the legacy self knows nothing after it. Empty in bundles from before this was kept. */
+  sealedAt: string;
 }
 
 function bundleContext(planId: string, epoch: number, trusteeId: string): string {
@@ -228,7 +238,20 @@ function cleanBundle(b: LegacyBundle): LegacyBundle {
   const folders = (Array.isArray(b.folders) ? b.folders : []).filter((f) => f && typeof f.id === "string" && typeof f.key === "string" && fromBase64Url(f.key).length === 32);
   const self = b.self && typeof b.self === "object" ? { rules: cleanRules(b.self.rules), model: cleanModelSettings(b.self.model) } : null;
   if (self) self.rules.folderIds = self.rules.folderIds.filter((id) => folders.some((f) => f.id === id));
-  return { v: 1, planId: b.planId, epoch: b.epoch, trusteeId: b.trusteeId, owner: String(b.owner ?? "").slice(0, 80), ownerKey: isBoxPublicKey(b.ownerKey) ? b.ownerKey : null, folders, self };
+  const voice = self ? cleanVoice(b.voice) : null;
+  return {
+    v: 1,
+    planId: b.planId,
+    epoch: b.epoch,
+    trusteeId: b.trusteeId,
+    owner: String(b.owner ?? "").slice(0, 80),
+    ownerKey: isBoxPublicKey(b.ownerKey) ? b.ownerKey : null,
+    folders,
+    self,
+    words: cleanWords(b.words),
+    voice: voiceSpeaks(voice) ? voice : null,
+    sealedAt: typeof b.sealedAt === "string" && !Number.isNaN(Date.parse(b.sealedAt)) ? new Date(b.sealedAt).toISOString() : "",
+  };
 }
 
 /** Readable at any time by the trusted person: who named them and what they would receive. Nothing that opens anything. */
@@ -241,6 +264,10 @@ export interface LegacyNote {
   label: string;
   folders: string[];
   self: boolean;
+  /** True when the owner wrote something for this person. What it says stays in the bundle. */
+  words: boolean;
+  /** True when the AI self will speak in the owner's voice. */
+  voice: boolean;
   periodDays: number;
   threshold: number;
   total: number;
@@ -264,6 +291,8 @@ export function openLegacyNote(pair: BoxKeyPair, ref: { planId: string; epoch: n
     label: String(n.label ?? "").slice(0, 80),
     folders: Array.isArray(n.folders) ? n.folders.map((x) => String(x).slice(0, 120)).slice(0, 200) : [],
     self: n.self === true,
+    words: n.words === true,
+    voice: n.voice === true,
     periodDays: Number(n.periodDays) || 0,
     threshold: Number(n.threshold) || 0,
     total: Number(n.total) || 0,
@@ -329,6 +358,8 @@ export interface LegacyPersonPlan {
   invite: string | null;
   folderIds: string[];
   self: boolean;
+  /** What the owner wrote for this person. Sealed into that person's bundle and nobody else's. */
+  words?: string;
 }
 
 export interface LegacyOwnerRecord {
@@ -340,6 +371,8 @@ export interface LegacyOwnerRecord {
   periodDays: number;
   threshold: number;
   includeModel: boolean;
+  /** Whether the legacy self speaks in the owner's voice, and what it learns from. */
+  voice: LegacyVoiceSettings;
   people: LegacyPersonPlan[];
 }
 
@@ -357,6 +390,7 @@ export async function openOwnerRecord(vaultKey: CryptoKey, planId: string, envel
     periodDays: Number(r.periodDays) || LEGACY_PERIODS[1],
     threshold: Number(r.threshold) || 1,
     includeModel: r.includeModel === true,
+    voice: cleanVoiceSettings(r.voice),
     people: (Array.isArray(r.people) ? r.people : []).map((p) => ({
       id: String(p.id),
       label: String(p.label ?? "").slice(0, 80),
@@ -364,6 +398,7 @@ export async function openOwnerRecord(vaultKey: CryptoKey, planId: string, envel
       invite: typeof p.invite === "string" ? p.invite : null,
       folderIds: Array.isArray(p.folderIds) ? p.folderIds.map(String) : [],
       self: p.self === true,
+      words: cleanWords(p.words),
     })),
   };
 }
@@ -384,6 +419,12 @@ export interface LegacyPlanInput {
   model: ModelSettings | null;
   /** The owner's vault public key. */
   ownerKey: string | null;
+  /** The owner's choices about their voice. Left out, the legacy self speaks without one. */
+  voice?: LegacyVoiceSettings;
+  /** The vault's memories, opened on this device, to learn the voice from. Only the owner's own writing is used. */
+  writing?: VoiceText[];
+  /** The "how you write" lessons from the model of you. */
+  styleLessons?: string[];
 }
 
 export interface SealedPerson {
@@ -435,7 +476,8 @@ export async function sealLegacyPlan(vaultKey: CryptoKey, input: LegacyPlanInput
   if (keys.size !== ready.length) throw new Error("Two trusted people have the same vault key.");
   const byFolder = new Map(input.folders.map((f) => [f.id, f]));
   for (const p of input.people) {
-    if (p.folderIds.length === 0 && !p.self) throw new Error(`Choose at least one folder for ${p.label || "each trusted person"}.`);
+    if (p.folderIds.length === 0 && !p.self && !cleanWords(p.words)) throw new Error(`Choose at least one folder for ${p.label || "each trusted person"}, or write them something.`);
+    if ((p.words ?? "").trim().length > MAX_LEGACY_WORDS) throw new Error(`What you wrote for ${p.label || "a trusted person"} is longer than ${MAX_LEGACY_WORDS} characters.`);
     for (const id of p.folderIds) if (!byFolder.has(id)) throw new Error("A chosen folder no longer exists.");
   }
 
@@ -444,6 +486,20 @@ export async function sealLegacyPlan(vaultKey: CryptoKey, input: LegacyPlanInput
   const shares = complete ? await splitLegacyKey(key, ready.length, input.threshold) : [];
   const trustees: LegacyTrustee[] = ready.map((p) => ({ id: p.id, label: p.label, publicKey: p.publicKey! }));
   const owner = input.owner.trim().slice(0, 80) || "The owner";
+  const sealedAt = new Date().toISOString();
+  const voiceSettings = cleanVoiceSettings(input.voice ?? NO_VOICE);
+  // Counted from the owner's own writing in the folders chosen to learn from. Quoted, per person, only from what that person receives.
+  const learnFrom = voiceSettings.on ? ownWriting(input.writing ?? [], voiceSettings.folderIds).map((m) => m.body) : [];
+  const voiceFor = (p: LegacyPersonPlan): LegacyVoice | null => {
+    if (!voiceSettings.on || !p.self) return null;
+    const voice = buildLegacyVoice({
+      learnFrom,
+      theirs: ownWriting(input.writing ?? [], p.folderIds).map((m) => m.body),
+      words: cleanWords(p.words),
+      lessons: voiceSettings.lessons ? (input.styleLessons ?? []) : [],
+    });
+    return voiceSpeaks(voice) ? voice : null;
+  };
 
   const people: SealedPerson[] = [];
   for (const p of input.people) {
@@ -451,6 +507,8 @@ export async function sealLegacyPlan(vaultKey: CryptoKey, input: LegacyPlanInput
       people.push({ id: p.id, publicKey: null, folderIds: p.folderIds, self: p.self, share: null, bundle: null, note: null });
       continue;
     }
+    const words = cleanWords(p.words);
+    const voice = voiceFor(p);
     const note = sealLegacyNote(p.publicKey, p.id, {
       v: 1,
       planId: input.planId,
@@ -459,6 +517,8 @@ export async function sealLegacyPlan(vaultKey: CryptoKey, input: LegacyPlanInput
       label: p.label,
       folders: p.folderIds.map((id) => byFolder.get(id)!.name),
       self: p.self,
+      words: words.length > 0,
+      voice: !!voice,
       periodDays,
       threshold: input.threshold,
       total: input.people.length,
@@ -471,7 +531,7 @@ export async function sealLegacyPlan(vaultKey: CryptoKey, input: LegacyPlanInput
     const share = sealLegacyShare({ v: 1, planId: input.planId, epoch: input.epoch, trusteeId: p.id, share: toBase64Url(shares[i]), threshold: input.threshold, trustees, check, owner });
     const folders = p.folderIds.map((id) => ({ id, key: toBase64Url(byFolder.get(id)!.raw) }));
     const self = p.self ? { rules: { ...cleanRules(input.rules ?? {}), folderIds: [...p.folderIds] }, model: input.includeModel ? input.model : null } : null;
-    const bundle = await sealLegacyBundle(key, p.publicKey, { v: 1, planId: input.planId, epoch: input.epoch, trusteeId: p.id, owner, ownerKey: input.ownerKey, folders, self });
+    const bundle = await sealLegacyBundle(key, p.publicKey, { v: 1, planId: input.planId, epoch: input.epoch, trusteeId: p.id, owner, ownerKey: input.ownerKey, folders, self, words, voice, sealedAt });
     people.push({ id: p.id, publicKey: p.publicKey, folderIds: p.folderIds, self: p.self, share, bundle, note });
   }
 
@@ -483,7 +543,8 @@ export async function sealLegacyPlan(vaultKey: CryptoKey, input: LegacyPlanInput
     periodDays,
     threshold: input.threshold,
     includeModel: input.includeModel,
-    people: input.people,
+    voice: voiceSettings,
+    people: input.people.map((p) => ({ ...p, words: cleanWords(p.words) })),
   });
   const release = legacyReleaseHash(legacyReleaseProof(key, input.planId, input.epoch));
   key.fill(0);

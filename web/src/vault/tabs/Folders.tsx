@@ -385,7 +385,7 @@ function FolderShares({ folder }: { folder: OpenFolder }) {
     try {
       const next = await ops.revokeShare(api, vault, data, folder, shareId);
       // The folder has a new key: a legacy plan that leaves it to someone is sealed again with it.
-      if (legacyCovers(data, folder.id)) await resealLegacy(api, vault, { ...data, folders: data.folders.map((f) => (f.id === folder.id ? next : f)) });
+      if (legacyCovers(data, folder.id)) await resealLegacy(api, vault, { ...data, folders: data.folders.map((f) => (f.id === folder.id ? next : f)) }, { partial: true });
       setConfirm(null);
       await reload();
     } catch (err) {

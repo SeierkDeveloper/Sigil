@@ -1944,3 +1944,48 @@ button.score-chip[aria-expanded="true"]::after {
   font-family: var(--font-display);
   font-size: var(--text-lg);
 }
+
+/* ------------------------------------------------------------------ legacy: words left for a person, and the owner's voice */
+
+.legacy-words .textarea {
+  min-height: 6.5rem;
+  resize: vertical;
+}
+
+.legacy-voice {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.legacy-voice-preview {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+.legacy-voice-preview ul {
+  margin: 0;
+}
+
+.legacy-left {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border-left: 1px solid var(--color-line-bright);
+  background: var(--color-surface-2);
+}
+
+.legacy-left-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  line-height: 1.65;
+}
+
+.legacy-in-voice {
+  margin: 0;
+  color: var(--color-text-muted);
+}

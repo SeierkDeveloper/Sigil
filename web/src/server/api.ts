@@ -315,7 +315,8 @@ const planShape = z.object({
   periodDays: z.number().int().min(30).max(730),
   check: hexTag,
   release: hexTag,
-  ownerBox: envelope(64 * 1024),
+  // The owner's record holds what they wrote for each person (up to 6000 characters each, for up to twelve people), encrypted under the vault key.
+  ownerBox: envelope(512 * 1024),
   people: z.array(personShape).min(1).max(12),
 });
 const recoveryHolderShape = z.object({

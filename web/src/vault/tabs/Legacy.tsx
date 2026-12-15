@@ -1,7 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { createModelCaller, LEGACY_PERIODS, parseVaultCode, randomId, vaultFingerprint, type LegacyKept, type LegacyPersonPlan, type SelfAnswer } from "@sigil/core";
+import {
+  buildLegacyVoice,
+  createModelCaller,
+  LEGACY_PERIODS,
+  MAX_LEGACY_WORDS,
+  ownWriting,
+  parseVaultCode,
+  randomId,
+  vaultFingerprint,
+  voiceSpeaks,
+  voiceSummary,
+  type LegacyKept,
+  type LegacyPersonPlan,
+  type LegacyVoiceSettings,
+  type SelfAnswer,
+} from "@sigil/core";
 import { CheckIcon, HourglassIcon, KeyIcon, PlusIcon, ShieldIcon } from "@/components/icons";
 import { formatDate, formatDateTime, plural } from "@/lib/format";
 import * as legacy from "../legacyOps";
@@ -271,7 +286,8 @@ function OwnerPlan() {
                   </p>
                   <p className="list-row-meta">
                     {p.folderIds.length ? `Receives ${data.folders.filter((f) => p.folderIds.includes(f.id)).map((f) => f.name).join(", ") || "folders that were deleted"}.` : "No folders."}
-                    {p.self ? " May talk to your AI self." : ""}
+                    {p.self ? (record!.voice.on ? " May talk to your AI self, which speaks in your voice." : " May talk to your AI self.") : ""}
+                    {p.words ? " You wrote them something." : ""}
                     {asked ? ` Asked for a release ${formatDateTime(asked.at)}.` : ""}
                     {server?.openedAt ? ` Opened their share ${formatDateTime(server.openedAt)}.` : ""}
                   </p>
@@ -304,6 +320,7 @@ function OwnerPlan() {
                           periodDays: record!.periodDays,
                           threshold: record!.threshold,
                           includeModel: record!.includeModel,
+                          voice: record!.voice,
                           people: people.map((x) => (x.id === p.id ? { ...x, publicKey: a.publicKey } : x)),
                         });
                         setLegacy(next);
@@ -329,7 +346,7 @@ function OwnerPlan() {
             void act("again", async () => {
               const next = await legacy.resealLegacy(api, vault, data);
               if (next) setLegacy(next);
-              setMessage("Sealed again with the folders and AI self rules as they are now. Everyone received a new share.");
+              setMessage("Sealed again with the folders, AI self rules and your writing as they are now. Everyone received a new share.");
             })
           }
         >
@@ -361,6 +378,8 @@ function PlanEditor({ onCancel, onSaved, message }: { onCancel?: () => void; onS
   const [threshold, setThreshold] = useState(record?.threshold ?? 1);
   const [includeModel, setIncludeModel] = useState(record?.includeModel ?? false);
   const [people, setPeople] = useState<DraftPerson[]>(record?.people ?? []);
+  // A new plan speaks in the owner's voice unless they turn it off. A plan from before keeps what it had.
+  const [voice, setVoice] = useState<LegacyVoiceSettings>(record?.voice ?? { on: true, folderIds: null, lessons: true });
   const [adding, setAdding] = useState<"code" | "invite" | null>(record ? null : "code");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -371,7 +390,7 @@ function PlanEditor({ onCancel, onSaved, message }: { onCancel?: () => void; onS
     setBusy(true);
     setError(null);
     try {
-      const next = await legacy.saveLegacy(api, vault, data, { owner, periodDays, threshold, includeModel, people });
+      const next = await legacy.saveLegacy(api, vault, data, { owner, periodDays, threshold, includeModel, voice, people });
       const invites = people.filter((p) => !p.publicKey).length;
       onSaved(next, invites ? `Sealed. Send each invite link below to its person; their share is sealed once they open it and you compare fingerprints.` : "Sealed. Each person you named can see that they are named, and nothing more.");
     } catch (err) {
@@ -484,6 +503,24 @@ function PlanEditor({ onCancel, onSaved, message }: { onCancel?: () => void; onS
                 <span className="field-hint">In legacy mode it follows your rules and reads only the folders this person receives.</span>
               </span>
             </label>
+            <div className="field legacy-words">
+              <label className="field-label" htmlFor={`lp-words-${p.id}`}>
+                Words you leave for {p.label || "them"}
+              </label>
+              <textarea
+                id={`lp-words-${p.id}`}
+                className="textarea"
+                rows={4}
+                maxLength={MAX_LEGACY_WORDS}
+                value={p.words ?? ""}
+                onChange={(e) => setPerson(p.id, { words: e.target.value })}
+                placeholder="Write to them as you would. Only they can open it."
+              />
+              <p className="field-hint">
+                Sealed to {p.label || "this person"} alone. They read it exactly as you wrote it, and your legacy self has it at hand when it answers them.
+                {(p.words ?? "").length > MAX_LEGACY_WORDS - 500 ? ` ${MAX_LEGACY_WORDS - (p.words ?? "").length} characters left.` : ""}
+              </p>
+            </div>
           </li>
         ))}
       </ul>
@@ -497,6 +534,8 @@ function PlanEditor({ onCancel, onSaved, message }: { onCancel?: () => void; onS
           <PlusIcon /> Add by invite link
         </button>
       </div>
+
+      {people.some((p) => p.self) ? <VoiceEditor voice={voice} onChange={setVoice} people={people} /> : null}
 
       {data.model ? (
         <label className="checkbox suggest-toggle">
@@ -521,6 +560,102 @@ function PlanEditor({ onCancel, onSaved, message }: { onCancel?: () => void; onS
       </div>
       <p className="small faint">Every time the plan is sealed it gets a new legacy key, so shares from before stop fitting.</p>
     </form>
+  );
+}
+
+/**
+ * The owner's voice, as the legacy self will be told it. Counted here, in the
+ * browser, from the owner's own writing; the same counting runs again when the
+ * plan is sealed.
+ */
+function VoiceEditor({ voice, onChange, people }: { voice: LegacyVoiceSettings; onChange(v: LegacyVoiceSettings): void; people: DraftPerson[] }) {
+  const { data } = useVault();
+  const folders = data.folders.filter((f) => f.kind !== "agent");
+  const lessons = useMemo(() => legacy.styleLessons(data), [data]);
+  const chosen = voice.folderIds ?? folders.map((f) => f.id);
+  const preview = useMemo(
+    () => (voice.on ? buildLegacyVoice({ learnFrom: ownWriting(data.memories, voice.folderIds).map((m) => m.body), theirs: [], words: "", lessons: voice.lessons ? lessons : [] }) : null),
+    [voice, data.memories, lessons],
+  );
+  const speakers = people.filter((p) => p.self);
+  const counted = preview?.words ?? 0;
+  return (
+    <section className="legacy-voice subpanel" aria-labelledby="legacy-voice-title" data-on={voice.on ? "true" : "false"}>
+      <h3 id="legacy-voice-title" className="settings-heading">
+        Your voice
+      </h3>
+      <label className="checkbox suggest-toggle">
+        <input type="checkbox" checked={voice.on} onChange={(e) => onChange({ ...voice, on: e.target.checked })} />
+        <span>
+          My legacy self speaks in my voice
+          <span className="field-hint">
+            To {speakers.map((p) => p.label || "a trusted person").join(", ")}. Your browser counts how you write from your own writing in the vault. No model reads it,
+            and nothing is sent.
+          </span>
+        </span>
+      </label>
+      {voice.on ? (
+        <>
+          <fieldset className="field">
+            <legend className="field-label">Learn how I write from</legend>
+            <div className="checkbox-list">
+              {folders.map((f) => (
+                <label key={f.id} className="checkbox">
+                  <input
+                    type="checkbox"
+                    checked={chosen.includes(f.id)}
+                    onChange={(e) => onChange({ ...voice, folderIds: e.target.checked ? [...chosen, f.id] : chosen.filter((x) => x !== f.id) })}
+                  />
+                  {f.name}
+                </label>
+              ))}
+            </div>
+            <p className="field-hint">
+              Only what you wrote yourself is counted: notes written in Sigil, captures and notes you imported. Mail, chats with a model and web pages are left out.
+            </p>
+          </fieldset>
+          {lessons.length ? (
+            <label className="checkbox suggest-toggle">
+              <input type="checkbox" checked={voice.lessons} onChange={(e) => onChange({ ...voice, lessons: e.target.checked })} />
+              <span>
+                Include what the model of you learned about how I write
+                <span className="field-hint">{plural(lessons.length, "lesson", "lessons")} under A model of you, How you write.</span>
+              </span>
+            </label>
+          ) : null}
+          <div className="legacy-voice-preview" data-testid="legacy-voice-preview">
+            <p className="eyebrow">What your legacy self is told</p>
+            {preview && voiceSpeaks(preview) ? (
+              <>
+                {preview.habits.length ? (
+                  <p className="small muted">
+                    Counted from {plural(preview.texts, "text", "texts")} of your own, {preview.words} words.
+                  </p>
+                ) : (
+                  <p className="small muted">
+                    There is too little of your own writing in these folders to count habits from ({preview.words} words). Write more, or choose more folders.
+                  </p>
+                )}
+                <ul className="plain-list small">
+                  {[...preview.habits, ...preview.lessons].map((h) => (
+                    <li key={h}>{h}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="small muted">
+                There is too little of your own writing in these folders to learn a voice from ({counted} words). What you write for each person
+                still counts for that person.
+              </p>
+            )}
+            <p className="small faint">
+              Each person&apos;s legacy self also hears a few short passages and turns of phrase in your own words. Those are taken only from the folders that person
+              receives and from what you wrote for them, never from a folder they do not receive.
+            </p>
+          </div>
+        </>
+      ) : null}
+    </section>
   );
 }
 
@@ -695,7 +830,8 @@ function TrustedPlan({ t }: { t: legacy.TrustedView }) {
       </p>
       <p className="small muted">
         You would receive {note.folders.length ? note.folders.join(", ") : "no folders"}
-        {note.self ? ", and you may talk to their AI self" : ""}. It takes {note.threshold} of {note.total} people, after {periodLabel(note.periodDays)} without a sign of{" "}
+        {note.self ? (note.voice ? ", and you may talk to their AI self, which speaks in their voice" : ", and you may talk to their AI self") : ""}
+        {note.words ? `. ${note.owner} wrote something for you` : ""}. It takes {note.threshold} of {note.total} people, after {periodLabel(note.periodDays)} without a sign of{" "}
         {note.owner}.
       </p>
       {error ? <Notice kind="error">{error}</Notice> : null}
@@ -798,6 +934,8 @@ function LegacyViewer({ kept, owner }: { kept: LegacyKept; owner: string }) {
   if (error) return <Notice kind="error">{error}</Notice>;
   if (!vault) return <Spinner label={`Opening what ${owner} left you`} />;
   const self = kept.bundle.self;
+  const words = kept.bundle.words;
+  const inVoice = voiceSummary(kept.bundle.voice, owner);
   const settings = self?.model ?? data.model;
   const names = new Map(vault.folders.map((f) => [f.id, f.name]));
 
@@ -825,6 +963,15 @@ function LegacyViewer({ kept, owner }: { kept: LegacyKept; owner: string }) {
         Read only. {plural(vault.memories.length, "memory", "memories")} in {vault.folders.map((f) => f.name).join(", ") || "no folder"}. Each opening is in {owner}&apos;s read
         log.
       </p>
+      {words ? (
+        <article className="legacy-left" data-testid="legacy-words" aria-label={`What ${owner} wrote for you`}>
+          <p className="eyebrow">Written for you</p>
+          <p className="legacy-left-body">{words}</p>
+          <p className="small faint">
+            {owner}&apos;s own words, exactly as written and sealed to your vault alone. Nothing here was written by an AI.
+          </p>
+        </article>
+      ) : null}
       <ul className="list legacy-memories">
         {vault.memories.map((m) => (
           <li key={m.id} className="list-row">
@@ -845,9 +992,14 @@ function LegacyViewer({ kept, owner }: { kept: LegacyKept; owner: string }) {
           <p className="eyebrow">Legacy mode</p>
           <h4 className="legacy-self-title">Talk to {self.rules.name}</h4>
           <p className="small muted">
-            An AI that answers as {owner} would have, from these folders only and within the rules {owner} wrote. It does not know anything that happened after. Every
-            question and answer is sealed into {owner}&apos;s read log.
+            An AI that answers as {owner} would have, from {words ? `these folders and what ${owner} wrote for you` : "these folders only"}, within the rules {owner}{" "}
+            wrote. It does not know anything that happened after. Every question and answer is sealed into {owner}&apos;s read log.
           </p>
+          {inVoice ? (
+            <p className="small legacy-in-voice" data-testid="legacy-in-voice">
+              {inVoice}
+            </p>
+          ) : null}
           {!settings ? <Notice>{owner} did not leave a model key. Add your own under AI self to talk here.</Notice> : null}
           <ol className="chat">
             {turns.map((t, i) => (
