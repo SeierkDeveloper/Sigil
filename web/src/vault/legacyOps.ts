@@ -31,6 +31,7 @@ import {
   toBase64Url,
   decodeBoxPublicKey,
   verifyInviteTag,
+  voiceSpeaks,
   type AskNote,
   type BoxKeyPair,
   type LegacyBundle,
@@ -39,6 +40,7 @@ import {
   type LegacyOwnerRecord,
   type LegacyPersonPlan,
   type LegacySharePayload,
+  type LegacyVoiceSettings,
   type Memory,
   type ModelCaller,
   type OpenFolder,
@@ -137,7 +139,14 @@ export interface LegacyDraft {
   periodDays: number;
   threshold: number;
   includeModel: boolean;
+  /** Whether the legacy self speaks in the owner's voice. Left out, it keeps what the plan had. */
+  voice?: LegacyVoiceSettings;
   people: LegacyPersonPlan[];
+}
+
+/** The "how you write" lessons of the model of you, as the legacy self is told them. */
+export function styleLessons(data: Pick<VaultData, "you">): string[] {
+  return (data.you?.lessons ?? []).filter((l) => l.kind === "style").map((l) => l.text);
 }
 
 /** A new person to add by invite link: an id and the one-time secret that rides in the link. */
@@ -154,11 +163,14 @@ export function inviteLink(origin: string, person: LegacyPersonPlan): string | n
  * and the record under the vault key. Every save is a new epoch, so shares from
  * before no longer fit.
  */
-export async function saveLegacy(api: Api, vault: Unlocked, data: VaultData, draft: LegacyDraft): Promise<LegacyState> {
+export async function saveLegacy(api: Api, vault: Unlocked, data: VaultData, draft: LegacyDraft, opts: { partial?: boolean } = {}): Promise<LegacyState> {
   const planId = data.legacy.plan?.id ?? randomId();
   const epoch = (data.legacy.plan?.epoch ?? 0) + 1;
   const live = new Set(data.folders.map((f) => f.id));
   const people = draft.people.map((p) => ({ ...p, folderIds: p.folderIds.filter((id) => live.has(id)) }));
+  const voice = draft.voice ?? data.legacy.record?.voice ?? { on: false, folderIds: null, lessons: false };
+  // A voice is counted from whole texts. During a fast unlock only first lines are in, so sealing waits.
+  if (voice.on && data.opening && !opts.partial) throw new Error("Your vault is still opening its memories. Seal the plan again in a moment, so your voice is learned from all of your writing.");
   const sealed = await sealLegacyPlan(vault.key, {
     planId,
     epoch,
@@ -171,6 +183,9 @@ export async function saveLegacy(api: Api, vault: Unlocked, data: VaultData, dra
     rules: data.self,
     model: data.model,
     ownerKey: data.boxPublic,
+    voice,
+    writing: voice.on ? data.memories : [],
+    styleLessons: voice.on && voice.lessons ? styleLessons(data) : [],
   });
   const body = {
     id: planId,
@@ -191,11 +206,16 @@ export async function saveLegacy(api: Api, vault: Unlocked, data: VaultData, dra
   return openLegacyState(vault, r);
 }
 
-/** Seals the plan again as it stands: after a folder got a new key, or the AI self's rules changed. */
-export async function resealLegacy(api: Api, vault: Unlocked, data: VaultData): Promise<LegacyState | null> {
+/**
+ * Seals the plan again as it stands: after a folder got a new key, or the AI
+ * self's rules changed. `partial` lets it go ahead while the vault is still
+ * opening (a new folder key cannot wait): the voice is then counted from the
+ * texts already open, until the next sealing.
+ */
+export async function resealLegacy(api: Api, vault: Unlocked, data: VaultData, opts: { partial?: boolean } = {}): Promise<LegacyState | null> {
   const r = data.legacy.record;
   if (!r) return null;
-  return saveLegacy(api, vault, data, { owner: r.owner, periodDays: r.periodDays, threshold: r.threshold, includeModel: r.includeModel, people: r.people });
+  return saveLegacy(api, vault, data, { owner: r.owner, periodDays: r.periodDays, threshold: r.threshold, includeModel: r.includeModel, voice: r.voice, people: r.people }, opts);
 }
 
 /** True when the plan holds a key for this folder, so a new folder key means sealing the plan again. */
@@ -378,13 +398,18 @@ export async function loadReleased(api: Api, bundle: LegacyBundle): Promise<Rele
 /**
  * Asks the AI self in legacy mode: the owner's rules, only the folders this
  * person received, and a model (the owner's, if included, or this person's
- * own). The question and answer are sealed to the owner's vault key and logged.
+ * own). When the owner left their voice, it answers the way the owner wrote,
+ * and what the owner wrote for this person is always at hand. The question and
+ * answer are sealed to the owner's vault key and logged.
  */
 export async function askLegacySelf(api: Api, bundle: LegacyBundle, released: ReleasedVault, model: ModelCaller, question: string, history: { question: string; answer: string }[] = []): Promise<SelfAnswer> {
   if (!bundle.self) throw new Error("The owner did not leave you their AI self.");
   const names = new Map(released.folders.map((f) => [f.id, f.name]));
+  const voice = voiceSpeaks(bundle.voice) ? bundle.voice : null;
   const answer = await answerAsSelf({
     question,
+    voice,
+    pinned: bundle.words ? [leftWords(bundle)] : [],
     rules: bundle.self.rules,
     memories: released.memories.map((m) => ({ id: m.id, folderId: m.folderId, folder: names.get(m.folderId) ?? "", title: m.title, tags: m.tags, body: m.body, editedAt: m.editedAt, expiresAt: m.expiresAt })),
     model,
@@ -401,6 +426,7 @@ export async function askLegacySelf(api: Api, bundle: LegacyBundle, released: Re
       answer: answer.text,
       citations: answer.citations.map((c) => ({ id: c.id, title: c.title })),
       refused: answer.refused,
+      ...(voice ? { voice: true } : {}),
     };
     await api.post(`legacy/plans/${bundle.planId}/asked`, {
       id: noteId,
@@ -409,6 +435,11 @@ export async function askLegacySelf(api: Api, bundle: LegacyBundle, released: Re
     });
   }
   return answer;
+}
+
+/** What the owner wrote for this person, as the memory the legacy self always has at hand. */
+export function leftWords(bundle: LegacyBundle): { id: string; folderId: string; folder: string; title: string; tags: string[]; body: string; editedAt: string } {
+  return { id: `words-${bundle.planId}`, folderId: "", folder: "Written for you", title: `What ${bundle.owner} wrote for you`, tags: [], body: bundle.words, editedAt: bundle.sealedAt };
 }
 
 /** Opens, for the owner, a question their AI self answered in legacy mode. */

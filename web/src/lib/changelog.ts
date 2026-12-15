@@ -10,6 +10,24 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-15",
+    title: "Your legacy self speaks in your voice",
+    area: "Legacy",
+    summary:
+      "In your legacy plan you can now write something for each person, and let your AI self speak to them in your voice. Your browser counts how you write from your own writing in the vault and seals it into each person's bundle with the words you wrote for them. It speaks only after the plan is released, and every answer is sealed into your read log. The second part of Recovery and inheritance.",
+    items: [
+      "Words for each person, up to 6,000 characters, sealed into that person's bundle and nobody else's. After the release they read them exactly as you wrote them, marked as yours and not an AI's, and the legacy self always has them at hand",
+      "Your voice is counted in your browser, with no model: sentence length, questions, contractions, capitals, lists, emoji and word length, from notes you wrote in Sigil, captures and notes you imported. Mail, chats with a model, web pages and what apps or agents wrote are left out",
+      "You choose the folders it learns from, and whether to include what the model of you learned about how you write. The plan shows what your legacy self will be told before you seal",
+      "Besides the counted habits, each person's legacy self hears how you open and close a text, turns of phrase that come back and up to five short passages in your own words. Those are taken only from the folders that person receives and from what you wrote for them, never from a folder they do not receive",
+      "The release is the one the plan already had: the whole period without a sign of you, then enough of the people you named acting together. Nothing speaks before it. Until then a person sees only that there are words and a voice, and nothing of what they say",
+      "The voice decides how an answer sounds, never what is true. Facts come only from the memories that person received and the words left for them, your rules stay above it, a topic you denied is refused before any model is called, and asked whether it is you it says it is an AI speaking in your voice",
+      "Every question and answer is sealed to your vault key and written to your read log, marked as answered in your voice. The server stores sealed boxes: not the words, not the voice, not a question, not an answer",
+      "Seal the plan again and the voice is counted again from your writing as it is then. The legacy self knows nothing after the last sealing",
+      "It is an AI and not you, and it can be wrong. When a person asks, the question, the voice and the memories it draws on go from that person's browser to the model provider, with the model key you left or their own",
+    ],
+  },
+  {
     date: "2026-12-13",
     title: "Recovery through people you trust",
     area: "Vault",

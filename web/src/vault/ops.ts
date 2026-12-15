@@ -1195,7 +1195,7 @@ export interface VaultExport {
   };
   thinking: ThinkingSettings;
   /** The legacy plan as the owner sees it, without the legacy key. */
-  legacy: { owner: string; periodDays: number; threshold: number; people: { label: string; folders: string[]; aiSelf: boolean; added: "vault code" | "invite" }[] } | null;
+  legacy: { owner: string; periodDays: number; threshold: number; people: { label: string; folders: string[]; aiSelf: boolean; added: "vault code" | "invite"; words: string }[]; voice: { on: boolean; lessons: boolean; learnFrom: string[] | null } } | null;
   /** Plans of other vaults that name this one. */
   namedIn: { owner: string; as: string; folders: string[] }[];
   agents: { name: string; ownFolder: string | null; rules: AgentView["rules"]; revokedAt: string | null }[];
@@ -1271,7 +1271,8 @@ export function buildExport(data: VaultData, log: LogEntryView[]): VaultExport {
           owner: data.legacy.record.owner,
           periodDays: data.legacy.record.periodDays,
           threshold: data.legacy.record.threshold,
-          people: data.legacy.record.people.map((p) => ({ label: p.label, folders: p.folderIds.map((id) => folderName.get(id) ?? id), aiSelf: p.self, added: p.publicKey ? ("vault code" as const) : ("invite" as const) })),
+          people: data.legacy.record.people.map((p) => ({ label: p.label, folders: p.folderIds.map((id) => folderName.get(id) ?? id), aiSelf: p.self, added: p.publicKey ? ("vault code" as const) : ("invite" as const), words: p.words ?? "" })),
+          voice: { on: data.legacy.record.voice.on, lessons: data.legacy.record.voice.lessons, learnFrom: data.legacy.record.voice.folderIds?.map((id) => folderName.get(id) ?? id) ?? null },
         }
       : null,
     namedIn: data.trusted.flatMap((t) => (t.note ? [{ owner: t.note.owner, as: t.note.label, folders: t.note.folders }] : [])),

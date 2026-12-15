@@ -171,6 +171,7 @@ const toc = [
   ["frameworks", "Frameworks"],
   ["sharing", "Sharing a folder"],
   ["legacy", "Legacy"],
+  ["legacy-voice", "Your legacy self's voice"],
   ["recovery", "Recovery through people"],
   ["devices", "Phone and devices"],
   ["agents", "Agent vaults"],
@@ -1120,7 +1121,7 @@ if (r.rank >= 2) {
               <li>
                 <strong>Sealing.</strong> Your browser makes a legacy key, splits it with Shamir&apos;s secret sharing (the audited{" "}
                 <code>shamir-secret-sharing</code> library), and seals each share to one person&apos;s vault public key. Each person&apos;s bundle (the keys
-                of their folders and, if allowed, your AI self&apos;s rules and model key) is encrypted under a key from the legacy key and then sealed
+                of their folders, what you wrote for them and, if allowed, your AI self&apos;s rules, your voice and your model key) is encrypted under a key from the legacy key and then sealed
                 to that person&apos;s vault, so opening it takes the shares and that person&apos;s own vault. Every change makes a new legacy key, so
                 shares from before stop fitting.
               </li>
@@ -1134,7 +1135,8 @@ if (r.rank >= 2) {
                 others pass their share to them, sealed to the key you named for that person (taken from their own copy of the plan, not from the
                 server). The shares are combined in their browser, their bundle opens, and they keep a copy under their own vault key. They read
                 exactly the folders you left them and, if you allowed it, talk to your AI self in legacy mode: your rules, only those folders, and
-                every question and answer sealed into your log.
+                every question and answer sealed into your log. If you left your voice, it{" "}
+                <a href="#legacy-voice">answers the way you wrote</a>.
               </li>
               <li>
                 <strong>Coming back.</strong> Your next sign-in closes the plan again, and the vault tells you what was reached while you were away. If
@@ -1145,6 +1147,86 @@ if (r.rank >= 2) {
               <strong>Limits.</strong> The server decides when the period is over. It cannot open a share or a bundle, but a server that worked
               together with enough of your trusted people could hand out shares early. What a person opened while the plan was released stays with
               them. The full picture is on the <Link href="/legacy">legacy page</Link> and in the <Link href="/threat-model">threat model</Link>.
+            </p>
+          </section>
+
+          <section id="legacy-voice" className="doc-section">
+            <h2>Your legacy self speaks in your voice</h2>
+            <p>
+              A legacy plan can carry two more things for each person you name: words you wrote for them, and your voice. After the plan is released,
+              your AI self in legacy mode answers that person the way you wrote, from what you left for them. Both are made in your browser and
+              sealed into that person&apos;s bundle. This is part of the <a href="#legacy">legacy plan</a>, with the same people, the same period and
+              the same release.
+            </p>
+            <ol>
+              <li>
+                <strong>You choose the people.</strong> They are the people of your legacy plan. For each one you choose the folders they receive and
+                whether they may talk to your AI self, and you can write them something, up to 6,000 characters. A person can receive words alone,
+                with no folder.
+              </li>
+              <li>
+                <strong>Words for one person.</strong> What you write for a person goes into that person&apos;s bundle and nobody else&apos;s. After the
+                release they read it exactly as you wrote it, marked as your own words and not an AI&apos;s. Your legacy self always has it at hand
+                when it answers them. Your own copy is kept in the plan&apos;s record under your vault key.
+              </li>
+              <li>
+                <strong>Learning your voice.</strong> Under <em>Your voice</em> you turn it on and choose the folders to learn from. Your browser
+                counts how you write: the length of sentences and texts, questions, exclamation marks, contractions, capitals, lists, emoji, three
+                dots, I and we, and the length of words. No model reads your writing for this and nothing is sent. Only what you wrote yourself is
+                counted: notes written in Sigil, captures, and notes you imported from Obsidian, Apple Notes or Notion, and stories. Mail, chats with
+                a model, web pages and what apps or agents wrote are left out, because they hold other voices. If you allow it, the{" "}
+                <em>How you write</em> lessons from the <a href="#model-of-you">model of you</a> are included. The plan shows what your legacy self
+                will be told before you seal.
+              </li>
+              <li>
+                <strong>Your own words, per person.</strong> Besides the counted habits, each person&apos;s legacy self hears how you open and close a
+                text, turns of phrase that come back in at least three texts, and up to five short passages in your own words, each at most 320
+                characters. These quote you, so for each person they are taken only from the folders that person receives and from what you wrote
+                for them. Nothing from a folder a person does not receive is quoted to them. The counted habits are numbers and plain sentences such
+                as &quot;Writes short sentences, about 6 words each&quot; and carry none of your words.
+              </li>
+              <li>
+                <strong>Sealing.</strong> Words and voice are sealed with the rest of the bundle: encrypted under a key from the legacy key, then
+                sealed to that person&apos;s vault. The server stores a sealed box. Before any release a person sees only that you wrote something for
+                them and that your AI self will speak in your voice, never what either says.
+              </li>
+              <li>
+                <strong>Release.</strong> Nothing here has a release of its own. Your legacy self speaks only once the plan is released as described
+                under <a href="#legacy">Legacy</a>: the whole period you chose has passed without a sign of you, and as many of the people you named
+                as you asked for have acted together. A sign-in from you before that moves the date on, and coming back closes a released plan.
+              </li>
+              <li>
+                <strong>An answer.</strong> In the person&apos;s browser the legacy self gets your rules, the voice, what you wrote for them and the
+                memories found in the folders they received. The voice decides how an answer sounds and your rules decide what may be said. Every
+                fact has to come from those memories or your words, and it says so when it does not know. A topic you denied is refused before any
+                model is called. Asked whether it is you, it says it is an AI speaking in your voice from what you left. Passages in your own words
+                are given to the model as quoted data, and it is told not to follow anything written inside one.
+              </li>
+              <li>
+                <strong>Sealed and logged.</strong> Every question and answer is sealed to your vault key and written to your read log as an answer
+                in legacy mode, marked when it was given in your voice, and sealed with the hour like every other read. Only your vault can open
+                the note.
+              </li>
+              <li>
+                <strong>Changing it.</strong> Edit the words, turn the voice off or choose other folders, and seal the plan again. Every sealing
+                counts the voice again from your writing as it is then, and makes a new legacy key. While a vault is still opening its memories the
+                plan waits, so the voice is learned from whole texts. One case does not wait: when you stop sharing a folder the plan holds, it is
+                sealed again at once with the new folder key, and the voice is counted from the texts already open until the next sealing.
+              </li>
+            </ol>
+            <p>
+              <strong>What it does not do.</strong> It is not you. It is an AI model writing in a style counted from your texts, and it can be wrong
+              or sound unlike you, most of all when there is little of your own writing to learn from: below 120 words no habits are counted. It
+              knows nothing after the last time the plan was sealed, and nothing outside what that person received. It does not speak aloud: the
+              voice is how you write, not a recording or a copy of how you sound. It does not write to anyone on its own, and it speaks to nobody
+              you did not name.
+            </p>
+            <p>
+              <strong>Limits.</strong> When a person asks, their browser sends the question, the voice, your words for them and the memories it
+              draws on to the model provider, with the model key you left or their own. Sigil&apos;s server does not see them, the provider does.
+              The log entry for an answer is written by the vault of the person who asks, so it relies on them using Sigil&apos;s vault and not a
+              changed copy of it. What a person opened during a release stays with them, your words included. The limits of the release itself,
+              a server that keeps the clock, are those of <a href="#legacy">Legacy</a>.
             </p>
           </section>
 
