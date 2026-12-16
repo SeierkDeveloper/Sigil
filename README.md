@@ -58,6 +58,7 @@ Every AI app keeps its own memory of you, locked inside that app, readable by th
 - **Shared family and team memory.** A timeline of stories with people and photos, who added what, heirs who become members when a member's legacy plan releases, and a copy to print.
 - **An open standard and a privacy score.** The formats, keys, tools and log written down with test vectors from the code, and a score per app from your own read log.
 - **Recovery through people you trust.** Name five people; a recovery secret is split in your browser into five pieces, one sealed to each. Any three bring your vault back on a new device, two hold nothing that opens it, and the server holds only sealed pieces.
+- **Time capsules.** Seal a message and memories for yourself or for people you choose, to open on a date, at an age or on an event you define. The key is made in your browser and kept nowhere readable; the node keeps the capsule back until the day comes, or it opens only when the people you asked confirm. Every opening is sealed into your read log.
 - **Legacy.** Name the people who receive your vault, the folders each gets and whether they may talk to your AI self. A legacy key is split in your browser and each share sealed to one person; they open it together, only after you have been away for the period you chose.
 - **Your phone and every device.** Install it like an app, add a device by QR code with the vault key sealed to that device only, revoke it, and capture text, links and photos into your inbox (from the share sheet on Android, from the capture screen anywhere).
 - **Agents get their own memory.** Agent vaults for Cursor, Claude Code and any MCP client: their own folder, read and write rules, remember, recall, forget and handoff notes, and team spaces shared by vaults and agents.
@@ -666,6 +667,19 @@ sequenceDiagram
 - **Rotation.** Opening a vault this way replaces the recovery phrase and deals again at once. Taking a person out deals again too. Every deal is a new secret, and the server replaces the slot and every piece together, so the pieces from before fit nothing it holds.
 - **Sealed and logged.** Every step is a line in the read log, sealed with it: the deal, each piece sent, a request closed, the vault opened.
 - **The limit.** Three of your five acting together can open your vault. The vault key itself does not change at a new deal, so someone who kept an old slot and three old pieces could still open it from those.
+
+## Time capsules
+
+Under **Time capsules** you seal a message and copies of memories for later, for yourself or for people you choose by vault code. Your browser makes a 32-byte key for that one capsule, encrypts everything with it (AES-256-GCM) and forgets it: your own vault keeps the outside of the capsule and no key, so until it opens nobody can read it, you included.
+
+| It opens | What holds the lock | What it relies on |
+| --- | --- | --- |
+| **On a date** | The capsule key is sealed to each person's vault key, and the node keeps that box back until its clock passes the date. | The node's clock, and the node keeping the box back. The node cannot open the box, but a node that handed it out early would let the person it is for open early. |
+| **At an age** | Your browser turns a date of birth and an age into the day of that birthday; from there it is a date. | The same as a date, and the date of birth you gave. It stays in your vault; Sigil checks nobody's age. |
+| **When people confirm an event** | The key is split with Shamir's secret sharing between the people you ask, and no box of the whole key exists. Each one who confirms sends their piece on, sealed to the people the capsule is for. | Those people telling the truth. With fewer than you set, nobody can open it, the node included. |
+| **When your legacy plan is released** | The node keeps the key box back until the plan is released. | What the legacy plan relies on: the whole period without a sign of you, then enough of its people combining their shares. |
+
+A person the capsule is for sees it as locked, with the line you wrote on the outside, and opens it in their browser when it unlocks; a copy stays in their vault under their own key. Sealing, each confirmation, the day coming and every opening go into your read log and are sealed with it. An opening is written only when the person shows a value that only the capsule key gives. A sealed capsule cannot be changed, only thrown away, and not once someone has opened it.
 
 ## Your phone and every device
 

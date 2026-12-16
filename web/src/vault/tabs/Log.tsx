@@ -7,6 +7,7 @@ import * as ops from "../ops";
 import * as holderOps from "../holderOps";
 import { openAskNote } from "../selfOps";
 import { openLegacyAskNote } from "../legacyOps";
+import { parseCapsuleStep } from "../capsuleOps";
 import { errorText, useVault } from "../context";
 import { Empty, Notice, Spinner } from "../ui";
 
@@ -25,6 +26,16 @@ const RECOVERY_STEPS: Record<string, string> = {
   named: "Someone named you as a trusted person and dealt you a piece of their recovery",
   released: "A piece you held for someone's recovery was taken back",
   gave: "You sent your piece of someone's recovery, sealed to their new device",
+};
+
+const CAPSULE_STEPS: Record<string, string> = {
+  sealed: "You sealed a time capsule",
+  "thrown-away": "You threw a time capsule away; everything sealed for it was deleted",
+  "date-came": "The day of a time capsule came: it can be opened now",
+  "legacy-released": "Your legacy plan was released: a time capsule that waited for it can be opened now",
+  "confirmed-enough": "Enough people confirmed the event: the time capsule can be opened now",
+  confirmed: "A person you asked confirmed the event of a time capsule",
+  opened: "A time capsule you sealed was opened by a person it was for",
 };
 
 const LEGACY_STEPS: Record<string, string> = {
@@ -120,7 +131,19 @@ export function LogTab() {
     [data.apps, data.shares.outgoing, data.askLinks, data.publicSelf, data.meets, data.agreements, data.packs, data.follows, data.emergency.card, data.captureKeys],
   );
   const people = useMemo(() => new Map((data.legacy.record?.people ?? []).map((p) => [p.id, p.label] as const)), [data.legacy.record]);
+  const capsulePeople = useMemo(
+    () =>
+      new Map(
+        data.capsules.mine.flatMap((c) => [
+          ...(c.record?.recipients ?? []).map((p) => [p.id, p.self ? "You" : p.label] as const),
+          ...(c.record?.confirmers ?? []).map((p) => [p.id, p.label] as const),
+        ]),
+      ),
+    [data.capsules.mine],
+  );
+  const capsuleTitle = useMemo(() => new Map(data.capsules.mine.flatMap((c) => (c.record ? [[c.id, c.record.title] as const] : []))), [data.capsules.mine]);
   const whoDid = (e: ops.LogEntryView) => {
+    if (e.kind === "legacy" && e.memoryId?.startsWith("capsule-")) return capsulePeople.get(e.appId) ?? "Time capsules";
     if (e.kind === "legacy" && e.memoryId?.startsWith("recovery-")) return "Recovery through people";
     if (e.kind === "legacy") return e.appId === "legacy" || e.appId === data.legacy.plan?.id ? "Your legacy plan" : (people.get(e.appId) ?? "A trusted person from an earlier plan");
     if (e.kind === "device") return "Your devices";
@@ -155,6 +178,13 @@ export function LogTab() {
     if (e.kind === "legacy" && step.startsWith("recovery-")) {
       const text = RECOVERY_STEPS[step.slice(9)] ?? "A step of recovery through people";
       return step === "recovery-yes" && e.count ? `${text} (${e.count} so far)` : text;
+    }
+    if (e.kind === "legacy" && step.startsWith("capsule-")) {
+      const c = parseCapsuleStep(step);
+      const title = c ? capsuleTitle.get(c.capsuleId) : undefined;
+      const mine = capsulePeople.get(e.appId) === "You";
+      const text = c?.step === "opened" && mine ? "You opened a time capsule you sealed for yourself" : ((c && CAPSULE_STEPS[c.step]) ?? "A step of a time capsule");
+      return `${text}${c?.step === "confirmed" && e.count ? ` (${e.count} so far)` : ""}${title ? `: "${title}"` : ""}`;
     }
     if (e.kind === "legacy") {
       if (step.startsWith("ask-")) return `Your AI self answered a question in legacy mode${e.count ? `, from ${plural(e.count, "memory", "memories")}` : ""}`;

@@ -94,9 +94,9 @@ export const stages: Stage[] = [
     built: [
       "Recovery through people you trust: any three of five bring your vault back, none of them can open it alone (live 13 Dec)",
       "Your legacy self speaks in your voice and style to the people you chose, from what you left for them: words written for each person and sealed to that person alone, your voice counted in your browser from your own writing, and every answer sealed into your read log (live 15 Dec)",
+      "Time capsules: memories and messages that open on a date, at an age or on an event you define, for yourself or for people you choose, sealed in your browser under a key kept nowhere readable, held back by the node until the day comes or opened only when the people you asked confirm, and every opening sealed into your read log (live 16 Dec)",
     ],
     items: [
-      "Time capsules: memories and messages that open on a date, an age or an event you define",
       "A last instruction set: what is deleted, what is kept, what is passed on, carried out by the network",
     ],
   },

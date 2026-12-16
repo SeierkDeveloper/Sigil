@@ -22,6 +22,7 @@ export async function register() {
   const { purgeExpired } = await import("./server/store");
   const { cleanQuestions } = await import("./server/self");
   const { legacyTick } = await import("./server/legacy");
+  const { capsuleTick } = await import("./server/capsules");
   const { moveTick } = await import("./server/nodes");
   const { heirsTick } = await import("./server/spaces");
   const { immuneTick } = await import("./server/immune");
@@ -100,6 +101,8 @@ export async function register() {
       purgeExpired(db);
       cleanQuestions(db);
       legacyTick(db);
+      // Time capsules whose date came or whose event happened are unlocked, once each.
+      capsuleTick(db);
       // Heirs of shared memories whose member's plan released; vaults that moved away and whose period is over.
       heirsTick(db);
       moveTick(db);
