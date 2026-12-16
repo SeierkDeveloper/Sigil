@@ -150,6 +150,7 @@ import {
   savePlan,
   trustedPlans,
 } from "./legacy";
+import { capsuleContent, capsuleViews, confirmCapsule, discardCapsule, keptCapsule, markCapsuleOpened, saveCapsule, setCapsuleClockAhead } from "./capsules";
 import { deviceSlot, findPairing, logDeviceStep, openPairing, pairingById, pickUp, revokeDevice, sendToDevice } from "./devices";
 import { agentForget, agentOf, agentProfile, agentRemember, assertTool, createAgent, leaveHandoff, listAgents, ownerHandoffs, pendingHandoffs, pickHandoffs, updateAgent } from "./agents";
 import { acceptSpace, addMember, agentSpaceIds, agentSpaces, createSpace, deleteSpace, deleteSpaceMemories, memberFor, putSpaceMemories, rotateSpace, setRole, vaultSpaces } from "./spaces";
@@ -318,6 +319,18 @@ const planShape = z.object({
   // The owner's record holds what they wrote for each person (up to 6000 characters each, for up to twelve people), encrypted under the vault key.
   ownerBox: envelope(512 * 1024),
   people: z.array(personShape).min(1).max(12),
+});
+const capsuleShape = z.object({
+  id,
+  lock: z.enum(["time", "legacy", "people"]),
+  opensAt: isoTime.nullable(),
+  threshold: z.number().int().min(1).max(9).nullable(),
+  openHash: hexTag,
+  ownerBox: envelope(64 * 1024),
+  // A message of up to 20,000 characters and copies of up to forty memories, under the capsule key.
+  content: envelope(4 * 1024 * 1024),
+  recipients: z.array(z.object({ id, publicKey: boxPublicKey, note: sealed(16 * 1024), keyBox: sealed(1024).nullable() })).min(1).max(12),
+  confirmers: z.array(z.object({ id, publicKey: boxPublicKey, share: sealed(16 * 1024) })).max(9),
 });
 const recoveryHolderShape = z.object({
   id,
@@ -793,6 +806,7 @@ route("GET", "vault", (ctx) => {
     shares: { outgoing: listOutgoing(ctx.db, userId), incoming: listIncoming(ctx.db, userId) },
     legacy: ownerPlan(ctx.db, userId),
     trusted: trustedPlans(ctx.db, userId),
+    capsules: capsuleViews(ctx.db, userId),
     agents: listAgents(ctx.db, userId),
     spaces: vaultSpaces(ctx.db, userId),
     signKey: getSignKeyFor(ctx.db, userId),
@@ -1422,6 +1436,51 @@ route("POST", "legacy/plans/:id/asked", async (ctx, [planId]) => {
   const body = parse(z.object({ id, note: sealed(128 * KB), cited: z.number().int().min(0).max(50) }), await readJson(ctx.req, 160 * KB));
   logLegacyAsk(ctx.db, userId, planId, body.id, body.note, body.cited);
   return json({ ok: true }, 201);
+});
+
+// ---- time capsules: the owner seals one, the node keeps it back, the people it is for open it
+
+route("GET", "capsules", (ctx) => json(capsuleViews(ctx.db, userOf(ctx))));
+
+route("POST", "capsules", async (ctx) => {
+  const userId = userOf(ctx);
+  rateLimit(`capsule-seal:${userId}`, 60, 3_600_000);
+  saveCapsule(ctx.db, userId, parse(capsuleShape, await readJson(ctx.req, 5 * MB)));
+  return json(capsuleViews(ctx.db, userId), 201);
+});
+
+route("DELETE", "capsules/:id", (ctx, [capsuleId]) => {
+  const userId = userOf(ctx);
+  discardCapsule(ctx.db, userId, capsuleId);
+  return json(capsuleViews(ctx.db, userId));
+});
+
+route("POST", "capsules/:id/confirm", async (ctx, [capsuleId]) => {
+  const userId = userOf(ctx);
+  rateLimit(`capsule-confirm:${userId}`, 60, 3_600_000);
+  const body = parse(z.object({ passes: z.array(z.object({ to: id, sealed: sealed(1024) })).min(1).max(12) }), await readJson(ctx.req, 32 * KB));
+  confirmCapsule(ctx.db, userId, capsuleId, body.passes);
+  return json(capsuleViews(ctx.db, userId));
+});
+
+route("GET", "capsules/:id/content", (ctx, [capsuleId]) => json(capsuleContent(ctx.db, userOf(ctx), capsuleId), 200, { "cache-control": "no-store" }));
+
+route("POST", "capsules/:id/opened", async (ctx, [capsuleId]) => {
+  const userId = userOf(ctx);
+  const body = parse(z.object({ kept: envelope(4 * 1024 * 1024 + 1024), proof: hexTag }), await readJson(ctx.req, 5 * MB));
+  markCapsuleOpened(ctx.db, userId, capsuleId, body.kept, body.proof);
+  return json(capsuleViews(ctx.db, userId));
+});
+
+route("GET", "capsules/:id/kept", (ctx, [capsuleId]) => json(keptCapsule(ctx.db, userOf(ctx), capsuleId), 200, { "cache-control": "no-store" }));
+
+// Only on a node run for tests, with local seals: the capsule clock moved ahead, so a browser test can let years pass.
+route("POST", "dev/capsule-clock", async (ctx) => {
+  if (process.env.SIGIL_DEV_TOOLS !== "on" || anchorStatus().mode !== "local") throw new HttpError(404, "Not found.", "not_found");
+  userOf(ctx);
+  const body = parse(z.object({ aheadMs: z.number().int().min(0).max(200 * 366 * 86_400_000) }), await readJson(ctx.req, 1 * KB));
+  setCapsuleClockAhead(body.aheadMs);
+  return json({ ok: true, aheadMs: body.aheadMs });
 });
 
 // ---- devices: the new device opens a pairing and picks up its sealed keys; the signed-in device sends them

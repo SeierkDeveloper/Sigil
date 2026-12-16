@@ -1989,3 +1989,277 @@ button.score-chip[aria-expanded="true"]::after {
   margin: 0;
   color: var(--color-text-muted);
 }
+
+/* ------------------------------------------------------------------ time capsules */
+
+.capsules {
+  scroll-margin-top: 88px;
+}
+
+.capsules .capsule-new {
+  margin-bottom: var(--space-6);
+}
+
+.capsule-editor {
+  margin-bottom: var(--space-7, var(--space-6));
+}
+
+.capsule-editor-grid,
+.capsule-add-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--space-4);
+}
+
+.capsule-age-grid {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.capsule-message {
+  min-height: 9rem;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.capsule-memories {
+  margin-bottom: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+}
+
+.capsule-memories summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.capsule-memories summary .faint {
+  margin-left: var(--space-2);
+  font-weight: 400;
+}
+
+.capsule-memories[open] summary {
+  margin-bottom: var(--space-3);
+}
+
+.capsule-memory-list {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 18rem;
+  overflow-y: auto;
+  padding: var(--space-1) 0;
+}
+
+.capsule-people {
+  display: grid;
+  gap: 0;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.capsule-people li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.capsule-person-mark {
+  display: inline-grid;
+  place-items: center;
+  color: var(--color-accent-strong);
+}
+
+.capsule-person-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.capsule-add .field {
+  margin-bottom: var(--space-3);
+}
+
+.capsule-ways,
+.capsule-event-kinds {
+  margin-bottom: var(--space-4);
+}
+
+.capsule-ways button > svg {
+  margin-right: var(--space-2);
+  vertical-align: -0.15em;
+}
+
+.capsule-way {
+  margin-bottom: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+}
+
+.capsule-way > :last-child {
+  margin-bottom: 0;
+}
+
+.capsule-relies {
+  margin: 0;
+  max-width: 72ch;
+}
+
+.capsule-needed {
+  max-width: 22rem;
+}
+
+.capsule-opens {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  line-height: 1.3;
+}
+
+.capsule-section {
+  margin: var(--space-6) 0;
+}
+
+.capsules > .panel-header + .capsule-section {
+  margin-top: 0;
+}
+
+.capsule-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.capsule-card {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: 0;
+}
+
+.capsule-card[data-state="locked"],
+.capsule-card[data-state="asked"] {
+  border-style: dashed;
+}
+
+.capsule-card[data-state="unlocked"] {
+  border-color: var(--color-line-bright);
+}
+
+.capsule-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.capsule-mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--color-line-bright);
+  color: var(--color-accent-strong);
+  font-size: 18px;
+}
+
+.capsule-head-main > * {
+  margin: 0;
+}
+
+.capsule-head-main .eyebrow {
+  margin-bottom: var(--space-1);
+}
+
+.capsule-title {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 400;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.capsule-when {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.capsule-steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.capsule-steps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.capsule-steps li[data-done="true"] > :first-child {
+  font-weight: 600;
+}
+
+.capsule-view {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.capsule-view > * {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .capsule-editor-grid,
+  .capsule-add-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .capsule-head {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .capsule-head > .badge {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .capsule-people li {
+    grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  }
+
+  .capsule-people li .fingerprint {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .capsule-way {
+    padding: var(--space-4);
+  }
+}
+
+.capsule-known {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.capsule-known > .muted {
+  margin-right: var(--space-2);
+}

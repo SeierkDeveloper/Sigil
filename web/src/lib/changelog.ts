@@ -10,6 +10,25 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-16",
+    title: "Time capsules",
+    area: "Legacy",
+    summary:
+      "Under Time capsules you seal a message and memories for later: for yourself or for people you choose, to open on a date, at an age or on an event you define. Your browser makes a key for that one capsule, encrypts everything with it and forgets it. Until the capsule opens nobody can read it, you included. The third part of Recovery and inheritance.",
+    items: [
+      "A capsule carries a message of up to 20,000 characters and copies of up to forty memories, as they are when you seal. On the outside you write one line, which the people it is for can read at once, with who it is from and when it opens. Everything else stays closed",
+      "The content is encrypted with AES-256-GCM under a key made from a 32-byte capsule key that exists only while you seal. Your own vault keeps the outside of the capsule and no key, so a capsule to yourself is closed to you too",
+      "On a date: the capsule key is sealed to each person's vault key, and the node keeps that box back until its own clock passes the date and time you set. The node cannot open the box. What holds this lock is the node's clock and the node keeping the box back, nothing stronger",
+      "At an age: you give a date of birth and an age, yours or someone else's. Your browser works out the day of that birthday (1 March for someone born on 29 February, in a year without one) and the capsule is locked to that day like a date. The date of birth stays in your vault, and Sigil checks nobody's age",
+      "On an event confirmed by people: you write what has to happen and ask one to nine people by vault code. The capsule key is split between them with Shamir's secret sharing, and no box of the whole key exists anywhere. Each person who confirms sends their piece on, sealed to the people the capsule is for. With fewer than you set nobody can open it, the node included",
+      "On the release of your legacy plan: the node keeps the key back until the plan is released, which takes the whole period without a sign of you and then enough of the people in the plan combining their shares. Once released, the capsule stays open to the people it is for, even if you come back",
+      "A person the capsule is for sees it under Time capsules as locked, with the outside and the day or the event. When it unlocks they open it in their browser with their own vault key, read the message and the memories, and keep a copy under their own key",
+      "Each piece that comes in is checked against a SHA-256 commitment sealed into that person's note when the capsule was made, so a piece that was changed or made up on the way is left out",
+      "Sealing, each confirmation, the day coming and every opening are written to your read log and sealed with it. An opening is written only when the person shows a value that only the capsule key gives",
+      "A sealed capsule cannot be changed or read, only thrown away, and not once someone has opened it. The people it is for and the people who confirm need a Sigil vault. The node stores sealed boxes, one encrypted envelope, public keys, the date and times",
+    ],
+  },
+  {
     date: "2026-12-15",
     title: "Your legacy self speaks in your voice",
     area: "Legacy",

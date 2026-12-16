@@ -23,6 +23,7 @@ import { SelfTab } from "./tabs/Self";
 import { ReviewTab } from "./tabs/Review";
 import { LegacyTab } from "./tabs/Legacy";
 import { RecoveryTab } from "./tabs/Recovery";
+import { CapsulesTab } from "./tabs/Capsules";
 import { DevicesTab } from "./tabs/Devices";
 import { AgentsTab } from "./tabs/Agents";
 import { ProofTab } from "./tabs/Proof";
@@ -117,6 +118,7 @@ const TAB_GROUPS: { label: string; tabs: { id: TabId; label: string }[] }[] = [
       { id: "shared", label: "Shared memory" },
       { id: "legacy", label: "Legacy" },
       { id: "recovery", label: "Recovery" },
+      { id: "capsules", label: "Time capsules" },
       { id: "agreements", label: "Agreements" },
       { id: "emergency", label: "Emergency" },
     ],
@@ -437,6 +439,10 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
   // What waits for the owner, per section: shown on the tab, and summed on More for sections not in the row.
   const waiting: Partial<Record<TabId, { n: number; label: string }>> = {
     legacy: { n: data.trusted.filter((x) => x.state === "open" && !x.kept).length, label: "A plan that names you is open for release" },
+    capsules: {
+      n: data.capsules.forMe.filter((c) => c.server.state === "open" && !c.server.openedAt).length + data.capsules.toConfirm.filter((t) => !t.server.confirmedAt && !t.server.unlockedAt).length,
+      label: data.capsules.forMe.some((c) => c.server.state === "open" && !c.server.openedAt) ? "A time capsule for you can be opened" : "Someone asked you to confirm an event",
+    },
     inbox: { n: data.proposals.length + waitingRequests, label: `${data.proposals.length + waitingRequests} waiting` },
     work: {
       n: data.drafts.filter((d) => d.state === "waiting").length + data.acts.filter((a) => a.state === "waiting").length,
@@ -598,6 +604,7 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
           {tab === "devices" ? <DevicesTab /> : null}
           {tab === "legacy" ? <LegacyTab /> : null}
           {tab === "recovery" ? <RecoveryTab /> : null}
+          {tab === "capsules" ? <CapsulesTab /> : null}
           {tab === "proof" ? <ProofTab /> : null}
           {tab === "emergency" ? <EmergencyTab /> : null}
           {tab === "packs" ? <PacksTab /> : null}

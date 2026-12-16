@@ -173,6 +173,7 @@ const toc = [
   ["legacy", "Legacy"],
   ["legacy-voice", "Your legacy self's voice"],
   ["recovery", "Recovery through people"],
+  ["capsules", "Time capsules"],
   ["devices", "Phone and devices"],
   ["agents", "Agent vaults"],
   ["spaces", "Team spaces"],
@@ -1291,6 +1292,93 @@ if (r.rank >= 2) {
               check with you before they send a piece. Someone who had the old recovery slot and three pieces of the same deal could still open the
               vault key from them after a new deal, because the vault key itself does not change; a new deal makes the server&apos;s copy of the old
               slot and the old pieces go away. A code is as strong as where its holder keeps it.
+            </p>
+          </section>
+
+          <section id="capsules" className="doc-section">
+            <h2>Time capsules</h2>
+            <p>
+              Under <strong>Time capsules</strong> you seal a message and memories for later: for yourself or for people you choose, to open on a
+              date, at an age or on an event you define. A capsule is encrypted in your browser like everything else in Sigil. What differs from
+              one capsule to the next is what keeps it closed until then, and this section says exactly what that is for each way of opening.
+            </p>
+            <ol>
+              <li>
+                <strong>What goes in.</strong> A message of up to 20,000 characters and copies of up to forty memories, as they are when you seal.
+                Changing or deleting a memory later does not change the capsule. On the outside you write one line, for example{" "}
+                <em>For your eighteenth birthday</em>.
+              </li>
+              <li>
+                <strong>Who it is for.</strong> Yourself, and up to eleven other people, each named by their vault code. Compare the fingerprint
+                with them, as for sharing a folder. Everyone a capsule is for needs a Sigil vault on this node.
+              </li>
+              <li>
+                <strong>Sealing.</strong> Your browser makes a 32-byte capsule key, encrypts the content with AES-256-GCM under a key derived from
+                it (HKDF-SHA256), and writes each person a note sealed to their vault public key (X25519, HKDF-SHA256, XChaCha20-Poly1305): who it
+                is from, the line on the outside and when it opens. Then it forgets the key. Your own vault keeps the outside of the capsule under
+                your vault key and no capsule key, so a capsule to yourself is closed to you too.
+              </li>
+              <li>
+                <strong>Locked.</strong> A person the capsule is for sees it under Time capsules at once, as locked: the outside, and the day or
+                the event. The node hands out neither the content nor anything that opens it.
+              </li>
+              <li>
+                <strong>Opening.</strong> When the capsule unlocks, the person opens it in their browser with their own vault key, reads the
+                message and the memories, and a copy is kept in their vault under their own key. Their browser shows the node a value that only
+                the capsule key gives (an HMAC-SHA256; the node holds its SHA-256 hash), and only then is the opening written to your read log.
+              </li>
+            </ol>
+            <h3>What keeps each kind of capsule closed</h3>
+            <ul>
+              <li>
+                <strong>On a date.</strong> The capsule key is sealed to each person&apos;s vault public key, and the node keeps that sealed box
+                back until its own clock passes the date and time you set. That is the whole lock: the node&apos;s clock, and the node keeping the
+                box back. The node cannot open the box, so it can never read the capsule. But whoever runs the node could hand the box to the
+                person it is for before the date, and that person could then open it early. Nobody else could.
+              </li>
+              <li>
+                <strong>At an age.</strong> You give a date of birth and an age, yours or another person&apos;s. Your browser works out the start
+                of that birthday on your device&apos;s calendar (1 March for someone born on 29 February, in a year without one), and from there
+                the capsule is locked to that day exactly like a date. The date of birth stays in your vault; the node sees only the day it comes
+                to. Sigil does not check anyone&apos;s age or identity: the lock is the date you gave.
+              </li>
+              <li>
+                <strong>When people confirm an event.</strong> You write what has to happen, for example <em>Mia has finished school</em>, and ask
+                one to nine people by vault code, and say how many of them are needed. The capsule key is split between them with Shamir&apos;s
+                secret sharing over GF(256) (the <code>shamir-secret-sharing</code> library the legacy plan and recovery use), and each piece is
+                sealed to one of them with what to confirm and who the capsule is for. No box of the whole key exists anywhere. A person who
+                confirms opens their piece in their browser and seals it again to each person the capsule is for; with enough pieces the capsule
+                opens in that person&apos;s browser, and each piece is first checked against a SHA-256 commitment in their note, so one that was
+                changed or made up on the way is left out. With fewer confirmations than you set, nobody can open the capsule, the node included.
+                It relies on the people you ask: together they can open it whether or not the event happened, and a confirmation cannot be taken
+                back. Sigil cannot see whether the event is true.
+              </li>
+              <li>
+                <strong>When your legacy plan is released.</strong> The key is sealed to each person as for a date, and the node keeps the box
+                back until your <a href="#legacy">legacy plan</a> is released: the whole period you chose without a sign of you, and then enough
+                of the people in the plan combining their shares, shown to the node by a value only the legacy key gives. Once that happened the
+                capsule stays open to the people it is for, even if you come back and seal the plan again. It relies on what the legacy plan
+                relies on, the node&apos;s clock among them.
+              </li>
+            </ul>
+            <p>
+              <strong>Events Sigil does not offer.</strong> A capsule cannot wait for something outside Sigil that only a third party can report,
+              such as a news event, a price or a fact on a chain. The node would have to take someone&apos;s word for it, and that someone is
+              better named by you: ask people to confirm it.
+            </p>
+            <p>
+              <strong>What the node holds.</strong> For each capsule: one encrypted envelope with the content, the outside under your vault key,
+              a sealed note and, for the locks the node keeps, a sealed key box per person, a sealed piece per person who confirms, public keys,
+              the kind of lock, the date, and times. It cannot open any of it. Sealing a capsule, each confirmation, the day coming and every
+              opening go into your read log and are sealed with it.
+            </p>
+            <p>
+              <strong>Limits.</strong> A sealed capsule cannot be changed or read again, only thrown away, and not once someone has opened it:
+              what was in it is then theirs. If a person the capsule is for loses their vault, their copy is lost with it; a vault brought back
+              through <a href="#recovery">recovery</a> keeps the same key and opens it. A capsule opens within a hundred years, and only while the
+              node that holds it runs. Capsules are not part of a vault <a href="#storage">bundle</a> yet: they stay on the node where they
+              were sealed and do not move with a vault to another node, and deleting your vault deletes the capsules you sealed. The times
+              shown are the node&apos;s.
             </p>
           </section>
 

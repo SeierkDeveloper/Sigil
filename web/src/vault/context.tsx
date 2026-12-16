@@ -60,6 +60,7 @@ export type TabId =
   | "devices"
   | "legacy"
   | "recovery"
+  | "capsules"
   | "proof"
   | "emergency"
   | "packs"

@@ -699,6 +699,57 @@ CREATE TABLE IF NOT EXISTS recovery_returns (
   created_at TEXT NOT NULL,
   PRIMARY KEY (request_id, holder_id)
 );
+-- Time capsules. owner_box is the capsule's outside under the owner's vault key (no key, no content);
+-- content is one envelope under the capsule key, which the node never holds. lock says what the node
+-- waits for: 'time' (opens_at), 'legacy' (the owner's legacy plan released) or 'people' (threshold
+-- confirmers). open_hash is the hash of a value only the capsule key gives. For each person a capsule
+-- is for: a note and, for the locks the node keeps, the key, both sealed to public_key; kept is their
+-- own copy after opening, under their vault key. For each confirmer: a share sealed to public_key.
+-- capsule_passes are confirmers' shares sealed again to the people the capsule is for.
+CREATE TABLE IF NOT EXISTS capsules (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  lock TEXT NOT NULL CHECK (lock IN ('time', 'legacy', 'people')),
+  opens_at TEXT,
+  threshold INTEGER,
+  open_hash TEXT NOT NULL,
+  owner_box TEXT NOT NULL,
+  content TEXT NOT NULL,
+  unlocked_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS capsules_by_user ON capsules (user_id, created_at);
+CREATE INDEX IF NOT EXISTS capsules_locked ON capsules (lock, opens_at) WHERE unlocked_at IS NULL;
+CREATE TABLE IF NOT EXISTS capsule_recipients (
+  id TEXT PRIMARY KEY,
+  capsule_id TEXT NOT NULL REFERENCES capsules(id) ON DELETE CASCADE,
+  public_key TEXT NOT NULL,
+  note TEXT NOT NULL,
+  key_box TEXT,
+  kept TEXT,
+  opened_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS capsule_recipients_by_capsule ON capsule_recipients (capsule_id);
+CREATE INDEX IF NOT EXISTS capsule_recipients_by_key ON capsule_recipients (public_key);
+CREATE TABLE IF NOT EXISTS capsule_confirmers (
+  id TEXT PRIMARY KEY,
+  capsule_id TEXT NOT NULL REFERENCES capsules(id) ON DELETE CASCADE,
+  public_key TEXT NOT NULL,
+  share TEXT NOT NULL,
+  confirmed_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS capsule_confirmers_by_capsule ON capsule_confirmers (capsule_id);
+CREATE INDEX IF NOT EXISTS capsule_confirmers_by_key ON capsule_confirmers (public_key);
+CREATE TABLE IF NOT EXISTS capsule_passes (
+  capsule_id TEXT NOT NULL REFERENCES capsules(id) ON DELETE CASCADE,
+  from_id TEXT NOT NULL,
+  to_id TEXT NOT NULL,
+  sealed TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (capsule_id, from_id, to_id)
+);
 CREATE TABLE IF NOT EXISTS meet_messages (
   meet_id TEXT NOT NULL REFERENCES meets(id) ON DELETE CASCADE,
   turn INTEGER NOT NULL,

@@ -79,6 +79,8 @@ import {
   type YouState,
 } from "@sigil/core";
 import type { Api } from "./api";
+import type { CapsuleTrigger } from "@sigil/core";
+import { NO_CAPSULES, openCapsuleState, type CapsuleState, type ServerCapsules } from "./capsuleOps";
 import { openLegacyState, openTrusted, type LegacyState, type ServerLegacy, type ServerTrusted, type TrustedView } from "./legacyOps";
 import { openSpaces, type AgentView, type ServerAgent, type ServerSpace, type SpaceView } from "./agentOps";
 import { ensureSignKey, type CertificateView, type PresenceCounts } from "./lifeOps";
@@ -228,6 +230,8 @@ export interface VaultData {
   legacy: LegacyState;
   /** Plans of other vaults that name this one as a trusted person. */
   trusted: TrustedView[];
+  /** Time capsules: the ones this vault sealed, the ones that are for it, and the ones it was asked to confirm. */
+  capsules: CapsuleState;
   agents: AgentView[];
   spaces: SpaceView[];
   /** The vault's signing key for presence statements. */
@@ -362,6 +366,7 @@ export interface ServerVault {
   usage: { memories: number; bytes: number };
   legacy?: ServerLegacy;
   trusted?: ServerTrusted[];
+  capsules?: ServerCapsules;
   agents?: ServerAgent[];
   spaces?: ServerSpace[];
   signKey?: string | null;
@@ -699,6 +704,8 @@ export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api |
   const legacy = await openLegacyState(vault, data.legacy ?? { lastActiveAt: null, plan: null });
   if (legacy.unreadable) unreadable++;
   const trusted = await openTrusted(vault, box, data.trusted ?? []);
+  const capsules = await openCapsuleState(vault, box, data.capsules ?? NO_CAPSULES);
+  unreadable += capsules.unreadable;
   const { spaces, unreadable: badSpaces } = await openSpaces(box, data.spaces ?? []);
   unreadable += badSpaces;
   const signKey = api ? await ensureSignKey(api, vault, data.signKey ?? null) : (data.signKey ?? null);
@@ -774,6 +781,7 @@ export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api |
     telegram,
     legacy,
     trusted,
+    capsules,
     agents: (data.agents ?? []).map((a) => ({ appId: a.appId, homeFolderId: a.homeFolderId, rules: a.rules, publicKey: a.publicKey, createdAt: a.createdAt })),
     spaces,
     signKey,
@@ -1198,6 +1206,10 @@ export interface VaultExport {
   legacy: { owner: string; periodDays: number; threshold: number; people: { label: string; folders: string[]; aiSelf: boolean; added: "vault code" | "invite"; words: string }[]; voice: { on: boolean; lessons: boolean; learnFrom: string[] | null } } | null;
   /** Plans of other vaults that name this one. */
   namedIn: { owner: string; as: string; folders: string[] }[];
+  /** The time capsules this vault sealed, from the outside: neither a key nor what is inside is in the vault to export. */
+  capsules: { title: string; for: string[]; opens: CapsuleTrigger; confirmedBy: string[]; sealedAt: string; unlockedAt: string | null; openedBy: string[] }[];
+  /** Capsules that are for this vault. One that was opened is kept in the vault and can be read under Time capsules. */
+  capsulesForYou: { from: string; title: string; sealedAt: string; state: "locked" | "ready to open" | "opened" }[];
   agents: { name: string; ownFolder: string | null; rules: AgentView["rules"]; revokedAt: string | null }[];
   spaces: { name: string; role: string; members: { name: string; kind: string; role: string }[]; memories: { title: string; body: string; editedAt: string }[] }[];
   devices: { addedAt: string; lastUsedAt: string | null }[];
@@ -1276,6 +1288,24 @@ export function buildExport(data: VaultData, log: LogEntryView[]): VaultExport {
         }
       : null,
     namedIn: data.trusted.flatMap((t) => (t.note ? [{ owner: t.note.owner, as: t.note.label, folders: t.note.folders }] : [])),
+    capsules: data.capsules.mine.flatMap((c) =>
+      c.record
+        ? [
+            {
+              title: c.record.title,
+              for: c.record.recipients.map((p) => (p.self ? "yourself" : p.label)),
+              opens: c.record.trigger,
+              confirmedBy: c.record.confirmers.filter((x) => c.server.confirmers.find((y) => y.id === x.id)?.confirmedAt).map((x) => x.label),
+              sealedAt: c.record.sealedAt,
+              unlockedAt: c.server.unlockedAt,
+              openedBy: c.record.recipients.filter((p) => c.server.recipients.find((y) => y.id === p.id)?.openedAt).map((p) => (p.self ? "yourself" : p.label)),
+            },
+          ]
+        : [],
+    ),
+    capsulesForYou: data.capsules.forMe.flatMap((c) =>
+      c.note ? [{ from: c.note.owner, title: c.note.title, sealedAt: c.note.sealedAt, state: c.server.openedAt ? ("opened" as const) : c.server.state === "open" ? ("ready to open" as const) : ("locked" as const) }] : [],
+    ),
     agents: data.agents.map((a) => {
       const app = data.apps.find((x) => x.id === a.appId);
       return { name: app?.name ?? "Removed agent", ownFolder: folderName.get(a.homeFolderId) ?? null, rules: a.rules, revokedAt: app?.revokedAt ?? null };

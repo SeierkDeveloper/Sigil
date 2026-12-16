@@ -12,6 +12,7 @@ import { serverConfig } from "./config";
 import { HttpError, lastActive, logRead, touchActive } from "./store";
 import { getBoxKey, userByBoxKey } from "./inbox";
 import { releaseHeirs } from "./spaces";
+import { unlockLegacyCapsules } from "./capsules";
 
 type Row = Record<string, unknown>;
 const now = () => new Date().toISOString();
@@ -395,6 +396,8 @@ export function markOpened(db: Db, userId: string, planId: string, kept: string,
       log(db, String(plan.user_id), String(person.id), "released");
       // Heirs named in the owner's shared memories become members now.
       releaseHeirs(db, String(plan.user_id));
+      // Time capsules the owner set to open with the plan unlock now, and stay unlocked.
+      unlockLegacyCapsules(db, String(plan.user_id));
     }
     log(db, String(plan.user_id), String(person.id), "opened");
   });
