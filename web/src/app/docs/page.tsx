@@ -174,6 +174,7 @@ const toc = [
   ["legacy-voice", "Your legacy self's voice"],
   ["recovery", "Recovery through people"],
   ["capsules", "Time capsules"],
+  ["instructions", "Last instructions"],
   ["devices", "Phone and devices"],
   ["agents", "Agent vaults"],
   ["spaces", "Team spaces"],
@@ -1379,6 +1380,88 @@ if (r.rank >= 2) {
               node that holds it runs. Capsules are not part of a vault <a href="#storage">bundle</a> yet: they stay on the node where they
               were sealed and do not move with a vault to another node, and deleting your vault deletes the capsules you sealed. The times
               shown are the node&apos;s.
+            </p>
+          </section>
+
+          <section id="instructions" className="doc-section">
+            <h2>Last instructions</h2>
+            <p>
+              Under <strong>Last instructions</strong> you decide what happens to your vault once your <a href="#legacy">legacy plan</a> is
+              released: what is deleted, what is kept and what is passed on. You write the set in your browser, your vault signs it, and the node
+              carries it out on the day. This section says what the node does for each of the three, and where that ends.
+            </p>
+            <ol>
+              <li>
+                <strong>Deciding.</strong> For each folder, or a single memory in it, choose <em>Keep</em>, <em>Delete</em> or <em>Pass on</em>.
+                A decision on a memory wins over the decision on its folder. Whatever you do not decide about is kept as it is. People you pass
+                things on to are named by vault code, up to twelve; compare the fingerprint with them, as for sharing a folder.
+              </li>
+              <li>
+                <strong>The preview.</strong> Before you sign, the tab shows what the set comes to against your vault as it is now: which folders
+                go and with how many memories, what each person receives, and what stays. It also says when your legacy plan gives someone a
+                folder that the set deletes, and when a folder can only be emptied and not destroyed.
+              </li>
+              <li>
+                <strong>Signing.</strong> Your browser seals one hand-over per person to that person&apos;s vault public key (X25519, HKDF-SHA256,
+                XChaCha20-Poly1305), writes the set as one text of folder ids, memory ids, what happens to each, the people&apos;s public keys and
+                the SHA-256 hash of each hand-over, and signs that text with your vault&apos;s signing key (Ed25519). The node checks the
+                signature against the signing key your vault registered and that every hand-over is the one the text names.
+              </li>
+              <li>
+                <strong>Waiting.</strong> Nothing happens while you are around. You can change the set or take it back at any time; every change
+                is signed again under a higher number, so an older signed set cannot be put back. The people you named are told nothing, not
+                even that they are named.
+              </li>
+              <li>
+                <strong>The day.</strong> The set is carried out once, in the same step that marks your legacy plan released: the whole period
+                you chose without a sign of you, and then enough of the people in the plan combining their shares, shown to the node by a value
+                only the legacy key gives. The node checks your signature again first. A set that does not carry it is not carried out in any
+                part, and your read log says so.
+              </li>
+            </ol>
+            <h3>What each decision does</h3>
+            <ul>
+              <li>
+                <strong>Deleted.</strong> For a folder the node deletes the rows that hold the ciphertext of every memory in it, then the folder
+                row with the folder key wrapped for you, every copy of that key it holds wrapped for an app or sealed for a vault you shared the
+                folder with, and the earlier versions an agent&apos;s folder keeps. The database overwrites deleted content with zeros
+                (SQLite <code>secure_delete</code>). After that neither your vault key nor a folder key someone still holds opens anything on
+                the node, because there is nothing left to open. For a single memory the node deletes its ciphertext and its earlier versions;
+                the folder and its key stay. If you chose to keep a memory inside a folder you delete, the folder is emptied of everything else
+                and stays, because the kept memory needs its key. The last folder of a vault is emptied and stays too.
+              </li>
+              <li>
+                <strong>Kept.</strong> Nothing is done to it. It stays sealed under your keys, exactly as it was.
+              </li>
+              <li>
+                <strong>Passed on.</strong> A folder is passed on by its key: the person&apos;s hand-over holds the folder key, and after the
+                day the node serves them that folder&apos;s ciphertext as it stands, so they also read what you added after signing, and not
+                what the set deleted. A single memory is passed on as a copy made when you signed, up to forty per person; if you write the
+                memory again later, the tab tells you to sign again. The node keeps each hand-over back until the day and cannot open it. On the
+                day the person sees it under Last instructions, opens it in their browser with their own vault key, and keeps a copy under their
+                own key. Their browser shows the node a value from inside the box whose hash you signed, and only then is the opening written
+                to your read log.
+              </li>
+            </ul>
+            <p>
+              <strong>What the node holds.</strong> The signed text, which it has to read to carry it out: ids, the three kinds of decision,
+              public keys and hashes. The sealed hand-overs. The set with the names of folders, memories and people, under your vault key. It
+              holds no folder key, no copy of a memory and no name in readable form. Writing the set, every change, taking it back, and on the day
+              every deletion, every hand-over, every opening and every reading of a passed folder go into your read log and are sealed with it.
+            </p>
+            <p>
+              <strong>Limits.</strong> Deleting cannot be undone, also if you come back afterwards. It reaches the node&apos;s database and
+              nothing else: a <a href="#storage">backup or bundle</a> made before the day still holds the ciphertext under your vault key, a{" "}
+              <a href="#capsules">time capsule</a> keeps the copies sealed into it, a shared space keeps what was written there, and whatever
+              another vault, an app or a device already read or copied stays with them. The node carries the set out, so it relies on the node:
+              one that did not run would do nothing, and whoever runs the node could hand a person their box before the day. They could then
+              read a single memory passed on to them early, and a folder with the node&apos;s help. Nobody else could, and the node itself can
+              never read either. The release relies on what the legacy plan relies on, the node&apos;s clock among them. A memory you keep
+              cannot sit in a folder you pass on, because the folder key opens everything in it; the tab refuses that, and if you move one
+              there later the node holds it back, which is the node&apos;s word and not a lock. If you come back and clear a set that was
+              carried out, the people stop reading the folders passed on, and copies they already opened stay with them. Like time capsules,
+              the set is not part of a vault bundle yet and does not move with a vault to another node. Everyone something is passed on to
+              needs a Sigil vault on this node.
             </p>
           </section>
 

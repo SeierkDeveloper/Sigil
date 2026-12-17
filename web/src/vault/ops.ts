@@ -81,6 +81,7 @@ import {
 import type { Api } from "./api";
 import type { CapsuleTrigger } from "@sigil/core";
 import { NO_CAPSULES, openCapsuleState, type CapsuleState, type ServerCapsules } from "./capsuleOps";
+import { NO_INSTRUCTIONS, openInstructionState, type InstructionState, type ServerInstructions } from "./instructionOps";
 import { openLegacyState, openTrusted, type LegacyState, type ServerLegacy, type ServerTrusted, type TrustedView } from "./legacyOps";
 import { openSpaces, type AgentView, type ServerAgent, type ServerSpace, type SpaceView } from "./agentOps";
 import { ensureSignKey, type CertificateView, type PresenceCounts } from "./lifeOps";
@@ -232,6 +233,8 @@ export interface VaultData {
   trusted: TrustedView[];
   /** Time capsules: the ones this vault sealed, the ones that are for it, and the ones it was asked to confirm. */
   capsules: CapsuleState;
+  /** Last instructions: the set this vault signed, and what other vaults passed on to it once their set was carried out. */
+  instructions: InstructionState;
   agents: AgentView[];
   spaces: SpaceView[];
   /** The vault's signing key for presence statements. */
@@ -367,6 +370,7 @@ export interface ServerVault {
   legacy?: ServerLegacy;
   trusted?: ServerTrusted[];
   capsules?: ServerCapsules;
+  instructions?: ServerInstructions;
   agents?: ServerAgent[];
   spaces?: ServerSpace[];
   signKey?: string | null;
@@ -706,6 +710,8 @@ export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api |
   const trusted = await openTrusted(vault, box, data.trusted ?? []);
   const capsules = await openCapsuleState(vault, box, data.capsules ?? NO_CAPSULES);
   unreadable += capsules.unreadable;
+  const instructions = await openInstructionState(vault, data.instructions ?? NO_INSTRUCTIONS);
+  unreadable += instructions.unreadable;
   const { spaces, unreadable: badSpaces } = await openSpaces(box, data.spaces ?? []);
   unreadable += badSpaces;
   const signKey = api ? await ensureSignKey(api, vault, data.signKey ?? null) : (data.signKey ?? null);
@@ -782,6 +788,7 @@ export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api |
     legacy,
     trusted,
     capsules,
+    instructions,
     agents: (data.agents ?? []).map((a) => ({ appId: a.appId, homeFolderId: a.homeFolderId, rules: a.rules, publicKey: a.publicKey, createdAt: a.createdAt })),
     spaces,
     signKey,
@@ -1210,6 +1217,8 @@ export interface VaultExport {
   capsules: { title: string; for: string[]; opens: CapsuleTrigger; confirmedBy: string[]; sealedAt: string; unlockedAt: string | null; openedBy: string[] }[];
   /** Capsules that are for this vault. One that was opened is kept in the vault and can be read under Time capsules. */
   capsulesForYou: { from: string; title: string; sealedAt: string; state: "locked" | "ready to open" | "opened" }[];
+  /** Your last instructions as you signed them: what is deleted, kept and passed on, and to whom. Null when you have none. */
+  lastInstructions: { signedAt: string; state: "waiting" | "carried out" | "refused"; decisions: { what: "folder" | "memory"; name: string; action: "delete" | "keep" | "pass"; to: string[] }[] } | null;
   agents: { name: string; ownFolder: string | null; rules: AgentView["rules"]; revokedAt: string | null }[];
   spaces: { name: string; role: string; members: { name: string; kind: string; role: string }[]; memories: { title: string; body: string; editedAt: string }[] }[];
   devices: { addedAt: string; lastUsedAt: string | null }[];
@@ -1306,6 +1315,18 @@ export function buildExport(data: VaultData, log: LogEntryView[]): VaultExport {
     capsulesForYou: data.capsules.forMe.flatMap((c) =>
       c.note ? [{ from: c.note.owner, title: c.note.title, sealedAt: c.note.sealedAt, state: c.server.openedAt ? ("opened" as const) : c.server.state === "open" ? ("ready to open" as const) : ("locked" as const) }] : [],
     ),
+    lastInstructions: data.instructions.mine?.record
+      ? {
+          signedAt: data.instructions.mine.record.signedAt,
+          state: data.instructions.mine.server.state === "carried" ? ("carried out" as const) : data.instructions.mine.server.state,
+          decisions: data.instructions.mine.record.rules.map((r) => ({
+            what: r.kind,
+            name: r.name,
+            action: r.action,
+            to: r.to.map((id) => data.instructions.mine!.record!.heirs.find((h) => h.id === id)?.label ?? ""),
+          })),
+        }
+      : null,
     agents: data.agents.map((a) => {
       const app = data.apps.find((x) => x.id === a.appId);
       return { name: app?.name ?? "Removed agent", ownFolder: folderName.get(a.homeFolderId) ?? null, rules: a.rules, revokedAt: app?.revokedAt ?? null };

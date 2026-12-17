@@ -8,6 +8,7 @@ import * as holderOps from "../holderOps";
 import { openAskNote } from "../selfOps";
 import { openLegacyAskNote } from "../legacyOps";
 import { parseCapsuleStep } from "../capsuleOps";
+import { parseInstructionStep } from "../instructionOps";
 import { errorText, useVault } from "../context";
 import { Empty, Notice, Spinner } from "../ui";
 
@@ -36,6 +37,18 @@ const CAPSULE_STEPS: Record<string, string> = {
   "confirmed-enough": "Enough people confirmed the event: the time capsule can be opened now",
   confirmed: "A person you asked confirmed the event of a time capsule",
   opened: "A time capsule you sealed was opened by a person it was for",
+};
+
+const INSTRUCTION_STEPS: Record<string, string> = {
+  written: "You signed your last instructions",
+  changed: "You changed your last instructions and signed them again",
+  revoked: "You took your last instructions back; the signed set and every hand-over were deleted",
+  cleared: "You cleared your last instructions after they were carried out",
+  "carried-out": "Your legacy plan was released: your last instructions were carried out",
+  refused: "Your legacy plan was released, but your last instructions were not carried out: the set on the node did not carry your vault's signature",
+  kept: "Your last instructions: what you chose to keep was left as it is",
+  opened: "A person opened what your last instructions passed on to them",
+  read: "A person read a folder your last instructions passed on to them",
 };
 
 const LEGACY_STEPS: Record<string, string> = {
@@ -141,9 +154,13 @@ export function LogTab() {
       ),
     [data.capsules.mine],
   );
+  const instructionRecord = data.instructions.mine?.record ?? null;
+  const instructionPeople = useMemo(() => new Map((instructionRecord?.heirs ?? []).map((p) => [p.id, p.label] as const)), [instructionRecord]);
+  const instructionNames = useMemo(() => new Map((instructionRecord?.rules ?? []).map((r) => [r.id, r] as const)), [instructionRecord]);
   const capsuleTitle = useMemo(() => new Map(data.capsules.mine.flatMap((c) => (c.record ? [[c.id, c.record.title] as const] : []))), [data.capsules.mine]);
   const whoDid = (e: ops.LogEntryView) => {
     if (e.kind === "legacy" && e.memoryId?.startsWith("capsule-")) return capsulePeople.get(e.appId) ?? "Time capsules";
+    if (e.kind === "legacy" && e.memoryId?.startsWith("instructions-")) return e.appId === "instructions" ? "You" : (instructionPeople.get(e.appId) ?? (e.appId === data.instructions.mine?.id ? "The node" : "Last instructions"));
     if (e.kind === "legacy" && e.memoryId?.startsWith("recovery-")) return "Recovery through people";
     if (e.kind === "legacy") return e.appId === "legacy" || e.appId === data.legacy.plan?.id ? "Your legacy plan" : (people.get(e.appId) ?? "A trusted person from an earlier plan");
     if (e.kind === "device") return "Your devices";
@@ -185,6 +202,18 @@ export function LogTab() {
       const mine = capsulePeople.get(e.appId) === "You";
       const text = c?.step === "opened" && mine ? "You opened a time capsule you sealed for yourself" : ((c && CAPSULE_STEPS[c.step]) ?? "A step of a time capsule");
       return `${text}${c?.step === "confirmed" && e.count ? ` (${e.count} so far)` : ""}${title ? `: "${title}"` : ""}`;
+    }
+    if (e.kind === "legacy" && step.startsWith("instructions-")) {
+      const i = parseInstructionStep(step);
+      if (!i) return "A step of your last instructions";
+      const about = i.ref ? instructionNames.get(i.ref) : undefined;
+      const what = about ? `${about.kind === "folder" ? "the folder" : "the memory"} "${about.name}"` : "a folder or memory";
+      if (i.step === "deleted") return about?.kind === "memory" ? `Your last instructions: ${what} was deleted` : `Your last instructions: ${what} was deleted with ${plural(e.count, "memory", "memories")}, and every copy of its key the node held`;
+      if (i.step === "emptied") return `Your last instructions: ${plural(e.count, "memory", "memories")} in ${what} ${e.count === 1 ? "was" : "were"} deleted; the folder stays`;
+      if (i.step === "passed") return `Your last instructions: a hand-over was released to ${(i.ref && instructionPeople.get(i.ref)) ?? "a person you named"}`;
+      if (i.step === "read") return `${INSTRUCTION_STEPS.read} (${plural(e.count, "memory", "memories")})`;
+      if (i.step === "written" || i.step === "changed" || i.step === "carried-out") return `${INSTRUCTION_STEPS[i.step]} (${plural(e.count, "decision")})`;
+      return INSTRUCTION_STEPS[i.step] ?? "A step of your last instructions";
     }
     if (e.kind === "legacy") {
       if (step.startsWith("ask-")) return `Your AI self answered a question in legacy mode${e.count ? `, from ${plural(e.count, "memory", "memories")}` : ""}`;

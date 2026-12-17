@@ -89,16 +89,16 @@ export const stages: Stage[] = [
   },
   {
     title: "Recovery and inheritance",
-    horizon: "now",
+    horizon: "built",
+    done: "17 Dec",
     summary: "You never lose your vault, and the people you choose never lose you.",
     built: [
       "Recovery through people you trust: any three of five bring your vault back, none of them can open it alone (live 13 Dec)",
       "Your legacy self speaks in your voice and style to the people you chose, from what you left for them: words written for each person and sealed to that person alone, your voice counted in your browser from your own writing, and every answer sealed into your read log (live 15 Dec)",
       "Time capsules: memories and messages that open on a date, at an age or on an event you define, for yourself or for people you choose, sealed in your browser under a key kept nowhere readable, held back by the node until the day comes or opened only when the people you asked confirm, and every opening sealed into your read log (live 16 Dec)",
+      "A last instruction set: what is deleted, what is kept, what is passed on, carried out by the network: decided per folder or memory and signed by your vault, carried out by the node when your legacy plan is released and only as you signed it, what is passed on sealed in your browser to each person's vault key, and every deletion and hand-over sealed into your read log (live 17 Dec)",
     ],
-    items: [
-      "A last instruction set: what is deleted, what is kept, what is passed on, carried out by the network",
-    ],
+    items: [],
   },
   {
     title: "Memory for organisations",
