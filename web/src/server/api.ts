@@ -151,6 +151,7 @@ import {
   trustedPlans,
 } from "./legacy";
 import { capsuleContent, capsuleViews, confirmCapsule, discardCapsule, keptCapsule, markCapsuleOpened, saveCapsule, setCapsuleClockAhead } from "./capsules";
+import { handoverFolders, handoverFor, instructionViews, keptHandover, markHandoverOpened, revokeInstructions, saveInstructions } from "./instructions";
 import { deviceSlot, findPairing, logDeviceStep, openPairing, pairingById, pickUp, revokeDevice, sendToDevice } from "./devices";
 import { agentForget, agentOf, agentProfile, agentRemember, assertTool, createAgent, leaveHandoff, listAgents, ownerHandoffs, pendingHandoffs, pickHandoffs, updateAgent } from "./agents";
 import { acceptSpace, addMember, agentSpaceIds, agentSpaces, createSpace, deleteSpace, deleteSpaceMemories, memberFor, putSpaceMemories, rotateSpace, setRole, vaultSpaces } from "./spaces";
@@ -331,6 +332,17 @@ const capsuleShape = z.object({
   content: envelope(4 * 1024 * 1024),
   recipients: z.array(z.object({ id, publicKey: boxPublicKey, note: sealed(16 * 1024), keyBox: sealed(1024).nullable() })).min(1).max(12),
   confirmers: z.array(z.object({ id, publicKey: boxPublicKey, share: sealed(16 * 1024) })).max(9),
+});
+const instructionsShape = z.object({
+  id,
+  epoch: z.number().int().min(1).max(1_000_000),
+  // The signed directive: ids, actions, public keys and hashes for up to 600 decisions and twelve people.
+  directive: z.string().min(2).max(256 * 1024),
+  signingKey: token,
+  signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/, "Invalid signature"),
+  ownerBox: envelope(512 * 1024),
+  // Per person: folder keys and copies of up to forty single memories, sealed to their vault key.
+  heirs: z.array(z.object({ id, publicKey: boxPublicKey, handover: sealed(2 * 1024 * 1024) })).max(12),
 });
 const recoveryHolderShape = z.object({
   id,
@@ -807,6 +819,7 @@ route("GET", "vault", (ctx) => {
     legacy: ownerPlan(ctx.db, userId),
     trusted: trustedPlans(ctx.db, userId),
     capsules: capsuleViews(ctx.db, userId),
+    instructions: instructionViews(ctx.db, userId),
     agents: listAgents(ctx.db, userId),
     spaces: vaultSpaces(ctx.db, userId),
     signKey: getSignKeyFor(ctx.db, userId),
@@ -1473,6 +1486,36 @@ route("POST", "capsules/:id/opened", async (ctx, [capsuleId]) => {
 });
 
 route("GET", "capsules/:id/kept", (ctx, [capsuleId]) => json(keptCapsule(ctx.db, userOf(ctx), capsuleId), 200, { "cache-control": "no-store" }));
+
+// ---- last instructions: the owner signs a set, the node carries it out when the legacy plan is released
+
+route("GET", "instructions", (ctx) => json(instructionViews(ctx.db, userOf(ctx)), 200, { "cache-control": "no-store" }));
+
+route("PUT", "instructions", async (ctx) => {
+  const userId = userOf(ctx);
+  rateLimit(`instructions-sign:${userId}`, 120, 3_600_000);
+  saveInstructions(ctx.db, userId, parse(instructionsShape, await readJson(ctx.req, 26 * MB)));
+  return json(instructionViews(ctx.db, userId));
+});
+
+route("DELETE", "instructions", (ctx) => {
+  const userId = userOf(ctx);
+  revokeInstructions(ctx.db, userId);
+  return json(instructionViews(ctx.db, userId));
+});
+
+route("GET", "instructions/handovers/:id", (ctx, [setId]) => json(handoverFor(ctx.db, userOf(ctx), setId), 200, { "cache-control": "no-store" }));
+
+route("POST", "instructions/handovers/:id/opened", async (ctx, [setId]) => {
+  const userId = userOf(ctx);
+  const body = parse(z.object({ kept: envelope(3 * 1024 * 1024), proof: token }), await readJson(ctx.req, 4 * MB));
+  markHandoverOpened(ctx.db, userId, setId, body.kept, body.proof);
+  return json(instructionViews(ctx.db, userId));
+});
+
+route("GET", "instructions/handovers/:id/kept", (ctx, [setId]) => json(keptHandover(ctx.db, userOf(ctx), setId), 200, { "cache-control": "no-store" }));
+
+route("GET", "instructions/handovers/:id/folders", (ctx, [setId]) => json(handoverFolders(ctx.db, userOf(ctx), setId), 200, { "cache-control": "no-store" }));
 
 // Only on a node run for tests, with local seals: the capsule clock moved ahead, so a browser test can let years pass.
 route("POST", "dev/capsule-clock", async (ctx) => {

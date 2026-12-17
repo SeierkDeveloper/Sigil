@@ -21,6 +21,7 @@ export * from "./legacy";
 export * from "./legacyvoice";
 export * from "./recovery";
 export * from "./capsule";
+export * from "./instructions";
 export * from "./pairing";
 export * from "./agent";
 export * from "./space";

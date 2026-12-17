@@ -10,6 +10,25 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-17",
+    title: "Last instructions",
+    area: "Legacy",
+    summary:
+      "Under Last instructions you decide what happens to your vault once your legacy plan is released: for each folder or memory, whether it is deleted, kept or passed on to people you name. Your vault signs the set in your browser and the node carries it out on the day, only what you signed. The fourth and last part of Recovery and inheritance, which is now complete.",
+    items: [
+      "For each folder, or a single memory in it, choose Keep, Delete or Pass on. A decision on a memory wins over the decision on its folder, and whatever you do not decide about is kept as it is",
+      "A preview shows what the set comes to before you sign: which folders go and with how many memories, what each person receives and what stays. It says when your legacy plan gives someone a folder the set deletes",
+      "Your browser writes the set as one text of folder ids, memory ids, what happens to each, public keys and hashes, and signs it with your vault's signing key (Ed25519). The node checks the signature when you save and again before it carries anything out. A set that does not carry it is not carried out in any part",
+      "Deleted means deleted on the node: the rows with the ciphertext of every memory in the folder, the folder with its wrapped key, every copy of that key wrapped for an app or sealed for another vault, and the earlier versions an agent's folder keeps. The database overwrites deleted content with zeros",
+      "Passed on is sealed in your browser to each person's vault key. A folder is passed on by its key, so the person reads it as it stands on the day. A single memory is passed on as a copy made when you signed, up to forty per person. The node keeps each box back until the day and cannot open it",
+      "Kept stays sealed under your keys, exactly as it was",
+      "It is carried out once, in the same step that marks your legacy plan released: the whole period without a sign of you, then enough of the plan's people combining their shares",
+      "You can change the set or take it back any time before. Every change is signed again under a higher number, so an older signed set cannot be put back. The people you name are told nothing before the day",
+      "Writing the set, every change, taking it back, and on the day every deletion, every hand-over, every opening and every reading of a passed folder are written to your read log and sealed with it",
+      "Deleting cannot be undone, and it reaches the node's database only: a backup or bundle made before, a time capsule and whatever someone already copied are not touched. Whoever runs the node could hand a person their box before the day; nobody but that person could open it",
+    ],
+  },
+  {
     date: "2026-12-16",
     title: "Time capsules",
     area: "Legacy",

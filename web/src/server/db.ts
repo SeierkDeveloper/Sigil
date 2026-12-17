@@ -750,6 +750,40 @@ CREATE TABLE IF NOT EXISTS capsule_passes (
   created_at TEXT NOT NULL,
   PRIMARY KEY (capsule_id, from_id, to_id)
 );
+-- Last instructions: one set per vault. directive is the text the owner's vault signed (folder ids,
+-- memory ids, what happens to each, the people's public keys and the hashes of their hand-overs);
+-- owner_box is the same set with names, under the owner's vault key. For each person something is
+-- passed on to: a hand-over sealed to public_key, kept back until released_at is set when the set is
+-- carried out; open_hash is the hash of a value only the opened hand-over gives; folder_ids are the
+-- folders they read from then on; kept is their own copy after opening, under their vault key.
+CREATE TABLE IF NOT EXISTS instruction_sets (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  epoch INTEGER NOT NULL,
+  directive TEXT NOT NULL,
+  signing_key TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  owner_box TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'carried', 'refused')),
+  result TEXT,
+  carried_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS instruction_heirs (
+  id TEXT PRIMARY KEY,
+  set_id TEXT NOT NULL REFERENCES instruction_sets(id) ON DELETE CASCADE,
+  public_key TEXT NOT NULL,
+  handover TEXT NOT NULL,
+  open_hash TEXT NOT NULL,
+  folder_ids TEXT NOT NULL,
+  released_at TEXT,
+  kept TEXT,
+  opened_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS instruction_heirs_by_set ON instruction_heirs (set_id);
+CREATE INDEX IF NOT EXISTS instruction_heirs_by_key ON instruction_heirs (public_key);
 CREATE TABLE IF NOT EXISTS meet_messages (
   meet_id TEXT NOT NULL REFERENCES meets(id) ON DELETE CASCADE,
   turn INTEGER NOT NULL,

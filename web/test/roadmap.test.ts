@@ -2,9 +2,9 @@
 // acts, 04, Proofs that show nothing, and 05, The network of selves, are done:
 // every part of them live, nothing left as still to build, and no wording from
 // before the registry was on chain.
-// Stage 06, Recovery and inheritance, is in progress: its first two parts,
-// recovery through people you trust and the legacy self that speaks in your
-// voice, are live, and the other two are still to build.
+// Stage 06, Recovery and inheritance, is done too: recovery through people
+// you trust, the legacy self that speaks in your voice, time capsules and the
+// last instruction set are all live, with nothing left to build.
 
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -57,11 +57,11 @@ describe("the roadmap", () => {
     expect(stages.slice(6).every((s) => s.horizon === "later" || s.horizon === "vision")).toBe(true);
   });
 
-  it("shows stage 06, Recovery and inheritance, in progress with its first three parts live and one still to build", () => {
+  it("shows stage 06, Recovery and inheritance, as done with all four parts live", () => {
     const recovery = stages[5];
-    expect(recovery).toMatchObject({ title: "Recovery and inheritance", horizon: "now" });
-    expect(recovery.done).toBeUndefined();
-    expect(recovery.built).toHaveLength(3);
+    expect(recovery).toMatchObject({ title: "Recovery and inheritance", horizon: "built", done: "17 Dec" });
+    expect(recovery.items).toEqual([]);
+    expect(recovery.built).toHaveLength(4);
     expect(recovery.built![0]).toBe("Recovery through people you trust: any three of five bring your vault back, none of them can open it alone (live 13 Dec)");
     expect(recovery.built![1]).toMatch(/^Your legacy self speaks in your voice and style to the people you chose, from what you left for them: /);
     expect(recovery.built![1]).toContain("sealed to that person alone");
@@ -73,17 +73,19 @@ describe("the roadmap", () => {
     expect(recovery.built![2]).toContain("opened only when the people you asked confirm");
     expect(recovery.built![2]).toContain("every opening sealed into your read log");
     expect(recovery.built![2]).toContain("(live 16 Dec)");
-    expect(recovery.items).toHaveLength(1);
-    expect(recovery.items[0]).toMatch(/^A last instruction set: /);
-    // The parts that are live are not also listed as still to build.
-    expect(recovery.items.join("\n")).not.toContain("Recovery through people you trust");
-    expect(recovery.items.join("\n")).not.toContain("Your legacy self");
-    expect(recovery.items.join("\n")).not.toContain("Time capsules");
-    const text = [...recovery.built!, ...recovery.items].join("\n");
+    // The last part, moved from the list to built: the stage is done with every part live.
+    expect(recovery.built![3]).toMatch(/^A last instruction set: what is deleted, what is kept, what is passed on, carried out by the network: /);
+    expect(recovery.built![3]).toContain("decided per folder or memory and signed by your vault");
+    expect(recovery.built![3]).toContain("carried out by the node when your legacy plan is released and only as you signed it");
+    expect(recovery.built![3]).toContain("sealed in your browser to each person's vault key");
+    expect(recovery.built![3]).toContain("every deletion and hand-over sealed into your read log");
+    expect(recovery.built![3]).toContain("(live 17 Dec)");
+    const text = recovery.built!.join("\n");
     expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|\banon/i);
     expect(text).not.toMatch(/[\u2013\u2014]/);
-    // Only one stage is in progress.
-    expect(stages.filter((s) => s.horizon === "now")).toEqual([recovery]);
+    // Nothing is in progress until the next stage is started.
+    expect(stages.filter((s) => s.horizon === "now")).toEqual([]);
+    expect(stages[6]).toMatchObject({ title: "Memory for organisations", horizon: "later" });
   });
 
   it("shows stage 04, Proofs that show nothing, as done with all five parts live", () => {
@@ -116,8 +118,47 @@ describe("the roadmap", () => {
 });
 
 describe("the changelog", () => {
-  it("leads with time capsules, the third part of Recovery and inheritance, claiming only what they do and saying what each lock relies on", () => {
+  it("leads with last instructions, the last part of Recovery and inheritance, claiming only what the node does and saying where it ends", () => {
     const [r] = releases;
+    expect(r).toMatchObject({ date: "2026-12-17", area: "Legacy", title: "Last instructions" });
+    const text = [r.title, r.summary, ...r.items].join("\n");
+    expect(text).toContain("The fourth and last part of Recovery and inheritance, which is now complete");
+    expect(text).not.toMatch(/\bphase\b|\bstage\b/i);
+    expect(text).not.toMatch(/\baudit(ed)?\b|\bsafe\b|\btrusted\b|\bguarantee|\banon|\bsamples?\b|\bdemo\b|real money|%|telegram/i);
+    expect(text).not.toMatch(/[\u2013\u2014\u2190-\u21ff\u2713\u2714]/);
+    expect(r.title).not.toContain(":");
+    // Each of the three says what the node does, and deletion is not sold as reaching further than the node.
+    for (const part of [
+      "whether it is deleted, kept or passed on to people you name",
+      "only what you signed",
+      "A decision on a memory wins over the decision on its folder",
+      "whatever you do not decide about is kept as it is",
+      "A preview shows what the set comes to before you sign",
+      "signs it with your vault's signing key (Ed25519)",
+      "is not carried out in any part",
+      "the rows with the ciphertext of every memory in the folder",
+      "every copy of that key wrapped for an app or sealed for another vault",
+      "overwrites deleted content with zeros",
+      "sealed in your browser to each person's vault key",
+      "as it stands on the day",
+      "a copy made when you signed",
+      "keeps each box back until the day and cannot open it",
+      "the whole period without a sign of you",
+      "change the set or take it back any time before",
+      "an older signed set cannot be put back",
+      "told nothing before the day",
+      "written to your read log and sealed with it",
+      "Deleting cannot be undone",
+      "reaches the node's database only",
+      "could hand a person their box before the day",
+    ]) {
+      expect(text).toContain(part);
+    }
+    expect(text).not.toMatch(/unbreakable|impossible|cannot be broken|forever|unrecoverable|beyond recovery|blockchain|on chain|smart contract/i);
+  });
+
+  it("then time capsules, the third part of Recovery and inheritance, claiming only what they do and saying what each lock relies on", () => {
+    const [, r] = releases;
     expect(r).toMatchObject({ date: "2026-12-16", area: "Legacy", title: "Time capsules" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("The third part of Recovery and inheritance");
@@ -151,7 +192,7 @@ describe("the changelog", () => {
   });
 
   it("then the legacy self that speaks in your voice, the second part of Recovery and inheritance, claiming only what it does", () => {
-    const [, r] = releases;
+    const [, , r] = releases;
     expect(r).toMatchObject({ date: "2026-12-15", area: "Legacy", title: "Your legacy self speaks in your voice" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("The second part of Recovery and inheritance");
@@ -177,7 +218,7 @@ describe("the changelog", () => {
   });
 
   it("then recovery through people you trust, the first part of Recovery and inheritance, claiming only what it does", () => {
-    const [, , r] = releases;
+    const [, , , r] = releases;
     expect(r).toMatchObject({ date: "2026-12-13", area: "Vault", title: "Recovery through people you trust" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("The first part of Recovery and inheritance");
@@ -191,7 +232,7 @@ describe("the changelog", () => {
   });
 
   it("then the seal signatures hardened after Mortise's review, claiming only what changed", () => {
-    const [, , , r] = releases;
+    const [, , , , r] = releases;
     expect(r).toMatchObject({ date: "2026-12-13", area: "Seals", title: "Seal signatures hardened after Mortise's review" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).not.toMatch(/\bphase\b|\bstage\b/i);
@@ -202,7 +243,7 @@ describe("the changelog", () => {
   });
 
   it("then post-quantum seal signatures, claiming only what they do", () => {
-    const [, , , , r] = releases;
+    const [, , , , , r] = releases;
     expect(r).toMatchObject({ date: "2026-12-13", area: "Seals", title: "Every seal signed with a post-quantum key" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).not.toMatch(/\bphase\b|\bstage\b/i);
@@ -213,7 +254,7 @@ describe("the changelog", () => {
   });
 
   it("then Moth, a model choice next to the others, claiming only what it does", () => {
-    const [, , , , , r] = releases;
+    const [, , , , , , r] = releases;
     expect(r).toMatchObject({ date: "2026-12-12", area: "AI self", title: "Moth, private models below list price" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).not.toMatch(/\bphase\b|\bstage\b/i);
@@ -224,7 +265,7 @@ describe("the changelog", () => {
   });
 
   it("then introductions, the last part of the network of selves, claiming only what they do", () => {
-    const [, , , , , , r] = releases;
+    const [, , , , , , , r] = releases;
     expect(r).toMatchObject({ date: "2026-12-11", area: "AI self", title: "Introductions your self makes for you, sent only with your yes" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).toContain("The last part of the network of selves");
@@ -236,7 +277,7 @@ describe("the changelog", () => {
   });
 
   it("then encrypted rooms, claiming only what they do", () => {
-    const [, , , , , , , r] = releases;
+    const [, , , , , , , , r] = releases;
     expect(r).toMatchObject({ date: "2026-12-11", area: "AI self", title: "Encrypted rooms, where many selves meet at once" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).not.toMatch(/\bphase\b|\bstage\b/i);
@@ -247,7 +288,7 @@ describe("the changelog", () => {
   });
 
   it("then sealed reputation, claiming only what it does", () => {
-    const [, , , , , , , , r] = releases;
+    const [, , , , , , , , , r] = releases;
     expect(r).toMatchObject({ date: "2026-12-08", area: "AI self", title: "Sealed reputation, built only from agreements kept and broken" });
     const text = [r.title, r.summary, ...r.items].join("\n");
     expect(text).not.toMatch(/\bphase\b|\bstage\b/i);
@@ -257,7 +298,7 @@ describe("the changelog", () => {
   });
 
   it("then Kept v3, claiming only what it does", () => {
-    const [, , , , , , , , , v3] = releases;
+    const [, , , , , , , , , , v3] = releases;
     expect(v3).toMatchObject({ date: "2026-12-07", area: "Kept", title: "Kept v3, for projects and traders" });
     const text = [v3.title, v3.summary, ...v3.items].join("\n");
     expect(text).not.toMatch(/\bphase\b|\bstage\b/i);
@@ -267,7 +308,7 @@ describe("the changelog", () => {
   });
 
   it("then private matching and locked liquidity, claiming only what they do", () => {
-    const [, , , , , , , , , , m, k] = releases;
+    const [, , , , , , , , , , , m, k] = releases;
     expect(m).toMatchObject({ date: "2026-12-06", area: "AI self", title: "Private matching, two selves see only what they share" });
     expect(k).toMatchObject({ date: "2026-12-06", area: "Kept", title: "Kept checks locked liquidity from the pool itself" });
     for (const r of [m, k]) {

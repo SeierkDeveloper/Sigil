@@ -59,6 +59,7 @@ Every AI app keeps its own memory of you, locked inside that app, readable by th
 - **An open standard and a privacy score.** The formats, keys, tools and log written down with test vectors from the code, and a score per app from your own read log.
 - **Recovery through people you trust.** Name five people; a recovery secret is split in your browser into five pieces, one sealed to each. Any three bring your vault back on a new device, two hold nothing that opens it, and the server holds only sealed pieces.
 - **Time capsules.** Seal a message and memories for yourself or for people you choose, to open on a date, at an age or on an event you define. The key is made in your browser and kept nowhere readable; the node keeps the capsule back until the day comes, or it opens only when the people you asked confirm. Every opening is sealed into your read log.
+- **Last instructions.** Decide per folder or memory what is deleted, what is kept and what is passed on to people you name. Your vault signs the set; the node carries it out when your legacy plan is released, and only what you signed. What is passed on is sealed to each person's vault key, and every deletion and hand-over is sealed into your read log.
 - **Legacy.** Name the people who receive your vault, the folders each gets and whether they may talk to your AI self. A legacy key is split in your browser and each share sealed to one person; they open it together, only after you have been away for the period you chose.
 - **Your phone and every device.** Install it like an app, add a device by QR code with the vault key sealed to that device only, revoke it, and capture text, links and photos into your inbox (from the share sheet on Android, from the capture screen anywhere).
 - **Agents get their own memory.** Agent vaults for Cursor, Claude Code and any MCP client: their own folder, read and write rules, remember, recall, forget and handoff notes, and team spaces shared by vaults and agents.
@@ -680,6 +681,20 @@ Under **Time capsules** you seal a message and copies of memories for later, for
 | **When your legacy plan is released** | The node keeps the key box back until the plan is released. | What the legacy plan relies on: the whole period without a sign of you, then enough of its people combining their shares. |
 
 A person the capsule is for sees it as locked, with the line you wrote on the outside, and opens it in their browser when it unlocks; a copy stays in their vault under their own key. Sealing, each confirmation, the day coming and every opening go into your read log and are sealed with it. An opening is written only when the person shows a value that only the capsule key gives. A sealed capsule cannot be changed, only thrown away, and not once someone has opened it.
+
+## Last instructions
+
+Under **Last instructions** you decide what happens to your vault once your [legacy plan](#legacy) is released. For each folder, or a single memory, you choose one of three things. A decision on a memory wins over the decision on its folder, and whatever you do not decide about is kept.
+
+| You choose | What the node does on the day | What it relies on |
+| --- | --- | --- |
+| **Deleted** | Deletes the rows with the ciphertext of every memory in the folder (the database overwrites deleted content with zeros), then the folder with its wrapped key, every copy of that key wrapped for an app or sealed for another vault, and the earlier versions an agent's folder keeps. A single memory: its ciphertext and its earlier versions. | The node doing it. Copies outside its database are not reached: a backup or bundle made before, a time capsule, a copy another vault or app already took. |
+| **Kept** | Nothing. The folder or memory stays sealed under your keys, exactly as it is. | Nothing. |
+| **Passed on** | Hands each person the box sealed to their vault key in your browser. A folder: its key, so they read the folder as it stands on the day. A single memory: a copy made when you signed. | The node keeping the box back until then. It cannot open the box, but a node that handed it out early would let that person read early. |
+
+Your vault signs the set with its signing key (Ed25519). What the node holds is the signed text (folder ids, memory ids, what happens to each, the people's public keys and the hash of each sealed hand-over), the sealed hand-overs, and the set with names under your vault key. It checks the signature when you save and again before it carries anything out; a set that does not carry your vault's signature is not carried out in any part. The people you name are told nothing before the day.
+
+You can change the set or take it back any time before the release; every change is signed again under a higher number, so an older signed set cannot be put back. Carrying out happens once, in the same step that marks the legacy plan released: the whole period without a sign of you, then enough of the plan's people combining their shares. Writing, every change, taking it back, and on the day every deletion and every hand-over go into your read log and are sealed with it. Deleting cannot be undone, also if you come back.
 
 ## Your phone and every device
 
