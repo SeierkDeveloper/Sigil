@@ -614,6 +614,15 @@ const connectorEndpoints: Endpoint[] = [
     notes: "POST /spaces/:id/memories with { memories } writes, POST /spaces/:id/forget with { ids } deletes, with a write role. Every call is logged as space.",
   },
   {
+    id: "agent-orgs",
+    method: "GET",
+    path: "/api/connector/v1/orgs",
+    summary: "The organisations this agent is in: the organisation key and the key of every folder agents may read there, sealed to the agent's own key. No title and no memory.",
+    response: `{ "appId": "...", "orgs": [{ "id": "...", "meta": "v1...", "epoch": 1, "me": { "id": "...", "role": "agent", "sealedKey": "s1..." }, "members": [], "folders": [{ "id": "...", "meta": "v1...", "epoch": 1, "mine": "read", "sealedKey": "s1...", "count": 3 }] }] }`,
+    notes:
+      "GET /orgs/:id/folders/:fid/index lists a folder's titles and POST /orgs/:id/folders/:fid/read with { ids } returns memories, both as ciphertext; each is written to the organisation's read log and to the owner's before it answers. POST /orgs/:id/folders/:fid/memories with { memories } writes and /forget with { ids } deletes, where the folder lets agents write. 403 role when the folder is closed to the agent, 403 not_member when it is not in the organisation.",
+  },
+  {
     id: "protected-reads",
     method: "POST",
     path: "/api/connector/v1/read",

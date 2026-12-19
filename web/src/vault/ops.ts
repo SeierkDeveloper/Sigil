@@ -84,6 +84,7 @@ import { NO_CAPSULES, openCapsuleState, type CapsuleState, type ServerCapsules }
 import { NO_INSTRUCTIONS, openInstructionState, type InstructionState, type ServerInstructions } from "./instructionOps";
 import { openLegacyState, openTrusted, type LegacyState, type ServerLegacy, type ServerTrusted, type TrustedView } from "./legacyOps";
 import { openSpaces, type AgentView, type ServerAgent, type ServerSpace, type SpaceView } from "./agentOps";
+import { openOrgs, type OrgView, type ServerOrg } from "./orgOps";
 import { ensureSignKey, type CertificateView, type PresenceCounts } from "./lifeOps";
 import { rememberKeyslot } from "./offline";
 import type { AccessRequestView } from "./protectOps";
@@ -237,6 +238,8 @@ export interface VaultData {
   instructions: InstructionState;
   agents: AgentView[];
   spaces: SpaceView[];
+  /** Organisations this vault is in or was invited to: their shape and the keys sealed to it. Titles and memories are read one folder at a time. */
+  orgs: OrgView[];
   /** The vault's signing key for presence statements. */
   signKey: string | null;
   presence: PresenceCounts;
@@ -373,6 +376,7 @@ export interface ServerVault {
   instructions?: ServerInstructions;
   agents?: ServerAgent[];
   spaces?: ServerSpace[];
+  orgs?: ServerOrg[];
   signKey?: string | null;
   presence?: PresenceCounts;
   certificates?: CertificateView[];
@@ -714,6 +718,8 @@ export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api |
   unreadable += instructions.unreadable;
   const { spaces, unreadable: badSpaces } = await openSpaces(box, data.spaces ?? []);
   unreadable += badSpaces;
+  const { orgs, unreadable: badOrgs } = await openOrgs(box, data.orgs ?? []);
+  unreadable += badOrgs;
   const signKey = api ? await ensureSignKey(api, vault, data.signKey ?? null) : (data.signKey ?? null);
   const synced = await openSources(vault, apps, data.sync ?? []);
   unreadable += synced.unreadable;
@@ -791,6 +797,7 @@ export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api |
     instructions,
     agents: (data.agents ?? []).map((a) => ({ appId: a.appId, homeFolderId: a.homeFolderId, rules: a.rules, publicKey: a.publicKey, createdAt: a.createdAt })),
     spaces,
+    orgs,
     signKey,
     presence: data.presence ?? { total: 0, sealed: 0, firstHour: null, lastHour: null },
     certificates: data.certificates ?? [],

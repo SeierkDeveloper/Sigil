@@ -25,6 +25,7 @@ import { LegacyTab } from "./tabs/Legacy";
 import { RecoveryTab } from "./tabs/Recovery";
 import { CapsulesTab } from "./tabs/Capsules";
 import { InstructionsTab } from "./tabs/Instructions";
+import { OrganisationsTab } from "./tabs/Organisations";
 import { DevicesTab } from "./tabs/Devices";
 import { AgentsTab } from "./tabs/Agents";
 import { ProofTab } from "./tabs/Proof";
@@ -117,6 +118,7 @@ const TAB_GROUPS: { label: string; tabs: { id: TabId; label: string }[] }[] = [
       { id: "proof", label: "Proof" },
       { id: "packs", label: "Packs" },
       { id: "shared", label: "Shared memory" },
+      { id: "orgs", label: "Organisations" },
       { id: "legacy", label: "Legacy" },
       { id: "recovery", label: "Recovery" },
       { id: "capsules", label: "Time capsules" },
@@ -446,6 +448,10 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
       label: data.capsules.forMe.some((c) => c.server.state === "open" && !c.server.openedAt) ? "A time capsule for you can be opened" : "Someone asked you to confirm an event",
     },
     instructions: { n: data.instructions.forMe.filter((x) => !x.openedAt).length, label: "Something was passed on to you" },
+    orgs: {
+      n: data.orgs.filter((o) => !o.me.acceptedAt).length + data.orgs.filter((o) => o.me.acceptedAt && o.folders.some((f) => f.rekeyDue)).length,
+      label: data.orgs.some((o) => !o.me.acceptedAt) ? "An organisation invited you" : "A folder of your organisation waits for a new key",
+    },
     inbox: { n: data.proposals.length + waitingRequests, label: `${data.proposals.length + waitingRequests} waiting` },
     work: {
       n: data.drafts.filter((d) => d.state === "waiting").length + data.acts.filter((a) => a.state === "waiting").length,
@@ -609,6 +615,7 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
           {tab === "recovery" ? <RecoveryTab /> : null}
           {tab === "capsules" ? <CapsulesTab /> : null}
           {tab === "instructions" ? <InstructionsTab /> : null}
+          {tab === "orgs" ? <OrganisationsTab /> : null}
           {tab === "proof" ? <ProofTab /> : null}
           {tab === "emergency" ? <EmergencyTab /> : null}
           {tab === "packs" ? <PacksTab /> : null}

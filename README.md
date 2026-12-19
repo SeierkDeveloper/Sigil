@@ -62,6 +62,7 @@ Every AI app keeps its own memory of you, locked inside that app, readable by th
 - **Last instructions.** Decide per folder or memory what is deleted, what is kept and what is passed on to people you name. Your vault signs the set; the node carries it out when your legacy plan is released, and only what you signed. What is passed on is sealed to each person's vault key, and every deletion and hand-over is sealed into your read log.
 - **Legacy.** Name the people who receive your vault, the folders each gets and whether they may talk to your AI self. A legacy key is split in your browser and each share sealed to one person; they open it together, only after you have been away for the period you chose.
 - **Your phone and every device.** Install it like an app, add a device by QR code with the vault key sealed to that device only, revoke it, and capture text, links and photos into your inbox (from the share sheet on Android, from the capture screen anywhere).
+- **Organisations.** One memory for a company: an owner, admins, members, read-only members and agents, each folder with a key of its own sealed only to the roles that may read it. Every folder listed and every memory opened, by a person or an agent, is a line in the organisation's read log, sealed with the hour. Removing someone gives what they could read a new key.
 - **Agents get their own memory.** Agent vaults for Cursor, Claude Code and any MCP client: their own folder, read and write rules, remember, recall, forget and handoff notes, and team spaces shared by vaults and agents.
 - **Proof of a real life.** A certificate that your vault has months of continuous sealed history, checked in any browser against the seals, without a word of what is in it.
 - **Real delete.** Delete a memory, a folder or the whole account, and it is gone. Export everything, decrypted on your device, at any time.
@@ -724,6 +725,26 @@ claude mcp add sigil --scope user \
   -- node /path/to/Sigil/connector/dist/index.js
 ```
 
+## Organisations
+
+Under **Organisations** a company keeps one memory that people and agents share with roles.
+
+| Role | What it does |
+| --- | --- |
+| **Owner** | The vault that made the organisation. Everything an admin does; alone names or removes an admin and deletes the organisation. |
+| **Admin** | Invites and removes people, makes folders, sets each folder's rule, reads and writes every folder. |
+| **Member** | Reads or writes a folder as that folder allows members to. |
+| **Read-only** | Reads a folder if the folder allows it. Never writes. |
+| **Agent** | An agent of one member's vault. Does what the folder allows agents to, never more than the vault it belongs to. |
+
+Each folder carries a rule for members, read-only members and agents: read and write, read, or no access. The organisation key (its name and its members' names) is sealed to every member. Each folder has a key of its own, sealed in the browser to each member whose role may read it and to nobody else; the node keeps a sealed folder key for a member if and only if the rule gives that role the folder. Every member entry and every folder rule carries an HMAC tag made with the organisation key, which a browser checks before it seals anything, so a member, a role or a rule the node changed on its own is refused.
+
+**Every read is sealed.** Opening a vault brings an organisation's shape and sealed keys, no title and no memory. Listing a folder and opening a memory are requests of their own (`/api/orgs/<id>/folders/<id>/index` and `/read`), and the node writes a line to the organisation's read log before it answers: who, a person or an agent, which folder, which memory, when. The leaves of those lines go into the same hourly Merkle tree as every vault's own read log and are anchored with it. Under **Who read what** the owner and admins see every line and filter by member; others see their own and their agents'. A sealed line can be verified in the browser.
+
+**Removing someone** gives every folder they could read a new key: the browser fetches the folder, encrypts every memory again, seals the new key to those who stay and makes the organisation key again. The node accepts a removal only whole, or changes nothing (`POST /api/orgs/<id>/change`). A lower role or a narrower rule that takes a folder away does the same for that folder.
+
+Limits: the log relies on the node writing a line when it serves ciphertext, and cannot see what someone does with a memory afterwards. A new key protects what is written or encrypted again from then on, not what a removed member already read. The connector's tools do not list organisations yet; agents use `/api/connector/v1/orgs`. Up to 100 members, 40 folders, 2,000 memories in a folder. An organisation is not part of a vault bundle and its owner cannot be changed yet.
+
 ## Proof of a real life
 
 While your vault is open, your browser signs one presence statement per seal period with an Ed25519 key derived from your vault key; the server checks it and seals it with that hour. Under **Proof**, a **life certificate** gathers every sealed presence hour with its Merkle proof, a summary (first and last seal, hours and days with activity, the longest gap, how long it has run without a gap over 30 days), and a signature over all of it. Download it, or publish it by link; `/verify` checks it in the browser against the seals the site publishes and, when the seals are anchored and `SIGIL_CHAIN_READ_RPC` is set, against SigilSeal on chain.
@@ -861,6 +882,10 @@ Sigil
 | `POST /api/connector/v1/remember`, `/forget` | Write or delete memories where the agent may write, logged (agent key) |
 | `GET`, `POST /api/connector/v1/handoffs` | Handoff notes waiting for it, or a new one (agent key) |
 | `GET /api/connector/v1/spaces` | Its team spaces, the key sealed to it, members and memories (agent key) |
+| `GET /api/connector/v1/orgs`, `/orgs/<id>/folders/<id>/index`, `POST .../read` | Its organisations with the keys sealed to it, a folder's titles, memories: each read logged and sealed (agent key) |
+| `GET`, `POST /api/orgs`, `POST /api/orgs/<id>/members`, `/accept`, `/leave`, `/folders`, `/change` | Organisations: make one, invite, accept, leave, folders with a rule, and changes of people, roles and rules with their new keys |
+| `GET /api/orgs/<id>/folders/<id>/index`, `POST .../read`, `PUT .../memories` | A folder's titles, memories and writes, as ciphertext; listing and reading are written to the organisation's read log |
+| `GET /api/orgs/<id>/log`, `/log/<entry>/proof` | The organisation's read log, by member, and the seal proof of one line |
 | `POST /api/devices/pairings`, `/<id>/poll` | A new device opens a pairing and picks up its sealed keys, once |
 | `POST /api/seals/roots` | Published roots of many hours, for checking a certificate |
 | `GET /api/certificates/<id>` | A life certificate published by link |

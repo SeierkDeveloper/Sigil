@@ -178,6 +178,7 @@ const toc = [
   ["devices", "Phone and devices"],
   ["agents", "Agent vaults"],
   ["spaces", "Team spaces"],
+  ["organisations", "Organisations"],
   ["proof", "Proof of a real life"],
   ["sync", "Live sync"],
   ["meetings", "Meeting transcripts"],
@@ -1651,6 +1652,113 @@ if (r.rank >= 2) {
               <li>Removing a member gives the space a new key on an admin&apos;s device: every memory encrypted again, the key and names sealed again for each member who stays. The agents of a removed vault go with it.</li>
               <li>Agents in a space recall what is in it, remember into it, and leave handoff notes for the other agents there.</li>
             </ul>
+          </section>
+
+          <section id="organisations" className="doc-section">
+            <h2>Organisations</h2>
+            <p>
+              An organisation is one memory for a company. People and agents join it with a role, every folder says what each role may do in it,
+              and every time the node serves a folder&apos;s titles or a memory to anyone, that read is written to the organisation&apos;s own read
+              log and sealed with the hour. It is under <strong>Organisations</strong> in the vault. This section says how it is built and where it
+              ends.
+            </p>
+            <h3>Roles</h3>
+            <ul>
+              <li>
+                <strong>Owner.</strong> The vault that made the organisation. Does everything an admin does, and alone names or unnames an admin,
+                removes an admin and deletes the organisation.
+              </li>
+              <li>
+                <strong>Admin.</strong> Invites and removes people, makes and deletes folders, sets each folder&apos;s rule, and reads and writes
+                every folder.
+              </li>
+              <li>
+                <strong>Member.</strong> Reads or writes a folder as that folder allows members to.
+              </li>
+              <li>
+                <strong>Read-only.</strong> Reads a folder if the folder allows read-only members to. Never writes.
+              </li>
+              <li>
+                <strong>Agent.</strong> An <a href="#agents">agent</a> of one member&apos;s vault, added by that member. It does what the folder
+                allows agents to, and never more than the vault it belongs to: the agent of a read-only member reads at most.
+              </li>
+            </ul>
+            <p>
+              People are invited by <a href="#sharing">vault code</a>; compare the fingerprint with them first. Nothing of the organisation is
+              served to an invited person until they accept. Each folder carries a rule with three settings, for members, read-only members and
+              agents: read and write, read, or no access. A member is shown only the folders their role opens.
+            </p>
+            <h3>Keys</h3>
+            <ol>
+              <li>
+                <strong>The organisation key.</strong> 32 random bytes made in the owner&apos;s browser. It encrypts the organisation&apos;s name
+                and the names of its members (AES-256-GCM), and is sealed to every member&apos;s public key (X25519, HKDF-SHA256,
+                XChaCha20-Poly1305): a vault&apos;s box key for a person, the key an agent derives from its secret for an agent.
+              </li>
+              <li>
+                <strong>A key per folder.</strong> 32 random bytes made in the browser of whoever makes the folder. It encrypts the folder&apos;s
+                name and every memory in it. It is sealed to each member whose role may read the folder and to nobody else, and the node keeps
+                that exact: it holds a sealed folder key for a member if and only if the rule gives that member&apos;s role the folder.
+              </li>
+              <li>
+                <strong>Tags.</strong> Every member entry carries an HMAC-SHA256 tag under a key derived from the organisation key, over the
+                member&apos;s id, kind, public key, role and, for an agent, the vault it belongs to. Every folder rule carries one too. The node
+                cannot make them. A browser checks all of them before it seals a key to anyone, so a member the node slipped in, a role it
+                raised or a rule it widened stops everything until the owner or an admin clears it.
+              </li>
+            </ol>
+            <p>The node holds sealed boxes, ciphertext, public keys, roles and rules. It holds no key and reads no name, title or memory.</p>
+            <h3>Every read is sealed</h3>
+            <p>
+              Opening your vault brings the shape of your organisations and the keys sealed to you: no title and no memory. Listing a folder and
+              opening a memory are requests of their own, and the node writes a line to the organisation&apos;s read log before it answers each
+              one: the member, whether it is a person or an agent, the folder, the memory for an opening, the number of titles for a listing,
+              and the time. Invitations, role changes, rule changes, writes, deletions and new keys get a line too, marked as changes. A request
+              the node refuses serves nothing and writes nothing.
+            </p>
+            <p>
+              Each line has a leaf: the SHA-256 of the line with a random 32-byte salt. At the end of the hour the leaves go into the same
+              Merkle tree as every vault&apos;s own read log, the root is the hour&apos;s seal, and it is anchored with the
+              rest. Under <strong>Who read what</strong> the owner and admins see every line and narrow it to one member or agent; everyone else
+              sees the lines of their own reads and of their own agents. <em>Verify</em> on a sealed line counts its leaf again in your browser
+              from the line itself and follows the proof to the hour&apos;s root. A line the node changed afterwards no longer gives the sealed
+              leaf. What an agent reads is also written to its owner&apos;s own read log.
+            </p>
+            <h3>Removing someone</h3>
+            <p>
+              A key that was handed out cannot be taken back, so a removal replaces keys. The owner&apos;s or admin&apos;s browser fetches every
+              folder the member could read (a line in the log says so), makes a new key for each, encrypts every memory again, seals the new
+              keys to those who stay, and makes the organisation key again with every name and tag under it. The agents of a removed vault go
+              with it. The node works out for itself which folders the member held and accepts the removal only whole: if one folder comes
+              without its new key or one memory is missing, nothing changes. A lower role, or a narrower rule, that takes a folder away from
+              someone gives that folder a new key in the same way; a change that only gives a folder to more people seals its key to them and
+              replaces nothing.
+            </p>
+            <p>
+              A member can also leave on their own, or take their own agent out. The node stops serving them at once and marks the folders they
+              could read; the owner and admins see that and give those folders new keys with one button. Removed members stay named in the read
+              log.
+            </p>
+            <h3>Agents</h3>
+            <p>
+              An agent reaches an organisation with its app key, like the rest of its vault: <code>GET /api/connector/v1/orgs</code> for the
+              organisations it is in with the keys sealed to it, <code>GET /api/connector/v1/orgs/&lt;id&gt;/folders/&lt;id&gt;/index</code> for a
+              folder&apos;s titles, <code>POST .../read</code> with <code>{"{ ids }"}</code> for memories, and{" "}
+              <code>POST .../memories</code> and <code>/forget</code> where it may write. Its vault&apos;s tool rules apply: recall for reading,
+              remember for writing, forget for deleting. Everything it gets is ciphertext, opened on the machine that holds the app key.
+            </p>
+            <p>
+              <strong>Limits.</strong> A line is written when the node serves ciphertext, so the log relies on the node writing it; a node that
+              served a member without a line would leave no trace in the log. The log cannot see what a member does with a memory after opening
+              it, or that they read it again from a copy. A new key protects what is written or encrypted again from then on: what a removed
+              member already read or copied stays with them, and the node is relied on to stop serving them. Roles and rules are enforced by the
+              node; what holds without it is who was ever sealed a folder&apos;s key. The names of memories in the read log come from folders
+              you opened in this session, since listing a folder is itself a read. The connector&apos;s own tools do not list organisations yet;
+              agents use the routes above. An organisation has up to 100 members, people and agents together, 40 folders and 2,000 memories in a
+              folder, and a new key sends a folder&apos;s memories again in one request of up to 48 MB. A vault can be in 20. An organisation
+              lives on the node it was made on and is not part of a vault bundle; deleting the owner&apos;s vault deletes it, and the
+              owner&apos;s role cannot be handed to someone else yet. Everyone in it needs a Sigil vault on this node.
+            </p>
           </section>
 
           <section id="proof" className="doc-section">

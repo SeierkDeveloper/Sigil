@@ -377,6 +377,101 @@ CREATE TABLE IF NOT EXISTS space_memories (
 );
 CREATE INDEX IF NOT EXISTS space_memories_by_space ON space_memories (space_id, updated_at);
 
+-- Organisations. meta is the name under the organisation key, which every member
+-- holds sealed to its own public key. tag is a MAC under that key over the
+-- member's id, kind, public key, role and (for an agent) the vault it belongs
+-- to; devices check it before sealing anything. A removed member stays as a row
+-- with removed_at set and no key, so the read log can still name them.
+CREATE TABLE IF NOT EXISTS orgs (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  meta TEXT NOT NULL,
+  epoch INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS org_members (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('vault', 'agent')),
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  app_id TEXT REFERENCES apps(id) ON DELETE SET NULL,
+  public_key TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('owner', 'admin', 'member', 'reader', 'agent')),
+  -- For an agent: the member id of the vault it belongs to.
+  owner TEXT,
+  sealed_key TEXT NOT NULL,
+  tag TEXT NOT NULL,
+  -- What the organisation calls the member, under the organisation key.
+  label TEXT NOT NULL,
+  added_by TEXT,
+  created_at TEXT NOT NULL,
+  accepted_at TEXT,
+  removed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS org_members_by_org ON org_members (org_id, removed_at);
+CREATE INDEX IF NOT EXISTS org_members_by_user ON org_members (user_id);
+CREATE INDEX IF NOT EXISTS org_members_by_app ON org_members (app_id);
+-- A folder of an organisation: its name under its own key, and the rule that
+-- says what members, read-only members and agents may do in it (owners and
+-- admins always read and write), with a MAC of the rule under the organisation
+-- key. rekey_due is set when someone who held the key left on their own.
+CREATE TABLE IF NOT EXISTS org_folders (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  meta TEXT NOT NULL,
+  epoch INTEGER NOT NULL,
+  access TEXT NOT NULL,
+  access_tag TEXT NOT NULL,
+  rekey_due TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS org_folders_by_org ON org_folders (org_id, created_at);
+-- The folder key sealed to one member: a row exists exactly for the members who may read the folder.
+CREATE TABLE IF NOT EXISTS org_folder_keys (
+  folder_id TEXT NOT NULL REFERENCES org_folders(id) ON DELETE CASCADE,
+  member_id TEXT NOT NULL REFERENCES org_members(id) ON DELETE CASCADE,
+  sealed_key TEXT NOT NULL,
+  PRIMARY KEY (folder_id, member_id)
+);
+CREATE INDEX IF NOT EXISTS org_folder_keys_by_member ON org_folder_keys (member_id);
+CREATE TABLE IF NOT EXISTS org_memories (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  folder_id TEXT NOT NULL REFERENCES org_folders(id) ON DELETE CASCADE,
+  head TEXT NOT NULL,
+  body TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  author TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS org_memories_by_folder ON org_memories (folder_id, updated_at);
+-- The organisation's read log: one row each time the node serves a folder's
+-- titles or a memory to a member, and for every change of people, roles and
+-- folders. leaf is the salted hash that goes into the hour's seal, next to the
+-- leaves of every vault's own read log.
+CREATE TABLE IF NOT EXISTS org_log (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  member_id TEXT NOT NULL,
+  actor TEXT NOT NULL CHECK (actor IN ('vault', 'agent')),
+  step TEXT NOT NULL,
+  folder_id TEXT,
+  subject TEXT,
+  count INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  salt TEXT NOT NULL,
+  leaf TEXT NOT NULL,
+  hour INTEGER NOT NULL,
+  sealed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS org_log_by_org ON org_log (org_id, at);
+CREATE INDEX IF NOT EXISTS org_log_by_member ON org_log (org_id, member_id, at);
+CREATE INDEX IF NOT EXISTS org_log_unsealed ON org_log (sealed, hour);
+
 -- Proof of a real life: the vault's Ed25519 public key for presence
 -- statements, and certificates the owner chose to publish by link.
 CREATE TABLE IF NOT EXISTS sign_keys (

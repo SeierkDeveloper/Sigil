@@ -2452,3 +2452,146 @@ button.score-chip[aria-expanded="true"]::after {
     padding: var(--space-3);
   }
 }
+
+/* Organisations: one memory for a company, with roles, a rule per folder and a read log of its own. */
+.orgs .screen-help {
+  max-width: 68ch;
+}
+
+.org-list {
+  margin-top: var(--space-5);
+}
+
+.org-card {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.org-card > * {
+  margin: 0;
+}
+
+.org-due {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  border-style: dashed;
+}
+
+.org-due > * {
+  margin: 0;
+}
+
+.org-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.org-section-button[aria-pressed="true"] {
+  border-color: var(--color-accent-strong);
+  color: var(--color-accent-strong);
+}
+
+.org-folders {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.org-folder {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+}
+
+.org-folder > * {
+  margin: 0;
+}
+
+.org-folder-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.org-folder-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.org-folder-open {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.org-folder-open .space-memories {
+  margin-bottom: 0;
+}
+
+.org-access {
+  gap: var(--space-3);
+}
+
+.org-log-filters {
+  align-items: flex-end;
+  gap: var(--space-4);
+  margin: var(--space-3) 0;
+}
+
+.org-log-filters .field {
+  margin: 0;
+}
+
+.org-log-reads {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.org-log-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.org-log-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.org-log-check > svg {
+  color: var(--color-accent-strong);
+}
+
+@media (max-width: 760px) {
+  .org-folder {
+    padding: var(--space-3);
+  }
+
+  .org-access {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

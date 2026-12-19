@@ -10,6 +10,27 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-19",
+    title: "A company memory with roles",
+    area: "Vault",
+    summary:
+      "Under Organisations a company keeps one memory that people and agents share, each with a role. Every folder has a key of its own, sealed in the browser only to the members whose role may read it. Each time the node serves a folder's titles or a memory to anyone, the read is written to the organisation's read log and sealed with the hour. The first part of Memory for organisations.",
+    items: [
+      "An owner makes the organisation and invites people by vault code, as an admin, a member or read-only. Any member adds agents of their own vault, which join as agents. Only the owner names an admin or deletes the organisation",
+      "Each folder carries a rule that says what members, read-only members and agents may do in it: read and write, read, or nothing. The owner and admins read and write every folder. An agent never gets more than the vault it belongs to",
+      "Two layers of keys, made in your browser. The organisation key encrypts its name and the names of its members. Each folder has a key of its own that encrypts its name and every memory in it (AES-256-GCM), sealed to each member who may read it and to nobody else (X25519, HKDF-SHA256, XChaCha20-Poly1305). The node holds sealed boxes and ciphertext, and no key",
+      "Every member and every folder rule carries a tag made with the organisation key (HMAC-SHA256). A browser checks them before it seals a key to anyone, so a member, a higher role or a wider rule that the node added on its own is refused",
+      "Opening your vault brings the organisation's shape and the keys sealed to you, no title and no memory. Listing a folder and opening a memory are requests of their own, and the node writes each one to the organisation's read log before it answers: who it was, a person or an agent, which folder, which memory and when",
+      "The lines are sealed each hour into the same Merkle tree as every vault's own read log and anchored with it. Any line can be checked in your browser: its fingerprint is counted again from the line and followed to the root of its hour",
+      "Under Who read what the owner and admins see every line and narrow it to one member or agent. Everyone else sees what they and their own agents read. What an agent reads is written to its owner's own read log as well",
+      "Removing a member gives every folder they could read a new key: your browser fetches the folder, encrypts every memory again and seals the new key to those who stay, and the organisation key is made again too. The node accepts a removal only whole, with every new key, or changes nothing. A lower role or a narrower rule that takes a folder away from someone does the same for that folder",
+      "A member who leaves on their own is cut off by the node at once, and the folders they could read are marked until the owner or an admin gives them new keys",
+      "Agents reach an organisation with their app key over the API, at /api/connector/v1/orgs and, per folder, /index and /read. The connector's own tools do not list organisations yet",
+      "A line is written when the node serves ciphertext, so the log relies on the node writing it, and it cannot see what someone does with a memory after opening it. A new key protects what is written or encrypted again from then on, not what a removed member already read or copied",
+      "Up to 100 members, 40 folders and 2,000 memories in a folder. An organisation lives on the node it was made on and is not part of a vault bundle. The owner's role cannot be handed to someone else yet",
+    ],
+  },
+  {
     date: "2026-12-17",
     title: "Last instructions",
     area: "Legacy",

@@ -22,6 +22,10 @@ import {
   isSigningKey,
   isSpaceKind,
   isSpaceRole,
+  isOrgAccess,
+  isOrgRole,
+  type OrgFolderAccess,
+  type OrgRole,
   BUNDLE_FORMAT,
   PUBLIC_MAX_PER_VISITOR,
   randomId,
@@ -226,6 +230,7 @@ import { assertNotMoved, cancelMove, fetchMove, fetchRemote, finishMove, health,
 import { captureByToken, captureInto, captureText, captureVaultKey, createCaptureKey, listCaptureKeys, revokeCaptureKey, type CaptureAuth } from "./captures";
 import { askInSession, book, closeSession, ownerSessions, publicOffer, saveOffer, sessionQuestionStatus, sessionStatus } from "./sessions";
 import { addHeir, leaveSpace, removeHeir, setSpaceProofTag, spaceProofTag } from "./spaces";
+import { acceptOrg, agentOrgs, changeOrg, createOrg, createOrgFolder, deleteOrg, deleteOrgFolder, deleteOrgMemories, inviteOrgMember, leaveOrg, orgFolderIndex, orgLogList, orgLogProof, orgRead, putOrgMemories, vaultOrgs } from "./orgs";
 import { immuneRounds } from "./immune";
 import { telegramRoutes } from "./telegram/routes";
 import { frozenAt, notifyAgent } from "./telegram/features";
@@ -378,6 +383,36 @@ const memberShape = z.object({
   appId: id.nullable().optional(),
 });
 const spaceMemoryShape = z.object({ id, folderId: id, head: envelope(64_000), body: envelope(3_000_000) });
+const orgRole = z.custom<OrgRole>(isOrgRole, "Expected owner, admin, member, reader or agent");
+const orgAccess = z.custom<OrgFolderAccess>(isOrgAccess, "Expected a folder rule");
+const orgFolderKey = z.object({ memberId: id, sealedKey: sealed(1024) });
+const orgMemberShape = z.object({
+  id,
+  kind: z.enum(["vault", "agent"]),
+  publicKey: boxPublicKey,
+  role: orgRole,
+  sealedKey: sealed(1024),
+  tag: hexTag,
+  label: envelope(1024),
+  appId: id.nullable().optional(),
+  folderKeys: z.array(z.object({ folderId: id, sealedKey: sealed(1024) })).max(40),
+});
+const orgChangeShape = z.object({
+  remove: z.array(id).max(100),
+  roles: z.array(z.object({ id, role: orgRole, tag: hexTag })).max(100),
+  access: z.array(z.object({ folderId: id, access: orgAccess, accessTag: hexTag })).max(40),
+  folders: z.array(z.object({ id, epoch: z.number().int().min(2).max(1_000_000), meta: envelope(4096), memories: z.array(spaceMemoryShape).max(2000), keys: z.array(orgFolderKey).max(100) })).max(40),
+  keys: z.array(z.object({ folderId: id, memberId: id, sealedKey: sealed(1024) })).max(4000),
+  org: z
+    .object({
+      epoch: z.number().int().min(2).max(1_000_000),
+      meta: envelope(4096),
+      members: z.array(z.object({ id, sealedKey: sealed(1024), tag: hexTag, label: envelope(1024) })).min(1).max(100),
+      former: z.array(z.object({ id, label: envelope(1024) })).max(2000),
+      access: z.array(z.object({ folderId: id, accessTag: hexTag })).max(40),
+    })
+    .nullable(),
+});
 const requesterShape = z.union([id, z.literal("self")]);
 const publicItemShape = z.object({ id, title: z.string().max(300), body: z.string().max(20_000), tags: z.array(z.string().max(48)).max(32), editedAt: isoTime });
 const wallShape = z.object({ question: z.string().max(2000), answer: z.string().max(4000), sources: z.array(z.object({ id, title: z.string().max(300) })).max(12) });
@@ -822,6 +857,7 @@ route("GET", "vault", (ctx) => {
     instructions: instructionViews(ctx.db, userId),
     agents: listAgents(ctx.db, userId),
     spaces: vaultSpaces(ctx.db, userId),
+    orgs: vaultOrgs(ctx.db, userId),
     signKey: getSignKeyFor(ctx.db, userId),
     presence: presenceCounts(ctx.db, userId),
     certificates: listCertificates(ctx.db, userId),
@@ -1787,6 +1823,136 @@ route("POST", "connector/v1/spaces/:id/forget", async (ctx, [spaceId]) => {
   assertTool(ctx.db, auth, "forget");
   const body = parse(z.object({ ids: z.array(id).min(1).max(50) }), await readJson(ctx.req, 16 * KB));
   return json({ appId: auth.appId, deleted: deleteSpaceMemories(ctx.db, { kind: "agent", auth }, spaceId, body.ids) });
+});
+
+// ---- organisations: one memory for a company, with roles, a rule per folder and a read log of its own
+
+route("GET", "orgs", (ctx) => json({ orgs: vaultOrgs(ctx.db, userOf(ctx)) }, 200, { "cache-control": "no-store" }));
+
+route("POST", "orgs", async (ctx) => {
+  const userId = userOf(ctx);
+  rateLimit(`org-make:${userId}`, 20, 3_600_000);
+  createOrg(ctx.db, userId, parse(z.object({ id, meta: envelope(4096), member: orgMemberShape.omit({ folderKeys: true, appId: true }) }), await readJson(ctx.req, 16 * KB)));
+  return json({ ok: true }, 201);
+});
+
+route("POST", "orgs/:id/members", async (ctx, [orgId]) => {
+  const userId = userOf(ctx);
+  rateLimit(`org-invite:${userId}`, 120, 3_600_000);
+  inviteOrgMember(ctx.db, userId, orgId, parse(orgMemberShape, await readJson(ctx.req, 96 * KB)));
+  return json({ ok: true }, 201);
+});
+
+route("POST", "orgs/:id/accept", (ctx, [orgId]) => {
+  acceptOrg(ctx.db, userOf(ctx), orgId);
+  return json({ ok: true });
+});
+
+route("POST", "orgs/:id/leave", async (ctx, [orgId]) => {
+  const userId = userOf(ctx);
+  const body = parse(z.object({ agent: id.nullable().optional() }), await readJson(ctx.req, 4 * KB));
+  leaveOrg(ctx.db, userId, orgId, body.agent ?? null);
+  return json({ ok: true });
+});
+
+route("DELETE", "orgs/:id", (ctx, [orgId]) => {
+  deleteOrg(ctx.db, userOf(ctx), orgId);
+  return json({ ok: true });
+});
+
+route("POST", "orgs/:id/folders", async (ctx, [orgId]) => {
+  const userId = userOf(ctx);
+  const body = parse(z.object({ id, meta: envelope(4096), access: orgAccess, accessTag: hexTag, keys: z.array(orgFolderKey).min(1).max(100) }), await readJson(ctx.req, 160 * KB));
+  createOrgFolder(ctx.db, userId, orgId, body);
+  return json({ ok: true }, 201);
+});
+
+route("DELETE", "orgs/:id/folders/:fid", (ctx, [orgId, folderId]) => {
+  deleteOrgFolder(ctx.db, userOf(ctx), orgId, folderId);
+  return json({ ok: true });
+});
+
+// People removed, roles and folder rules changed, with the new keys that go with it, in one step or not at all.
+route("POST", "orgs/:id/change", async (ctx, [orgId]) => {
+  const userId = userOf(ctx);
+  rateLimit(`org-change:${userId}`, 120, 3_600_000);
+  changeOrg(ctx.db, userId, orgId, parse(orgChangeShape, await readJson(ctx.req, 48 * MB)));
+  return json({ ok: true });
+});
+
+// Serving a folder's titles or a memory is a read: each of these writes to the organisation's read log before it answers.
+route("GET", "orgs/:id/folders/:fid/index", (ctx, [orgId, folderId]) => {
+  const userId = userOf(ctx);
+  return json({ memories: orgFolderIndex(ctx.db, { kind: "vault", userId }, orgId, folderId) }, 200, { "cache-control": "no-store" });
+});
+
+route("POST", "orgs/:id/folders/:fid/read", async (ctx, [orgId, folderId]) => {
+  const userId = userOf(ctx);
+  const body = parse(z.object({ ids: z.array(id).min(1).max(50).optional(), purpose: z.enum(["read", "rekey"]).optional() }), await readJson(ctx.req, 16 * KB));
+  if (body.purpose !== "rekey" && !body.ids) throw new HttpError(400, "Name the memories to read.", "invalid");
+  return json(orgRead(ctx.db, { kind: "vault", userId }, orgId, folderId, body.ids ?? null, body.purpose ?? "read"), 200, { "cache-control": "no-store" });
+});
+
+route("PUT", "orgs/:id/folders/:fid/memories", async (ctx, [orgId, folderId]) => {
+  const userId = userOf(ctx);
+  const body = parse(z.object({ memories: z.array(spaceMemoryShape).min(1).max(200) }), await readJson(ctx.req, 24 * MB));
+  return json({ saved: putOrgMemories(ctx.db, { kind: "vault", userId }, orgId, folderId, body.memories) });
+});
+
+route("POST", "orgs/:id/folders/:fid/memories/delete", async (ctx, [orgId, folderId]) => {
+  const userId = userOf(ctx);
+  const body = parse(z.object({ ids: z.array(id).min(1).max(200) }), await readJson(ctx.req, 16 * KB));
+  return json({ deleted: deleteOrgMemories(ctx.db, { kind: "vault", userId }, orgId, folderId, body.ids) });
+});
+
+route("GET", "orgs/:id/log", (ctx, [orgId]) => {
+  const userId = userOf(ctx);
+  sealPending(ctx.db);
+  const q = ctx.url.searchParams;
+  const member = q.get("member");
+  if (member !== null && !/^[A-Za-z0-9_-]{8,64}$/.test(member)) throw new HttpError(400, "Invalid member id.", "invalid");
+  const out = orgLogList(ctx.db, userId, orgId, { member, reads: q.get("reads") === "1", before: q.get("before"), limit: Number(q.get("limit")) || 200 });
+  return json({ periodSeconds: serverConfig.sealSeconds, mode: anchorStatus().mode, ...out }, 200, { "cache-control": "no-store" });
+});
+
+route("GET", "orgs/:id/log/:eid/proof", (ctx, [orgId, entryId]) => {
+  const userId = userOf(ctx);
+  sealPending(ctx.db);
+  return json(orgLogProof(ctx.db, userId, orgId, entryId), 200, { "cache-control": "no-store" });
+});
+
+// An agent in an organisation, through its app key. What it may open is set per folder; every listing and every memory served is in the organisation's read log and in its owner's.
+route("GET", "connector/v1/orgs", (ctx) => {
+  const auth = appOf(ctx);
+  assertTool(ctx.db, auth, "recall");
+  return json({ appId: auth.appId, orgs: agentOrgs(ctx.db, auth) }, 200, { "cache-control": "no-store" });
+});
+
+route("GET", "connector/v1/orgs/:id/folders/:fid/index", (ctx, [orgId, folderId]) => {
+  const auth = appOf(ctx);
+  assertTool(ctx.db, auth, "recall");
+  return json({ appId: auth.appId, memories: orgFolderIndex(ctx.db, { kind: "agent", auth }, orgId, folderId) }, 200, { "cache-control": "no-store" });
+});
+
+route("POST", "connector/v1/orgs/:id/folders/:fid/read", async (ctx, [orgId, folderId]) => {
+  const auth = appOf(ctx);
+  assertTool(ctx.db, auth, "recall");
+  const body = parse(z.object({ ids: z.array(id).min(1).max(50) }), await readJson(ctx.req, 16 * KB));
+  return json({ appId: auth.appId, ...orgRead(ctx.db, { kind: "agent", auth }, orgId, folderId, body.ids) }, 200, { "cache-control": "no-store" });
+});
+
+route("POST", "connector/v1/orgs/:id/folders/:fid/memories", async (ctx, [orgId, folderId]) => {
+  const auth = appOf(ctx);
+  assertTool(ctx.db, auth, "remember");
+  const body = parse(z.object({ memories: z.array(spaceMemoryShape).min(1).max(20) }), await readJson(ctx.req, 8 * MB));
+  return json({ appId: auth.appId, saved: putOrgMemories(ctx.db, { kind: "agent", auth }, orgId, folderId, body.memories) }, 201);
+});
+
+route("POST", "connector/v1/orgs/:id/folders/:fid/forget", async (ctx, [orgId, folderId]) => {
+  const auth = appOf(ctx);
+  assertTool(ctx.db, auth, "forget");
+  const body = parse(z.object({ ids: z.array(id).min(1).max(50) }), await readJson(ctx.req, 16 * KB));
+  return json({ appId: auth.appId, deleted: deleteOrgMemories(ctx.db, { kind: "agent", auth }, orgId, folderId, body.ids) });
 });
 
 // ---- protected folders: the owner's yes for each read

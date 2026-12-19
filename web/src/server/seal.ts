@@ -35,13 +35,13 @@ function toSeal(r: Row): SealRow {
 export function sealPending(db: Db, nowMs = Date.now()): SealRow[] {
   if (!serverConfig.sealsEnabled) return [];
   const current = hourOf(nowMs);
-  // Hours with unsealed reads, receipts of the AI self, an immune record or Sigil Kept records not yet sealed (an hour may have any of them).
+  // Hours with unsealed reads, receipts of the AI self, an immune record, Sigil Kept records or entries of an organisation's read log not yet sealed (an hour may have any of them).
   const hours = (
     db
       .prepare(
-        "SELECT hour FROM read_log WHERE sealed = 0 AND hour < ? UNION SELECT hour FROM self_receipts WHERE sealed = 0 AND hour < ? UNION SELECT hour FROM immune_records WHERE sealed = 0 AND hour < ? UNION SELECT hour FROM kept_records WHERE sealed = 0 AND hour < ? ORDER BY hour",
+        "SELECT hour FROM read_log WHERE sealed = 0 AND hour < ? UNION SELECT hour FROM self_receipts WHERE sealed = 0 AND hour < ? UNION SELECT hour FROM immune_records WHERE sealed = 0 AND hour < ? UNION SELECT hour FROM kept_records WHERE sealed = 0 AND hour < ? UNION SELECT hour FROM org_log WHERE sealed = 0 AND hour < ? ORDER BY hour",
       )
-      .all(current, current, current, current) as Row[]
+      .all(current, current, current, current, current) as Row[]
   ).map((r) => Number(r.hour));
   const made: SealRow[] = [];
   for (const hour of hours) {
@@ -56,7 +56,9 @@ export function sealPending(db: Db, nowMs = Date.now()): SealRow[] {
       const receipts = db.prepare("SELECT leaf FROM self_receipts WHERE hour = ? AND sealed = 0 ORDER BY created_at, id").all(hour) as Row[];
       const immune = db.prepare("SELECT leaf FROM immune_records WHERE hour = ? AND sealed = 0").get(hour) as Row | undefined;
       const kept = db.prepare("SELECT leaf FROM kept_records WHERE hour = ? AND sealed = 0 ORDER BY created_at, id").all(hour) as Row[];
-      const leaves = [...rows.map((r) => String(r.leaf)), ...receipts.map((r) => String(r.leaf)), ...(immune ? [String(immune.leaf)] : []), ...kept.map((r) => String(r.leaf))];
+      // Last, the read logs of organisations: every folder listed and every memory opened by a member or an agent.
+      const orgs = db.prepare("SELECT leaf FROM org_log WHERE hour = ? AND sealed = 0 ORDER BY at, id").all(hour) as Row[];
+      const leaves = [...rows.map((r) => String(r.leaf)), ...receipts.map((r) => String(r.leaf)), ...(immune ? [String(immune.leaf)] : []), ...kept.map((r) => String(r.leaf)), ...orgs.map((r) => String(r.leaf))];
       if (leaves.length === 0) return null;
       const root = hex32(merkleRoot(leaves.map(fromHex32)));
       const sealedAt = new Date(nowMs).toISOString();
@@ -67,6 +69,7 @@ export function sealPending(db: Db, nowMs = Date.now()): SealRow[] {
       db.prepare("UPDATE self_receipts SET sealed = 1 WHERE hour = ? AND sealed = 0").run(hour);
       db.prepare("UPDATE immune_records SET sealed = 1 WHERE hour = ?").run(hour);
       db.prepare("UPDATE kept_records SET sealed = 1 WHERE hour = ? AND sealed = 0").run(hour);
+      db.prepare("UPDATE org_log SET sealed = 1 WHERE hour = ? AND sealed = 0").run(hour);
       return { hour, root, leaves: leaves.length, sealedAt, anchorTx: null, anchoredAt: null } satisfies SealRow;
     });
     if (seal) made.push(seal);
@@ -165,7 +168,8 @@ export function publicStats(db: Db) {
     reads: Math.max(
       0,
       Number(sealed.leaves) +
-        one(`SELECT COUNT(*) AS n FROM read_log WHERE sealed = 0 AND user_id != '${READY_SELF_USER}'`) -
+        one(`SELECT COUNT(*) AS n FROM read_log WHERE sealed = 0 AND user_id != '${READY_SELF_USER}'`) +
+        one("SELECT COUNT(*) AS n FROM org_log WHERE sealed = 0") -
         one(`SELECT COUNT(*) AS n FROM read_log WHERE sealed = 1 AND user_id = '${READY_SELF_USER}'`) -
         one("SELECT COUNT(*) AS n FROM self_receipts WHERE sealed = 1") -
         one("SELECT COUNT(*) AS n FROM immune_records WHERE sealed = 1") -
