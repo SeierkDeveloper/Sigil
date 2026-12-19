@@ -102,10 +102,12 @@ export const stages: Stage[] = [
   },
   {
     title: "Memory for organisations",
-    horizon: "later",
+    horizon: "now",
     summary: "The same keys and seals for companies and their fleets of agents.",
+    built: [
+      "A company memory with roles, where every read by a person or an agent is sealed: an owner, admins, members, read-only members and agents, each folder with a key of its own sealed in the browser only to the roles that may read it, every folder listed and every memory opened written to the organisation's read log and sealed with the hour, and a new key for whatever a removed member could read (live 19 Dec)",
+    ],
     items: [
-      "A company memory with roles, where every read by a person or an agent is sealed",
       "Agent fleets that share one memory, with handoffs, budgets and a full audit trail",
       "Requests to see or delete a person's data answered from the vault in one step, with a sealed receipt",
     ],

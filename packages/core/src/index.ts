@@ -25,6 +25,7 @@ export * from "./instructions";
 export * from "./pairing";
 export * from "./agent";
 export * from "./space";
+export * from "./org";
 export * from "./life";
 export * from "./protect";
 export * from "./score";

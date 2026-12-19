@@ -622,6 +622,12 @@ export function deleteAccount(db: Db, userId: string): void {
     db.prepare("UPDATE agreements SET to_removed = 1 WHERE to_id = ?").run(userId);
     db.prepare("DELETE FROM agreements WHERE from_removed = 1 AND to_removed = 1").run();
     db.prepare("DELETE FROM agreements WHERE state = 'proposed' AND (from_id = ? OR to_id = ?)").run(userId, userId);
+    // Organisations it was a member of: its keys go, it stays named in their read logs as removed, and the folders it could read are marked for a new key.
+    const at = now();
+    const mine = "SELECT id FROM org_members WHERE removed_at IS NULL AND (user_id = ? OR owner IN (SELECT id FROM org_members WHERE user_id = ?))";
+    db.prepare(`UPDATE org_folders SET rekey_due = ? WHERE id IN (SELECT folder_id FROM org_folder_keys WHERE member_id IN (${mine}))`).run(at, userId, userId);
+    db.prepare(`DELETE FROM org_folder_keys WHERE member_id IN (${mine})`).run(userId, userId);
+    db.prepare(`UPDATE org_members SET removed_at = ?, sealed_key = '' WHERE id IN (${mine})`).run(at, userId, userId);
     db.prepare("DELETE FROM users WHERE id = ?").run(userId);
   });
 }

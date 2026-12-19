@@ -231,6 +231,18 @@ export function LogTab() {
     }
     if (e.kind === "forget") return "Forgot a memory, for good";
     if (e.kind === "handoff") return step.startsWith("left-") ? "Left a handoff note" : "Picked up a handoff note";
+    if (e.kind === "space" && step.startsWith("org-")) {
+      // What one of your agents did in an organisation. The organisation's own read log holds the same step.
+      const m = /^org-([a-z-]+?)-([A-Za-z0-9_-]{8,64})$/.exec(step);
+      const org = m ? data.orgs.find((o) => o.id === m[2])?.name : undefined;
+      const name = org ? `the organisation ${org}` : "an organisation";
+      if (m?.[1] === "index") return `Listed a folder of ${name} (${plural(e.count, "title")})`;
+      if (m?.[1] === "read") return `Read a memory of ${name}`;
+      if (m?.[1] === "wrote") return `Wrote ${plural(e.count, "memory", "memories")} to ${name}`;
+      if (m?.[1] === "deleted") return `Deleted ${plural(e.count, "memory", "memories")} from ${name}`;
+      if (m?.[1] === "joined") return `Was added to ${name} as an agent`;
+      return `Used ${name}`;
+    }
     if (e.kind === "space") {
       const name = spaceName(step);
       if (step.startsWith("read-")) return `Read the space ${name} (${plural(e.count, "memory", "memories")})`;
