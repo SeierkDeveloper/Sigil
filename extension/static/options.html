@@ -11,7 +11,7 @@
       <p class="eyebrow">Sigil browser extension</p>
       <h1>Pair with your vault</h1>
       <p>
-        In your Sigil vault, open Apps, connect a Browser extension with "May suggest memories" turned on, and paste its app key here. What you save
+        In your Sigil vault, open Apps, connect a Browser extension with "May suggest memories" turned on, and paste its app key here. What is saved
         is encrypted in this browser for your vault and waits in its Inbox until you approve it.
       </p>
       <p id="paired" class="paired" role="status"></p>
@@ -20,12 +20,37 @@
         <input id="url" type="url" placeholder="https://" required autocomplete="off" />
         <label for="key">App key</label>
         <input id="key" type="password" placeholder="sigil_app..." required autocomplete="off" spellcheck="false" />
+        <label class="check" id="auto-on-row"><input id="auto-on" type="checkbox" checked /> Save my chats on ChatGPT, Claude, Gemini, Grok and Perplexity by themselves, and offer my memories in new chats</label>
         <div class="row">
           <button type="submit" class="primary">Pair</button>
           <button type="button" id="forget" hidden>Forget this vault</button>
         </div>
       </form>
       <p class="note" id="note" role="status"></p>
+      <section id="one-memory" hidden>
+        <h2>One memory, every AI</h2>
+        <p class="fine first">
+          On each site below, what you write is sealed in this browser when you send it and waits in your vault's Inbox, in a folder named after the AI. In a new chat,
+          memories from the folders your vault allows for that site are offered above the message box. Nothing is put in a message until you press Add.
+        </p>
+        <label class="check"><input id="paused" type="checkbox" /> Pause everything: save nothing and offer nothing, on every site</label>
+        <table class="sites">
+          <thead>
+            <tr>
+              <th scope="col">Site</th>
+              <th scope="col">Save</th>
+              <th scope="col">Offer memories</th>
+              <th scope="col">May see</th>
+            </tr>
+          </thead>
+          <tbody id="sites"></tbody>
+        </table>
+        <p class="note" id="auto-note" role="status"></p>
+        <p class="fine">
+          Which folders each AI may see is decided in your vault, under Apps, for this extension's key: the extension can show that choice, never widen it. Every memory
+          it opens for a chat is written to your read log with the name of the site, and sealed with the hour.
+        </p>
+      </section>
       <h2>Sigil Kept</h2>
       <label class="check"><input id="kept" type="checkbox" checked /> Mark verified tokens and warn on copies and lookalike sites</label>
       <p class="fine">The extension fetches Sigil Kept's list of verified tokens every half hour and checks pages against it here, in this browser. The sites you visit are never sent anywhere.</p>

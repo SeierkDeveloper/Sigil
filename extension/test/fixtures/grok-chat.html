@@ -1,0 +1,28 @@
+<!-- grok.com, an open chat: each turn is a row with an id; the person's rows are aligned to the end, Grok's to the start. -->
+<main class="flex flex-col w-full h-full">
+  <div class="w-full h-full overflow-y-auto">
+    <div class="relative flex w-full flex-col items-center">
+      <div class="relative group flex flex-col justify-center w-full max-w-3xl md:px-4 pb-2 gap-2 items-end" id="response-0c1d2e3f-aaaa">
+        <div dir="auto" class="message-bubble rounded-3xl prose dark:prose-invert break-words text-primary min-h-7 prose-p:opacity-95 bg-surface-l2 border border-border-l1 max-w-[100%] sm:max-w-[90%] px-4 py-2.5 rounded-br-lg">
+          <span class="whitespace-pre-wrap">I am saving for a sailing course in June. My budget is tight until then.</span>
+        </div>
+        <div class="flex items-center gap-[2px] w-max"><button aria-label="Copy" class="inline-flex"><svg width="16" height="16"></svg></button><button aria-label="Edit" class="inline-flex"><svg width="16" height="16"></svg></button></div>
+      </div>
+      <div class="relative group flex flex-col justify-center w-full max-w-3xl md:px-4 pb-2 gap-2 items-start" id="response-0c1d2e3f-bbbb">
+        <div dir="auto" class="message-bubble rounded-3xl prose dark:prose-invert break-words text-primary min-h-7 prose-p:opacity-95 w-full max-w-none">
+          <div class="response-content-markdown markdown">
+            <p dir="auto" class="break-words" style="white-space: pre-wrap;">Got it. Until June I will suggest the cheaper option first.</p>
+            <p dir="auto" class="break-words" style="white-space: pre-wrap;">Tell me the course fee and I can make a plan.</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-[2px] w-max"><button aria-label="Regenerate" class="inline-flex"><svg width="16" height="16"></svg></button><button aria-label="Copy" class="inline-flex"><svg width="16" height="16"></svg></button></div>
+      </div>
+    </div>
+  </div>
+  <form class="w-full text-base flex flex-col gap-2 items-center justify-center relative z-10">
+    <div class="query-bar group bg-surface-l1 rounded-3xl">
+      <div class="relative z-10"><textarea dir="auto" aria-label="Ask Grok anything" class="w-full px-2 @[480px]/input:px-3 bg-transparent focus:outline-none text-primary align-bottom min-h-14 pt-5 my-0 mb-5" style="resize: none; height: 44px !important;" placeholder="How can Grok help?"></textarea></div>
+      <button type="submit" aria-label="Submit" class="group flex flex-col justify-center rounded-full" disabled><svg width="20" height="20"></svg></button>
+    </div>
+  </form>
+</main>

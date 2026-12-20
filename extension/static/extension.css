@@ -598,3 +598,147 @@ input:focus {
   width: auto;
   margin: 0;
 }
+
+/* ---------------------------------------------------------------- one memory, every AI */
+
+.box .fine.first {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.sites {
+  width: 100%;
+  margin: 14px 0 0;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.sites th,
+.sites td {
+  padding: 9px 10px 9px 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  font-weight: 400;
+  vertical-align: middle;
+}
+
+.sites thead th {
+  border-top: 0;
+  color: var(--silver);
+  font: 10px/1.4 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.sites tbody th {
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.sites .see {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.sites input[type="checkbox"] {
+  width: 16px;
+  min-height: 16px;
+  height: 16px;
+  padding: 0;
+  accent-color: #f4f4f4;
+}
+
+select {
+  max-width: 100%;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: var(--ink);
+  color: var(--text);
+  font: 13px var(--sans);
+}
+
+.options label.check input {
+  min-height: 16px;
+  flex: none;
+}
+
+.options label.check {
+  align-items: flex-start;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font: 13px/1.5 var(--sans);
+  color: var(--muted);
+}
+
+.options label.check input {
+  margin-top: 3px;
+}
+
+/* The popup's part for the AI site in the open tab. */
+.auto {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--surface);
+}
+
+.auto[hidden] {
+  display: none;
+}
+
+.auto-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.auto-line {
+  margin: 0;
+  font-size: 12px;
+}
+
+.auto button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.02);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  transition: border-color var(--ease), background var(--ease);
+}
+
+.auto button:hover {
+  border-color: var(--line-bright);
+  background: rgba(255, 255, 255, 0.055);
+}
+
+@media (max-width: 520px) {
+  .sites thead {
+    display: none;
+  }
+
+  .sites tr {
+    display: grid;
+    gap: 6px;
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .sites th,
+  .sites td {
+    padding: 0;
+    border-top: 0;
+  }
+}

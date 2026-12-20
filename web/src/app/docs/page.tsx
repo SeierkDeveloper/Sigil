@@ -166,6 +166,7 @@ const toc = [
   ["self-card", "Self card"],
   ["model-of-you", "A model of you"],
   ["thinking", "Memory that thinks"],
+  ["one-memory", "One memory, every AI"],
   ["extension", "Browser extension"],
   ["sign-in-with-sigil", "Sign in with Sigil"],
   ["frameworks", "Frameworks"],
@@ -996,30 +997,90 @@ if (r.rank >= 2) {
             </ul>
           </section>
 
+          <section id="one-memory" className="doc-section">
+            <h2>One memory, every AI</h2>
+            <p>
+              What you tell one AI, the others do not know. The Sigil extension {site.extensionVersion} keeps one memory across ChatGPT, Claude, Gemini, Grok and
+              Perplexity in your browser. What you write on each of them is saved to your vault by itself, and when you start a new chat on any of them, the
+              memories you allowed for that site are offered above the message box.
+            </p>
+            <ul className="plain-list">
+              <li>
+                <strong>Saved by itself.</strong> There is no button. When you send a message, the extension seals it in the browser for your vault and puts it
+                in your inbox, under a folder named after the AI. You choose per site whether it saves nothing, what you write, or what you write and the
+                answers. A quiet chat is sent as one suggestion with everything said since the last one.
+              </li>
+              <li>
+                <strong>You stay in charge of it.</strong> Each site has its own switch, one switch pauses every site, and the small Sigil mark on the page has{" "}
+                <strong>Don&apos;t save this chat</strong>. A site you turned off is not read at all.
+              </li>
+              <li>
+                <strong>Kept when you approve.</strong> Like every suggestion, a saved chat becomes a memory only when you keep it. The inbox shows the chats
+                of one AI at a time, and <strong>Keep all</strong> puts them in that AI&apos;s folder in one step.
+              </li>
+              <li>
+                <strong>Memory in a new chat.</strong> On a new chat the extension fetches the titles and first lines of the folders you allowed for that site,
+                opens them in the browser with its app key and finds the ones that share words with what you type, then your Self card and the newest. A chip
+                named <strong>Sigil context</strong> lists them. Take out any you do not want and press <strong>Add to message</strong>: the memories are
+                written into the message box, where you can read, change or delete them before you send.
+              </li>
+              <li>
+                <strong>Which AI may see which folder.</strong> In your vault, under Apps, the extension&apos;s key has <strong>AIs and folders</strong>: a
+                table with a box for each folder and each AI. The node keeps a read for a site inside that choice, so the extension can show it and never
+                widen it.
+              </li>
+              <li>
+                <strong>Every read is on your log.</strong> Fetching the titles and opening a memory are written to your read log before the node answers,
+                with the AI the read was for, and sealed with the hour like every other read.
+              </li>
+            </ul>
+            <p>
+              Nothing in the clear leaves your browser except what you yourself send to the AI site. The page script reads the page it runs in and holds no
+              key; the extension&apos;s worker seals and sends. What waits to be sent is held in the browser&apos;s memory only, for six hours at most, and is
+              gone when the browser closes. What you type while the chip looks for memories is searched in the extension and sent nowhere.
+            </p>
+            <p>
+              The limits: it works in Chrome, Brave and Edge on a computer, and is loaded unpacked, not from a store. Memories are found by their words, not
+              yet by meaning. It keeps inside the inbox limits of one key, 30 suggestions an hour, so a very busy hour is sent later. If one of the sites changes
+              its pages, the extension still saves what you write there and says on the page that it could not read the answers; it never guesses. Grok is
+              read on grok.com, not inside X.
+            </p>
+          </section>
+
           <section id="extension" className="doc-section">
             <h2>Browser extension</h2>
             <p>
-              The Sigil extension for Chrome saves the selected text, the current page, or a whole ChatGPT or Claude conversation to your inbox.
-              Everything is sealed in the browser for your vault, the same way as the connector&apos;s suggestions.
+              The Sigil extension for Chrome keeps <a href="#one-memory">one memory across the AI sites you use</a>, and saves the selected text or the
+              current page to your inbox when you ask. Everything is sealed in the browser for your vault, the same way as the connector&apos;s suggestions.
             </p>
             <ol>
               <li>
-                Build it: <code>npm run build -w sigil-extension</code>. Then open <code>chrome://extensions</code>, turn on Developer mode, choose
-                Load unpacked and pick <code>extension/dist</code>.
+                <a href={site.extensionZip} download>
+                  Download the extension
+                </a>{" "}
+                ({site.extensionVersion}) and unzip it. Then open <code>chrome://extensions</code>, turn on Developer mode, choose Load unpacked and pick the
+                unzipped folder. To build it yourself: <code>npm run build -w sigil-extension</code>, then load <code>extension/dist</code>.
               </li>
               <li>
-                In your vault, under Apps, connect a <strong>Browser extension</strong> with <strong>May suggest memories</strong> on. It needs no
-                folders.
+                In your vault, under Apps, connect a <strong>Browser extension</strong> with <strong>May suggest memories</strong> on. Give it the folders it
+                may offer in new chats, or none if it should only save.
               </li>
-              <li>Open the extension&apos;s options, enter the address of your Sigil site and paste the app key. It checks the key against your vault.</li>
               <li>
-                Right-click a selection or a page and choose <strong>Save to Sigil</strong>, or use the toolbar button. On chatgpt.com and claude.ai a
-                small <strong>Save conversation to Sigil</strong> button appears.
+                Open the extension&apos;s options, enter the address of your Sigil site and paste the app key. It checks the key against your vault. Leave the
+                box ticked to save your AI chats by themselves, or turn sites on one by one afterwards.
+              </li>
+              <li>
+                Back in your vault, under Apps, open <strong>AIs and folders</strong> for the extension and choose what each AI may see.
+              </li>
+              <li>
+                Right-click a selection or a page and choose <strong>Save to Sigil</strong>, or use the toolbar button. On an AI site it also has the
+                switch for that site, the pause, and <strong>Save this whole chat now</strong> for a chat from before.
               </li>
             </ol>
             <p>
-              The extension reads only the two chat sites, and other pages only when you ask it to save them. It keeps the app key in its own
-              storage in this browser profile.
+              The extension reads only the five AI sites, each only while its switch is on, and other pages only when you ask it to save them. It keeps the
+              app key in its own storage in this browser profile, where the pages you visit cannot reach it. An extension that was paired before 0.5.0
+              saves nothing by itself until you turn a site on.
             </p>
           </section>
 

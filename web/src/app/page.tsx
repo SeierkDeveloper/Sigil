@@ -103,9 +103,9 @@ const smart = [
 const ways = [
   {
     icon: ExtensionIcon,
-    title: "Save from the browser",
-    text: "The extension sends a selection, a page, or a ChatGPT or Claude conversation to your inbox. It is encrypted in the browser, for your vault only.",
-    href: "/docs#extension",
+    title: "One memory, every AI",
+    text: "The extension saves what you tell ChatGPT, Claude, Gemini, Grok and Perplexity by itself, sealed in the browser, and offers your memories when you start a new chat on any of them.",
+    href: "/docs#one-memory",
     link: "The browser extension",
   },
   {

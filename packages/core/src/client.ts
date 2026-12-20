@@ -6,6 +6,7 @@
 // a revoked key stops working on the very next request.
 
 import { clearedHash, flagged, isHeld, neutralise, reasons, scanMemory, scanText, stripHidden, TRUSTED_SOURCES } from "./immune";
+import { isAiSite, type AiSite, type SiteRules } from "./aisites";
 import { decodeBoxPublicKey, verifyAppBoxTag } from "./box";
 import { randomId, importKey } from "./crypto";
 import { cleanProposal, sealProposal, type ProposalDraft, type ProposalVia } from "./inbox";
@@ -256,15 +257,17 @@ export class VaultClient {
    * Protected folders are left out; naming one in `folder` asks the owner for
    * a look at it (the server answers with the request until they say yes).
    */
-  async heads(opts: { folder?: string } = {}): Promise<HeadInfo[]> {
-    let r = await this.call<{ folders: WireFolder[]; memories: WireMemory[]; held?: WireHeld[] }>("GET", "index");
+  async heads(opts: { folder?: string; site?: AiSite } = {}): Promise<HeadInfo[]> {
+    // For an AI site (the browser extension): only the folders the owner chose for that site, and the log names it.
+    const forSite = opts.site && isAiSite(opts.site) ? `site=${opts.site}` : "";
+    let r = await this.call<{ folders: WireFolder[]; memories: WireMemory[]; held?: WireHeld[] }>("GET", forSite ? `index?${forSite}` : "index");
     let folders = await this.openFolders(r.folders);
     const wanted = opts.folder?.trim().toLowerCase();
     const guarded = r.folders.filter((f) => f.protected).map((f) => folders.get(f.id)!);
     const asked = wanted ? guarded.find((f) => f.name.toLowerCase() === wanted || f.id === opts.folder) : undefined;
     this.lastHeld = [];
     if (asked) {
-      r = await this.call("GET", `index?protected=${encodeURIComponent(asked.id)}`);
+      r = await this.call("GET", `index?protected=${encodeURIComponent(asked.id)}${forSite ? `&${forSite}` : ""}`);
       folders = await this.openFolders(r.folders);
       this.lastHeld = (r.held ?? []).map((h) => ({ folderId: h.folderId, folder: asked.name, memoryIds: h.memoryIds ?? [], requestId: h.requestId, state: h.state }));
     }
@@ -287,7 +290,7 @@ export class VaultClient {
   }
 
   /** Keyword search over titles, tags and first lines. The query never leaves this machine. */
-  async search(query: string, opts: { folder?: string; limit?: number } = {}): Promise<SearchResult[]> {
+  async search(query: string, opts: { folder?: string; limit?: number; site?: AiSite } = {}): Promise<SearchResult[]> {
     const heads = await this.heads(opts);
     const limit = Math.min(Math.max(opts.limit ?? 10, 1), 50);
     return search(
@@ -302,8 +305,8 @@ export class VaultClient {
    * read is written to the owner's read log. Memories in a protected folder
    * come back in `held` until the owner says yes for this read.
    */
-  async read(ids: string[]): Promise<{ memories: FullMemory[]; missing: string[]; held: HeldRead[]; withheld: WithheldMemory[] }> {
-    const r = await this.call<{ folders: WireFolder[]; memories: WireMemory[]; missing: string[]; held?: WireHeld[] }>("POST", "read", { ids });
+  async read(ids: string[], opts: { site?: AiSite } = {}): Promise<{ memories: FullMemory[]; missing: string[]; held: HeldRead[]; withheld: WithheldMemory[] }> {
+    const r = await this.call<{ folders: WireFolder[]; memories: WireMemory[]; missing: string[]; held?: WireHeld[] }>("POST", "read", opts.site && isAiSite(opts.site) ? { ids, site: opts.site } : { ids });
     const folders = await this.openFolders(r.folders);
     const memories: FullMemory[] = [];
     const withheld: WithheldMemory[] = [];
@@ -339,6 +342,14 @@ export class VaultClient {
     const held = (r.held ?? []).map((h) => ({ folderId: h.folderId, folder: "a protected folder", memoryIds: h.memoryIds ?? [], requestId: h.requestId, state: h.state }));
     this.lastHeld = held;
     return { memories, missing: r.missing, held, withheld };
+  }
+
+  /** The folders each AI site may be shown, as the owner chose them in the vault. A site left out may be shown every folder this key holds. */
+  async siteRules(): Promise<SiteRules> {
+    const r = await this.call<{ sites?: Record<string, unknown> }>("GET", "sites");
+    const out: SiteRules = {};
+    for (const [site, ids] of Object.entries(r.sites ?? {})) if (isAiSite(site) && Array.isArray(ids)) out[site] = ids.filter((x): x is string => typeof x === "string");
+    return out;
   }
 
   /** Puts what the immune system caught on the owner's record: a count, never the text. */

@@ -10,6 +10,24 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-20",
+    title: "One memory, every AI you use",
+    area: "Extension",
+    summary:
+      "The Sigil extension 0.5.0 keeps one memory across ChatGPT, Claude, Gemini, Grok and Perplexity in your browser. What you write on each of them is sealed on your device and saved to your inbox by itself, in a folder per AI, and when you start a new chat on any of them, the memories you allowed for that site are offered above the message box. Every read goes on your read log with the AI it was for.",
+    items: [
+      "No button. When you send a message, the extension seals it in the browser for your vault and puts it in your inbox under the folder of that AI. Per site you choose nothing, what you write, or what you write and the answers. A quiet chat arrives as one suggestion",
+      "A switch for each of the five sites, one pause for all of them, and Don't save this chat on the page. A site that is switched off is not read",
+      "The inbox shows the chats of one AI at a time, and Keep all puts them in that AI's folder in one step. Nothing becomes a memory until you keep it, as before",
+      "On a new chat a chip named Sigil context lists the memories that fit what you type, then your Self card and the newest. Take out any you do not want and press Add to message: they are written into the message box, where you read, change or delete them before you send",
+      "Under Apps, the extension's key has AIs and folders: a box for each folder and each AI. The node keeps every read for a site inside that choice, so the extension shows it and can never widen it",
+      "Fetching the titles for a site and opening a memory for a chat are written to your read log before the node answers, with the name of the AI, and sealed with the hour",
+      "Nothing in the clear leaves the browser except what you yourself send to the AI site. The page script holds no key and reaches no server; what waits to be sent is kept in the browser's memory for six hours at most; what you type while the chip looks is searched in the extension and sent nowhere",
+      "A download to load unpacked in Chrome, Brave or Edge, linked from the docs and from Apps. An extension paired before 0.5.0 saves nothing by itself until you turn a site on",
+      "Memories are found by their words, not yet by meaning. Automatic saving stays inside one key's inbox limit of 30 suggestions an hour and sends the rest later. When a site changes its pages the extension still saves what you write and says that it could not read the answers. Grok is read on grok.com, not inside X",
+    ],
+  },
+  {
     date: "2026-12-19",
     title: "A company memory with roles",
     area: "Vault",

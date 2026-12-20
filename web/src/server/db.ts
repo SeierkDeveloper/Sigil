@@ -136,6 +136,18 @@ CREATE TABLE IF NOT EXISTS app_inbox (
   updated_at TEXT NOT NULL
 );
 
+-- One memory across the AI sites of the browser extension: for an app key, the
+-- folders each AI site may be shown, chosen by the owner in the vault. A site
+-- with no row may be shown every folder the key was given.
+CREATE TABLE IF NOT EXISTS app_sites (
+  app_id TEXT NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  site TEXT NOT NULL,
+  folders TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (app_id, site)
+);
+
 -- Suggested memories waiting in the inbox: one sealed box each, which only the
 -- vault's private key opens. Resolved proposals are deleted.
 CREATE TABLE IF NOT EXISTS proposals (

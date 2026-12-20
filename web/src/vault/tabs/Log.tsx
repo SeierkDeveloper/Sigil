@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { aiSiteName, isAiSite, type AiSite } from "@sigil/core";
 import { SealIcon } from "@/components/icons";
 import { formatDateTime, formatSealPeriod, formatTime, plural, shortHash } from "@/lib/format";
 import * as ops from "../ops";
@@ -79,6 +80,12 @@ const IMMUNE_WHERE: Record<string, string> = {
   connector: "and kept them from a connected app",
   proposal: "in a suggestion to your inbox",
 };
+
+/** The AI site a read was for, when the browser extension named one. */
+function siteOfNote(note: string | undefined): AiSite | null {
+  const site = note?.startsWith("site:") ? note.slice(5) : null;
+  return isAiSite(site) ? site : null;
+}
 
 export function LogTab() {
   const { api, data, goTo, logTick } = useVault();
@@ -507,7 +514,8 @@ export function LogTab() {
                 <div className="list-row-main">
                   <p className="list-row-title">{describe(e)}</p>
                   <p className="list-row-meta">
-                    {whoDid(e)}, {formatDateTime(e.at)}.
+                    {whoDid(e)}
+                    {siteOfNote(e.note) ? <span data-testid="log-site">, for a chat on {aiSiteName(siteOfNote(e.note)!)}</span> : null}, {formatDateTime(e.at)}.
                     {e.carried ? ` Came with the vault from ${e.carried.origin}${"root" in e.carried ? ", sealed there" : ", before its hour was sealed there"}.` : e.sealed ? null : ` Sealed after ${formatTime(sealsAt(e))}.`}
                   </p>
                   {(e.kind === "ask" || e.kind === "public" || (e.kind === "legacy" && e.memoryId?.startsWith("ask-"))) && e.note ? (

@@ -51,6 +51,12 @@ function client(s: Settings, fetcher?: Fetcher): VaultClient {
   return new VaultClient({ appKey: s.appKey, baseUrl: s.baseUrl, via: "extension", fetcher });
 }
 
+/** The client for the paired vault, or null before pairing. Made new each time: nothing about the vault is cached between calls. */
+export async function vaultClient(store: SettingsStore, fetcher?: Fetcher): Promise<VaultClient | null> {
+  const s = await store.get();
+  return s ? client(s, fetcher) : null;
+}
+
 /** Checks the app key against the vault and keeps it. Throws with a plain reason if it cannot. */
 export async function pair(store: SettingsStore, baseUrlInput: string, appKey: string, fetcher?: Fetcher): Promise<Settings> {
   const s = { baseUrl: cleanBaseUrl(baseUrlInput), appKey: appKey.trim() };

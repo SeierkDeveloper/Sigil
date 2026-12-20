@@ -1,0 +1,47 @@
+<!-- chatgpt.com, an open chat: each turn is an article that holds one message marked with its author's role. -->
+<main class="relative flex h-full w-full flex-1 flex-col">
+  <div class="flex flex-col text-sm thread-xl:pt-header-height">
+    <article class="text-token-text-primary w-full" data-testid="conversation-turn-1" data-turn="user" data-scroll-anchor="false">
+      <h5 class="sr-only">You said:</h5>
+      <div class="text-base my-auto mx-auto pt-12">
+        <div data-message-author-role="user" data-message-id="b1f0c2a4-0001" dir="auto" class="min-h-8 text-message relative flex w-full flex-col items-end gap-2">
+          <div class="user-message-bubble-color relative rounded-[18px] px-4 py-1.5">
+            <div class="whitespace-pre-wrap">I am allergic to peanuts and I do not eat pork.</div>
+          </div>
+        </div>
+        <div class="flex justify-end"><button aria-label="Copy" class="text-token-text-secondary"><svg width="20" height="20"><path d="M1 1h2"></path></svg>Copy</button><button aria-label="Edit message">Edit</button></div>
+      </div>
+    </article>
+    <article class="text-token-text-primary w-full" data-testid="conversation-turn-2" data-turn="assistant" data-scroll-anchor="true">
+      <h6 class="sr-only">ChatGPT said:</h6>
+      <div class="text-base my-auto mx-auto">
+        <div data-message-author-role="assistant" data-message-id="b1f0c2a4-0002" data-message-model-slug="gpt-5" dir="auto" class="min-h-8 text-message relative flex w-full flex-col items-end gap-2">
+          <div class="flex w-full flex-col gap-1 empty:hidden first:pt-[1px]">
+            <div class="markdown prose dark:prose-invert w-full break-words">
+              <p>Noted. I will keep peanuts and pork out of anything I suggest.</p>
+              <ul><li>No peanut oil either.</li><li>Sesame is fine unless you say otherwise.</li></ul>
+            </div>
+          </div>
+        </div>
+        <div class="flex"><button aria-label="Copy" data-testid="copy-turn-action-button">Copy</button><button aria-label="Good response">Good</button><button aria-label="Read aloud">Read aloud</button></div>
+      </div>
+    </article>
+    <article class="text-token-text-primary w-full" data-testid="conversation-turn-3" data-turn="user">
+      <h5 class="sr-only">You said:</h5>
+      <div data-message-author-role="user" data-message-id="b1f0c2a4-0003" dir="auto"><div class="user-message-bubble-color"><div class="whitespace-pre-wrap">My sister Maren visits on Friday.</div></div></div>
+    </article>
+    <article class="text-token-text-primary w-full" data-testid="conversation-turn-4" data-turn="assistant">
+      <h6 class="sr-only">ChatGPT said:</h6>
+      <div data-message-author-role="assistant" data-message-id="b1f0c2a4-0004" dir="auto"><div class="markdown prose"><p>Good to know. Want a menu for Friday?</p></div></div>
+    </article>
+  </div>
+  <div id="thread-bottom-container">
+    <form class="w-full" data-type="unified-composer">
+      <div class="_prosemirror-parent_1e8bb">
+        <textarea class="_fallbackTextarea_1e8bb" name="prompt-textarea" placeholder="Ask anything" style="display: none;"></textarea>
+        <div contenteditable="true" translate="no" class="ProseMirror" id="prompt-textarea" data-virtualkeyboard="true"><p data-placeholder="Ask anything" class="placeholder"><br class="ProseMirror-trailingBreak"></p></div>
+      </div>
+      <button id="composer-submit-button" aria-label="Send prompt" data-testid="send-button" class="composer-submit-btn"><svg width="20" height="20"><path d="M8 3v10"></path></svg></button>
+    </form>
+  </div>
+</main>

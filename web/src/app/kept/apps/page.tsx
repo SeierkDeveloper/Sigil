@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     "Sigil Kept where people trade: verified teams and their warnings next to every Robinhood Chain token, in the browser extension on DexScreener and FOMO, and on any launchpad, DEX or wallet with one line of code.",
 };
 
-const EXTENSION_ZIP = "/downloads/sigil-extension-0.4.0.zip";
+const EXTENSION_ZIP = site.extensionZip;
 
 const embedCode = `<script src="${site.url}/kept/embed.js" async></script>
 
@@ -109,7 +109,7 @@ export default function KeptAppsPage() {
             In your browser
           </h2>
           <p>
-            The Sigil extension 0.4.0 shows the mark on DexScreener, FOMO, GeckoTerminal and the explorer, on the page of the token you are looking at, and on
+            The Sigil extension {site.extensionVersion} shows the mark on DexScreener, FOMO, GeckoTerminal and the explorer, on the page of the token you are looking at, and on
             X it marks a verified team&apos;s real accounts and flags the ones that only look like them. It fetches Kept&apos;s list every half hour and checks
             the page in your browser: the pages you visit and the addresses on them are never sent. A fake account is sent only when you press Report.
           </p>
@@ -128,7 +128,7 @@ export default function KeptAppsPage() {
           </ol>
           </div>
           <p className="muted">
-            The same extension saves pages and AI chats to your Sigil inbox once you connect it to a vault. Kept works without that.{" "}
+            The same extension keeps one memory across ChatGPT, Claude, Gemini, Grok and Perplexity once you connect it to a vault. Kept works without that.{" "}
             <Link href="/docs#extension">More in the docs</Link>.
           </p>
         </section>

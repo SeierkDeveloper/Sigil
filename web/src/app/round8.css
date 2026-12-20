@@ -709,3 +709,130 @@
     font-size: 2.25rem;
   }
 }
+
+/* ------------------------------------------------------------------ one memory across AI sites */
+
+.site-rules {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+.site-rule {
+  display: grid;
+  grid-template-columns: 18px 96px minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: baseline;
+  color: var(--color-text-muted);
+}
+.site-rule-icon {
+  width: 14px;
+  height: 14px;
+  align-self: center;
+  color: var(--color-text);
+}
+.site-rule-name {
+  color: var(--color-text);
+}
+.site-editor {
+  display: grid;
+  gap: var(--space-3);
+}
+.site-editor > p {
+  margin: 0;
+}
+.site-matrix-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-line-strong);
+  background: #060606;
+}
+.site-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.site-matrix th,
+.site-matrix td {
+  padding: var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--color-line);
+  text-align: center;
+  font-weight: 400;
+}
+.site-matrix tbody tr:last-child th,
+.site-matrix tbody tr:last-child td {
+  border-bottom: 0;
+}
+.site-matrix thead th {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  vertical-align: bottom;
+}
+.site-matrix thead .site-rule-icon {
+  display: block;
+  margin: 0 auto 4px;
+  width: 16px;
+  height: 16px;
+}
+.site-matrix .site-matrix-folder {
+  padding-left: var(--space-4);
+  text-align: left;
+  color: var(--color-text);
+}
+.site-matrix thead .site-matrix-folder {
+  color: var(--color-text-muted);
+}
+.site-matrix input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #f4f4f4;
+}
+.chip-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.chip-button svg {
+  width: 13px;
+  height: 13px;
+}
+.inbox-sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+}
+.inbox-keep-all {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line-strong);
+  background: #060606;
+}
+.inbox-keep-all p {
+  margin: 0;
+}
+@media (max-width: 520px) {
+  .site-matrix-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .site-matrix .site-matrix-folder {
+    padding-left: var(--space-3);
+  }
+}

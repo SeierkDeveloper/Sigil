@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { cosine, embeddingText, flagged, hybridSearch, levelFor, reasons, scanText, rankLikeYou, type AppKind, type Memory } from "@sigil/core";
+import { AI_SITES, aiSiteOfFolder, cosine, embeddingText, flagged, hybridSearch, levelFor, reasons, scanText, rankLikeYou, type AiSite, type AppKind, type Memory } from "@sigil/core";
 import { CheckIcon, CloseIcon, FolderIcon, InboxIcon, LockIcon } from "@/components/icons";
 import { formatDateTime, plural } from "@/lib/format";
 import * as ops from "../ops";
@@ -11,6 +11,7 @@ import { Empty, Notice } from "../ui";
 import { approveRequest, denyRequest, loadRequests, type AccessRequestView } from "../protectOps";
 import { approveHeld, reportCaught } from "../immuneOps";
 import { HeldForReview } from "./Held";
+import { SITE_ICONS } from "./AppSites";
 import { transcribeVoiceNote, voiceNoteLine, withTranscript } from "../voiceNoteOps";
 import { PROTECT_LABELS, APPROVAL_MINUTES } from "@sigil/core";
 
@@ -24,13 +25,24 @@ const LEAVE_MS = 720;
 const motionOn = () => typeof document !== "undefined" && document.documentElement.dataset.motion === "on";
 
 const HOW = [
-  { title: "An app suggests", text: "An app you allow, or the browser extension, encrypts a suggestion for your vault and sends it." },
+  { title: "An app suggests", text: "An app you allow encrypts a suggestion for your vault and sends it. The browser extension does it for your AI chats by itself." },
   { title: "It waits here", text: "The suggestion stays sealed in your inbox. The server holds it and cannot read it." },
   { title: "You decide", text: "Keep it as a new memory, merge it into one you have, or reject it. A changed Obsidian note can update the memory it came from." },
 ];
 
 export function InboxTab() {
   const { data, goTo } = useVault();
+  // Chats the browser extension saved by itself come with the folder of their AI; the inbox can show one AI at a time.
+  const [site, setSite] = useState<AiSite | null>(null);
+  const bySite = useMemo(() => {
+    const m = new Map<AiSite, ops.ProposalView[]>();
+    for (const p of data.proposals) {
+      const s = p.payload?.via === "extension" ? aiSiteOfFolder(p.payload.folder) : null;
+      if (s) m.set(s, [...(m.get(s) ?? []), p]);
+    }
+    return m;
+  }, [data.proposals]);
+  const shownSite = site && bySite.has(site) ? site : null;
   const appName = useMemo(() => new Map(data.apps.map((a) => [a.id, a.name])), [data.apps]);
   const appKind = useMemo(() => new Map(data.apps.map((a) => [a.id, a.kind])), [data.apps]);
   const allowed = data.apps.filter((a) => a.canPropose).length;
@@ -84,13 +96,81 @@ export function InboxTab() {
               <LockIcon /> Opened with your vault key, on this device
             </p>
           </div>
+          {bySite.size > 0 ? (
+            <div className="inbox-sites" role="group" aria-label="Show one AI" data-testid="inbox-sites">
+              <button type="button" className="chip chip-button" data-on={shownSite ? "false" : "true"} aria-pressed={!shownSite} onClick={() => setSite(null)}>
+                All {data.proposals.length}
+              </button>
+              {AI_SITES.filter((s) => bySite.has(s.id)).map((s) => {
+                const Icon = SITE_ICONS[s.id];
+                return (
+                  <button key={s.id} type="button" className="chip chip-button" data-site={s.id} data-on={shownSite === s.id ? "true" : "false"} aria-pressed={shownSite === s.id} onClick={() => setSite(s.id)}>
+                    <Icon /> {s.name} {bySite.get(s.id)!.length}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+          {shownSite ? <KeepAll site={shownSite} proposals={bySite.get(shownSite)!} appName={appName} /> : null}
           <ul className="proposal-list">
-            {inboxOrder(data).map((p) => (
+            {inboxOrder(data).filter((p) => !shownSite || bySite.get(shownSite)!.includes(p)).map((p) => (
               <ProposalCard key={p.id} proposal={p} appName={appName.get(p.appId)} appKind={appKind.get(p.appId)} captureKey={data.captureKeys.find((k) => k.id === p.appId)?.name} />
             ))}
           </ul>
         </>
       )}
+    </div>
+  );
+}
+
+/** One step for a whole AI folder: every chat saved from that AI becomes a memory in its folder, as it was sent. */
+function KeepAll({ site, proposals, appName }: { site: AiSite; proposals: ops.ProposalView[]; appName: Map<string, string> }) {
+  const { api, vault, data, update } = useVault();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const name = AI_SITES.find((s) => s.id === site)!.name;
+  // Anything the immune system would warn about is left for you to read one by one.
+  const clean = proposals.filter((p) => p.payload && !flagged(scanText(`${p.payload.title}\n${p.payload.body}`), levelFor(data.immune, "app")));
+  const left = proposals.length - clean.length;
+
+  const keep = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      let folder = data.folders.find((f) => f.name.toLowerCase() === name.toLowerCase());
+      let created = false;
+      if (!folder) {
+        folder = await ops.addFolder(api, vault, name);
+        created = true;
+      }
+      const f = folder;
+      const kept: Memory[] = [];
+      const done: string[] = [];
+      try {
+        for (const p of clean) {
+          const who = appName.get(p.appId);
+          kept.push(await ops.approveProposal(api, f, p, { title: p.payload!.title, body: p.payload!.body, tags: p.payload!.tags }, who ? { name: who } : undefined));
+          done.push(p.id);
+        }
+      } finally {
+        update((d) => ({ ...d, proposals: d.proposals.filter((x) => !done.includes(x.id)), folders: created && !d.folders.some((x) => x.id === f.id) ? [...d.folders, f] : d.folders, memories: [...kept.reverse(), ...d.memories] }));
+      }
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="inbox-keep-all" data-testid="keep-all">
+      {error ? <Notice kind="error">{error}</Notice> : null}
+      <p className="small">
+        {plural(proposals.length, "chat")} saved from {name}, sealed on your device as you wrote. {left ? `${plural(left, "one needs", "need")} a look first and ${left === 1 ? "stays" : "stay"} below.` : ""}
+      </p>
+      <button type="button" className="button button-small button-primary" disabled={busy || clean.length === 0} onClick={() => void keep()}>
+        <FolderIcon /> {busy ? "Keeping" : `Keep ${clean.length === proposals.length ? "all" : clean.length} in the ${name} folder`}
+      </button>
     </div>
   );
 }

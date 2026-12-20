@@ -29,11 +29,14 @@ const CLAUDE = `
   </div>`;
 
 describe("knowing the site", () => {
-  it("recognises only the two chat sites", () => {
+  it("recognises only the AI sites", () => {
     expect(siteOf("https://chatgpt.com/c/123")).toBe("chatgpt");
     expect(siteOf("https://chat.openai.com/c/123")).toBe("chatgpt");
     expect(siteOf("https://claude.ai/chat/abc")).toBe("claude");
     expect(siteOf("https://claude.ai.example.com/")).toBeNull();
+    expect(siteOf("https://gemini.google.com/app")).toBe("gemini");
+    expect(siteOf("https://grok.com/c/1")).toBe("grok");
+    expect(siteOf("https://www.perplexity.ai/search/a")).toBe("perplexity");
     expect(siteOf("not a url")).toBeNull();
   });
 });

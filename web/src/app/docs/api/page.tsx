@@ -478,6 +478,7 @@ const connectorEndpoints: Endpoint[] = [
     { "id": "...", "folderId": "...", "head": "v1..." }
   ]
 }`,
+    params: [["site", "Optional query. One of chatgpt, claude, gemini, grok, perplexity: only the folders the owner chose for that AI site, and the log entry names the site."]],
     notes: "Logged as: the app read the index of N memories. Search words are never sent.",
   },
   {
@@ -485,7 +486,10 @@ const connectorEndpoints: Endpoint[] = [
     method: "POST",
     path: "/api/connector/v1/read",
     summary: "The full encrypted memories for 1 to 20 ids.",
-    params: [["ids", "JSON body: { \"ids\": [\"...\"] }"]],
+    params: [
+      ["ids", "JSON body: { \"ids\": [\"...\"] }"],
+      ["site", "Optional, in the body. An AI site, as for the index: memories outside the folders chosen for it come back under missing."],
+    ],
     response: `{
   "appId": "...",
   "folders": [...],
@@ -495,6 +499,17 @@ const connectorEndpoints: Endpoint[] = [
   "missing": ["..."]
 }`,
     notes: "Each memory found is logged as one read. Ids outside the granted folders come back under missing, without saying whether they exist.",
+  },
+  {
+    id: "sites",
+    method: "GET",
+    path: "/api/connector/v1/sites",
+    summary: "For the browser extension: the folders each AI site may be shown, as the owner chose them under Apps. A site left out may be shown every folder the key holds.",
+    response: `{
+  "appId": "...",
+  "sites": { "claude": ["<folder id>"], "gemini": [] }
+}`,
+    notes: "Folder ids only, and only ids the key holds. Not a read of any memory, so not logged.",
   },
   {
     id: "inbox",

@@ -1,0 +1,51 @@
+<!-- gemini.google.com, an open chat: custom elements, one user-query and one model-response per exchange. -->
+<chat-window class="chat-window">
+  <infinite-scroller class="chat-history" data-test-id="chat-history-container">
+    <div class="conversation-container message-actions-hover-boundary" id="c3f1a2b4d5e6f708">
+      <user-query class="ng-star-inserted">
+        <span class="user-query-container right-align-content">
+          <user-query-content class="user-query-container">
+            <div class="user-query-bubble-with-background">
+              <span class="horizontal-container">
+                <div role="heading" aria-level="2" class="query-text gds-body-l" dir="ltr">
+                  <span class="cdk-visually-hidden">You said</span>
+                  <p class="query-text-line ng-star-inserted">I run on Tuesdays and Thursdays before work.</p>
+                  <p class="query-text-line ng-star-inserted">My knee does not like hills.</p>
+                </div>
+              </span>
+            </div>
+            <button mat-icon-button aria-label="Copy prompt" class="mdc-icon-button"><mat-icon aria-hidden="true">content_copy</mat-icon></button>
+          </user-query-content>
+        </span>
+      </user-query>
+      <model-response class="ng-star-inserted">
+        <div>
+          <response-container class="ng-star-inserted">
+            <div class="response-container response-container-with-gpi">
+              <div class="response-container-header"><span class="cdk-visually-hidden">Gemini said</span></div>
+              <div class="response-content">
+                <message-content class="model-response-text has-thoughts" id="message-content-id-r_9a8b7c6d5e4f3021">
+                  <div class="markdown markdown-main-panel stronger enable-updated-hr-color" dir="ltr">
+                    <p>Understood: two flat runs a week, on Tuesday and Thursday mornings.</p>
+                    <p>I will keep routes level and leave hill repeats out.</p>
+                  </div>
+                </message-content>
+              </div>
+              <message-actions><button aria-label="Good response" mat-icon-button><mat-icon aria-hidden="true">thumb_up</mat-icon></button></message-actions>
+            </div>
+          </response-container>
+        </div>
+      </model-response>
+    </div>
+  </infinite-scroller>
+  <input-container>
+    <input-area-v2>
+      <div class="text-input-field">
+        <rich-textarea class="text-input-field_textarea ql-container ql-bubble" enterkeyhint="send" dir="ltr">
+          <div class="ql-editor ql-blank textarea new-input-ui" data-gramm="false" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Enter a prompt here" data-placeholder="Ask Gemini"><p><br></p></div>
+        </rich-textarea>
+        <button aria-label="Send message" class="send-button"><mat-icon aria-hidden="true">send</mat-icon></button>
+      </div>
+    </input-area-v2>
+  </input-container>
+</chat-window>

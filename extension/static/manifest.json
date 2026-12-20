@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Sigil",
-  "version": "0.4.0",
-  "description": "Save the selected text, the current page or a ChatGPT or Claude conversation to your Sigil inbox, encrypted in the browser. Marks tokens verified on Sigil Kept, warns on copies and lookalike sites, and marks real and fake team accounts on X.",
+  "version": "0.5.0",
+  "description": "One memory across ChatGPT, Claude, Gemini, Grok and Perplexity: your chats are sealed in the browser for your Sigil inbox, and your memories are offered in new chats. Saves selections and pages, marks tokens verified on Sigil Kept and warns on copies.",
   "permissions": [
+    "alarms",
     "contextMenus",
     "storage",
     "activeTab",
@@ -23,7 +24,11 @@
       "matches": [
         "https://chatgpt.com/*",
         "https://chat.openai.com/*",
-        "https://claude.ai/*"
+        "https://claude.ai/*",
+        "https://gemini.google.com/*",
+        "https://grok.com/*",
+        "https://www.perplexity.ai/*",
+        "https://perplexity.ai/*"
       ],
       "js": [
         "content.js"

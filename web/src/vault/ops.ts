@@ -80,6 +80,7 @@ import {
 } from "@sigil/core";
 import type { Api } from "./api";
 import type { CapsuleTrigger } from "@sigil/core";
+import { isAiSite, type SiteRules } from "@sigil/core";
 import { NO_CAPSULES, openCapsuleState, type CapsuleState, type ServerCapsules } from "./capsuleOps";
 import { NO_INSTRUCTIONS, openInstructionState, type InstructionState, type ServerInstructions } from "./instructionOps";
 import { openLegacyState, openTrusted, type LegacyState, type ServerLegacy, type ServerTrusted, type TrustedView } from "./legacyOps";
@@ -138,6 +139,8 @@ export interface AppView {
   folderIds: string[];
   meta: string;
   secret: string;
+  /** For the browser extension: the folders each AI site may be shown. A site left out may be shown every folder the key holds. */
+  sites: SiteRules;
   /** May suggest memories to the inbox. Off unless the owner turns it on. */
   canPropose: boolean;
   /** May answer as the AI self (the ask_self tool, and links it serves). */
@@ -348,6 +351,7 @@ export interface ServerVault {
     revokedAt: string | null;
     lastUsedAt: string | null;
     grants: { folderId: string; mode?: "read" | "write" }[];
+    sites?: unknown;
     canPropose?: boolean;
     canAskSelf?: boolean;
     canAct?: boolean;
@@ -608,6 +612,7 @@ export async function decodeVault(data: ServerVault, vault: Unlocked, api: Api |
       writeIds: a.grants.filter((g) => g.mode === "write").map((g) => g.folderId),
       meta: a.meta,
       secret: a.secret,
+      sites: cleanSiteRules(a.sites),
       canPropose: a.canPropose === true,
       canAskSelf: a.canAskSelf === true,
       canAct: a.canAct === true,
@@ -975,6 +980,29 @@ export async function setAppSuggestions(api: Api, vault: Unlocked, app: Pick<App
 export async function setAppFolders(api: Api, vault: Unlocked, app: Pick<AppView, "id" | "secret">, folders: OpenFolder[]): Promise<void> {
   const secret = await openAppSecret(vault.key, app);
   await api.put(`apps/${app.id}/grants`, { grants: await wrapGrants(app.id, secret, folders) });
+}
+
+function cleanSiteRules(value: unknown): SiteRules {
+  const out: SiteRules = {};
+  if (!value || typeof value !== "object") return out;
+  for (const [site, ids] of Object.entries(value as Record<string, unknown>)) if (isAiSite(site) && Array.isArray(ids)) out[site] = ids.filter((x): x is string => typeof x === "string");
+  return out;
+}
+
+/**
+ * One memory across AI sites: which folders the browser extension may show
+ * each AI. The key is given every folder any site may see (and keeps the ones
+ * it had), then the rule per site is stored with it.
+ */
+export async function setAppSites(api: Api, vault: Unlocked, app: Pick<AppView, "id" | "secret" | "folderIds">, folders: OpenFolder[], rules: SiteRules): Promise<{ folderIds: string[]; sites: SiteRules }> {
+  const wanted = new Set<string>(app.folderIds);
+  for (const ids of Object.values(rules)) for (const id of ids ?? []) wanted.add(id);
+  const granted = folders.filter((f) => wanted.has(f.id));
+  const clean: SiteRules = {};
+  for (const [site, ids] of Object.entries(rules)) if (isAiSite(site) && ids) clean[site] = ids.filter((id) => granted.some((f) => f.id === id));
+  if (granted.some((f) => !app.folderIds.includes(f.id))) await setAppFolders(api, vault, app, granted);
+  await api.put(`apps/${app.id}/sites`, { sites: clean });
+  return { folderIds: granted.map((f) => f.id), sites: clean };
 }
 
 export async function revokeApp(api: Api, appId: string): Promise<void> {

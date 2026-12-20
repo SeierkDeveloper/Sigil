@@ -29,7 +29,7 @@ const parts = [
   {
     path: "extension",
     title: "The browser extension",
-    text: "A Chrome extension that saves a selection, a page or a ChatGPT or Claude conversation to the inbox, sealed in the browser. Built as an unpacked extension; not in a store.",
+    text: "A Chrome extension that keeps one memory across ChatGPT, Claude, Gemini, Grok and Perplexity: chats saved to the inbox by themselves, sealed in the browser, and memories offered in new chats. It also saves a selection or a page. Built as an unpacked extension; not in a store.",
   },
   {
     path: "packages/sdk",

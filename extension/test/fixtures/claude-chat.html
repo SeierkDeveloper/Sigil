@@ -1,0 +1,37 @@
+<!-- claude.ai, an open chat: the person's messages carry a test id, the answers a font class (nested twice in newer builds). -->
+<div class="flex-1 flex flex-col gap-3 px-4 max-w-3xl mx-auto w-full pt-1">
+  <div data-test-render-count="2">
+    <div class="mb-1 mt-1">
+      <div class="group relative inline-flex gap-2 bg-bg-300 rounded-xl pl-2.5 py-2.5 break-words text-text-100 transition-all max-w-[75ch] flex-col">
+        <div class="flex flex-row gap-2">
+          <div class="shrink-0"><div class="flex shrink-0 items-center justify-center rounded-full font-bold select-none h-7 w-7 text-[12px] bg-text-200 text-bg-100" aria-hidden="true">S</div></div>
+          <div data-testid="user-message" class="font-user-message grid grid-cols-1 gap-2 py-0.5 text-[0.9375rem] leading-6"><p class="whitespace-pre-wrap break-words">Plan dinner for Friday. Remember what I told you about food.</p></div>
+        </div>
+        <div class="absolute -bottom-0 -right-1.5"><button aria-label="Edit" type="button"><svg width="12" height="12"></svg></button></div>
+      </div>
+    </div>
+  </div>
+  <div data-test-render-count="2">
+    <div style="height: auto; opacity: 1;">
+      <div data-is-streaming="false" class="group relative -tracking-[0.015em] pb-3">
+        <div class="font-claude-response relative leading-[1.65rem]">
+          <div>
+            <div class="grid-cols-1 grid gap-2.5 font-claude-response-body">
+              <p class="whitespace-normal break-words">A lemon chicken tray bake fits: no peanuts, no pork.</p>
+              <ol class="list-decimal space-y-1.5 pl-7"><li class="whitespace-normal break-words">Roast potatoes and fennel.</li><li class="whitespace-normal break-words">Add the chicken for forty minutes.</li></ol>
+            </div>
+          </div>
+        </div>
+        <div class="absolute -bottom-4 right-0"><button aria-label="Copy" data-testid="action-bar-copy">Copy</button><button aria-label="Retry" data-testid="action-bar-retry">Retry</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+<fieldset class="flex w-full min-w-0 flex-col">
+  <div class="flex flex-col bg-bg-000 mx-2 md:mx-0 items-stretch rounded-2xl" data-testid="chat-input-grid-container">
+    <div aria-label="Write your prompt to Claude" class="flex">
+      <div contenteditable="true" translate="no" enterkeyhint="enter" tabindex="0" class="ProseMirror break-words max-w-[60ch]" data-testid="chat-input" role="textbox" aria-label="Write your prompt to Claude"><p data-placeholder="Reply to Claude" class="is-empty is-editor-empty before:!text-text-500"><br class="ProseMirror-trailingBreak"></p></div>
+    </div>
+    <button type="button" aria-label="Send message" disabled><svg width="16" height="16"></svg></button>
+  </div>
+</fieldset>

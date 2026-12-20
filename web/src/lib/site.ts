@@ -27,6 +27,9 @@ export const site = {
   /** Set to true once the connector is published to npm; the docs then show the npx command. */
   connectorPublished: true,
   connectorPackage: "sigil-connector",
+  /** The browser extension, as a download to load unpacked. Change both when a new version is built into public/downloads. */
+  extensionVersion: "0.5.0",
+  extensionZip: "/downloads/sigil-extension-0.5.0.zip",
 } as const;
 
 export interface NavItem {
@@ -53,7 +56,7 @@ export const navGroups: NavGroup[] = [
       { href: "/docs#inbox", label: "Inbox", text: "Memories your apps suggest, kept only if you approve" },
       { href: "/import", label: "Import", text: "Bring your ChatGPT and Claude history" },
       { href: "/apps", label: "Apps", text: "Step-by-step setup for every AI app" },
-      { href: "/docs#extension", label: "Extension", text: "Save a selection, a page or a chat from the browser" },
+      { href: "/docs#one-memory", label: "Extension", text: "One memory across ChatGPT, Claude, Gemini, Grok and Perplexity" },
       { href: "/docs#sharing", label: "Sharing", text: "One folder, read by another vault you trust" },
       { href: "/legacy", label: "Legacy", text: "Who receives your vault, and only when" },
       { href: "/docs#devices", label: "Phone and devices", text: "Install it, add a device by QR code, capture into the inbox" },

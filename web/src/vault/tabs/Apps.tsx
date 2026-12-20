@@ -12,6 +12,7 @@ import * as ops from "../ops";
 import { errorText, useVault } from "../context";
 import { CopyButton, Empty, Notice } from "../ui";
 import { PrivacyScoreCard } from "../Score";
+import { SiteRulesEditor, SiteRulesSummary } from "./AppSites";
 
 const KINDS: { kind: AppKind; label: string; Icon: typeof ClaudeIcon }[] = [
   { kind: "claude-desktop", label: "Claude Desktop", Icon: ClaudeIcon },
@@ -223,7 +224,7 @@ function ConnectForm({ onCancel, onCreated }: { onCancel(): void; onCreated(c: {
         <SuggestToggle id="new-app-suggest" checked={canPropose} onChange={setCanPropose} />
         <span className="field-hint" aria-live="polite">
           {plainWords(data.folders, selected, canPropose)} It can never change or delete a memory.
-          {kind === "extension" ? " The browser extension only suggests, so it needs no folders." : ""}
+          {kind === "extension" ? " The browser extension saves your AI chats as suggestions. Give it folders only if it should offer memories in new chats; you choose what each AI may see afterwards." : ""}
         </span>
       </div>
       <Notice>Once an AI app has read a memory, what it does with that text is up to the app. Share folders with apps you trust.</Notice>
@@ -283,9 +284,15 @@ function AppKeyPanel({ appKey, kind, name, onDone }: { appKey: string; kind: App
       ) : kind === "extension" ? (
         <>
           <ol className="small muted guide-steps">
-            <li>Build the extension once: npm run build -w sigil-extension, in the repository.</li>
-            <li>In Chrome, open chrome://extensions, turn on Developer mode, choose Load unpacked and pick the extension/dist folder.</li>
+            <li>
+              <a href={site.extensionZip} download>
+                Download the extension
+              </a>{" "}
+              and unzip it.
+            </li>
+            <li>In Chrome, open chrome://extensions, turn on Developer mode, choose Load unpacked and pick the unzipped folder.</li>
             <li>Open the extension&apos;s options, enter the address of this site and paste the app key.</li>
+            <li>Back here, under Apps, choose which folders each AI may see.</li>
           </ol>
           <CodeBlock code={origin} label="Address of this site" />
           <p className="small muted">
@@ -324,6 +331,7 @@ function AppKeyPanel({ appKey, kind, name, onDone }: { appKey: string; kind: App
 function AppRow({ app }: { app: ops.AppView }) {
   const { api, vault, data, update } = useVault();
   const [editing, setEditing] = useState(false);
+  const [sites, setSites] = useState(false);
   const [confirm, setConfirm] = useState<null | "revoke" | "remove">(null);
   const [selected, setSelected] = useState<Set<string>>(new Set(app.folderIds));
   const [suggest, setSuggest] = useState(app.canPropose);
@@ -369,6 +377,8 @@ function AppRow({ app }: { app: ops.AppView }) {
             {app.canPropose ? <span className="chip chip-strong">May suggest memories</span> : null}
           </div>
         ) : null}
+        {!app.revokedAt && app.kind === "extension" && !sites ? <SiteRulesSummary app={app} folders={data.folders} /> : null}
+        {sites ? <SiteRulesEditor app={app} onDone={() => setSites(false)} /> : null}
         {!app.revokedAt ? <PrivacyScoreCard app={app} /> : null}
         {error ? <Notice kind="error">{error}</Notice> : null}
 
@@ -435,10 +445,15 @@ function AppRow({ app }: { app: ops.AppView }) {
           </div>
         ) : null}
       </div>
-      {!editing && !confirm ? (
+      {!editing && !confirm && !sites ? (
         <div className="list-row-actions">
           {!app.revokedAt ? (
             <>
+              {app.kind === "extension" ? (
+                <button type="button" className="button button-small" onClick={() => setSites(true)}>
+                  AIs and folders
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="button button-small"

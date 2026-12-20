@@ -9,6 +9,10 @@ import { recordRequest } from "./serverhours";
 import { statsDetail } from "./statsdetail";
 import { z } from "zod";
 import {
+  AI_SITE_IDS,
+  isAiSite,
+  type AiSite,
+  type SiteRules,
   isBoxPublicKey,
   isEnvelope,
   isHandle,
@@ -62,6 +66,7 @@ import {
   addKeyslot,
   appByToken,
   appFolders,
+  appSites,
   appIndex,
   appRead,
   createApp,
@@ -93,6 +98,8 @@ import {
   revokeApp,
   sessionUser,
   setGrants,
+  setAppSites,
+  siteFolders,
   userExists,
   vaultUsage,
   type AppAuth,
@@ -982,6 +989,16 @@ route("PUT", "apps/:id/grants", async (ctx, [appId]) => {
   return json({ ok: true });
 });
 
+// One memory across AI sites: which folders the browser extension may show each AI, chosen here by the owner.
+const siteRulesShape = z.object({ sites: z.strictObject(Object.fromEntries(AI_SITE_IDS.map((s) => [s, z.array(id).max(200).optional()])) as Record<AiSite, z.ZodOptional<z.ZodArray<typeof id>>>) });
+
+route("PUT", "apps/:id/sites", async (ctx, [appId]) => {
+  const userId = userOf(ctx);
+  const body = parse(siteRulesShape, await readJson(ctx.req, 64 * KB));
+  setAppSites(ctx.db, userId, appId, body.sites);
+  return json({ ok: true });
+});
+
 route("PUT", "apps/:id/inbox", async (ctx, [appId]) => {
   const userId = userOf(ctx);
   const body = parse(z.object({ enabled: z.boolean(), tag: tagShape.optional() }), await readJson(ctx.req, 8 * KB));
@@ -1243,6 +1260,11 @@ route("DELETE", "account", (ctx) => {
 
 // ---- connected apps: reads, and suggestions when the owner allows them
 
+/** The AI site a read is for, when the browser extension names one. Anything else is no site. */
+const siteOf = (value: string | null): AiSite | null => (isAiSite(value) ? value : null);
+/** Written beside the log entry, so the owner sees which AI a read was for. */
+const siteNote = (site: AiSite | null): string | null => (site ? `site:${site}` : null);
+
 route("GET", "connector/v1/folders", (ctx) => {
   const auth = appOf(ctx);
   // An agent that may remember but not recall still gets the folders it may write: it needs their keys to write.
@@ -1271,29 +1293,46 @@ route("GET", "connector/v1/index", (ctx) => {
       held.push({ folderId: want, requestId: req.id, state: req.state });
     }
   }
-  const memories = appIndex(ctx.db, auth, open);
+  // ?site=<an AI site>: only the folders the owner lets that site be shown, and the log says which site it was for.
+  const site = siteOf(ctx.url.searchParams.get("site"));
+  const shown = siteFolders(ctx.db, auth, site);
+  const memories = appIndex(ctx.db, auth, open).filter((m) => !shown || shown.has(m.folderId));
   const inOpen = open ? memories.filter((m) => m.folderId === open).length : 0;
-  logRead(ctx.db, auth, "index", null, memories.length - inOpen);
-  if (open) logRead(ctx.db, auth, "protected", null, inOpen);
-  return json({ appId: auth.appId, folders, memories, held });
+  logRead(ctx.db, auth, "index", null, memories.length - inOpen, new Date(), siteNote(site));
+  if (open) logRead(ctx.db, auth, "protected", null, inOpen, new Date(), siteNote(site));
+  return json({ appId: auth.appId, folders: shown ? folders.filter((f) => shown.has(f.id)) : folders, memories, held });
 });
 
 route("POST", "connector/v1/read", async (ctx) => {
   const auth = appOf(ctx);
   assertTool(ctx.db, auth, "recall");
-  const body = parse(z.object({ ids: z.array(id).min(1).max(20) }), await readJson(ctx.req, 16 * KB));
+  const body = parse(z.object({ ids: z.array(id).min(1).max(20), site: z.string().max(20).optional() }), await readJson(ctx.req, 16 * KB));
   const unique = [...new Set(body.ids)];
-  const { found, missing } = appRead(ctx.db, auth, unique);
+  const site = siteOf(body.site ?? null);
+  const shown = siteFolders(ctx.db, auth, site);
+  const all = appRead(ctx.db, auth, unique);
+  // A memory outside the folders the owner chose for this AI site is answered as if it were not there.
+  const found = all.found.filter((m) => !shown || shown.has(m.folderId));
+  const missing = [...all.missing, ...all.found.filter((m) => shown && !shown.has(m.folderId)).map((m) => m.id)];
   // Memories in protected folders are handed over only with the owner's yes for this read.
   const { open, protectedRead, held } = gateRead(ctx.db, auth, found);
   // One write for the whole read, not one per memory.
   tx(ctx.db, () => {
-    for (const m of open) logRead(ctx.db, auth, "read", m.id, 1);
-    for (const m of protectedRead) logRead(ctx.db, auth, "protected", m.id, 1);
+    for (const m of open) logRead(ctx.db, auth, "read", m.id, 1, new Date(), siteNote(site));
+    for (const m of protectedRead) logRead(ctx.db, auth, "protected", m.id, 1, new Date(), siteNote(site));
   });
   const memories = [...open, ...protectedRead];
   const folders = appFolders(ctx.db, auth).filter((f) => memories.some((m) => m.folderId === f.id));
   return json({ appId: auth.appId, folders, memories, missing, held });
+});
+
+// The owner's choice of folders per AI site for this key, so the extension can show it. Folder ids only, and only ids the key holds: not a read of any memory.
+route("GET", "connector/v1/sites", (ctx) => {
+  const auth = appOf(ctx);
+  const granted = new Set(appFolders(ctx.db, auth).map((f) => f.id));
+  const sites: SiteRules = {};
+  for (const [site, ids] of Object.entries(appSites(ctx.db, auth.appId))) sites[site as AiSite] = ids.filter((x) => granted.has(x));
+  return json({ appId: auth.appId, sites });
 });
 
 // The vault public key and the tag that lets the app check it. Not a read of any memory, so not logged.

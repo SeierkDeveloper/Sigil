@@ -32,7 +32,7 @@ Every AI app keeps its own memory of you, locked inside that app, readable by th
 - **Apps suggest, you decide.** An app you allow can suggest a memory. It is sealed for your vault on the app's side and waits in your inbox until you approve, merge or reject it.
 - **Search by meaning, on your device.** A small model runs in your browser and in the connector. Ask about your car and find the note about the garage; the server never sees the query or the vectors.
 - **A Self card.** A short profile your apps read first, in its own folder, granted like any other.
-- **Save from the browser.** The extension saves a selection, a page or a ChatGPT or Claude conversation to your inbox.
+- **One memory, every AI.** The extension saves what you tell ChatGPT, Claude, Gemini, Grok and Perplexity to your inbox by itself, sealed in the browser, and offers your memories when you start a new chat on any of them. It also saves a selection or a page.
 - **Sign in with Sigil.** Web apps ask for the folders they need; you choose, and you can revoke.
 - **Share with people.** Share a folder with another vault, read only, and take it back with a new key.
 - **Ask your whole life.** One question answered from every folder at once on your device, by words, meaning and plain time words like "last spring", each sentence linked to the memory it came from; written by your own model, or shown as the best matching memories without one.
@@ -579,13 +579,19 @@ A small sentence model (all-MiniLM-L6-v2, about 23 MB, on WebAssembly) runs in a
 
 ## The browser extension
 
-`extension/` is a Chrome extension (Manifest V3). It saves the selected text, the current page, or a whole ChatGPT or Claude conversation to your inbox, sealed in the browser.
+`extension/` is a Chrome extension (Manifest V3), version 0.5.0. It keeps one memory across ChatGPT, Claude, Gemini, Grok and Perplexity, and saves the selected text or the current page to your inbox when you ask. Everything is sealed in the browser.
+
+- **Saved by itself.** When you send a message on one of the five sites, the extension seals it for your vault and puts it in your inbox under the folder of that AI. Per site you choose nothing, what you write, or what you write and the answers. Each site has a switch, one switch pauses them all, and the page has *Don't save this chat*.
+- **Memory in a new chat.** On a new chat a chip named *Sigil context* lists the memories that fit what you type, from the folders you allowed for that site. Press *Add to message* and they are written into the message box, where you can change or delete them before you send.
+- **Which AI may see which folder** is chosen in the vault, under Apps, in *AIs and folders*. The node keeps each read for a site inside that choice and writes it to the read log with the name of the AI.
+- **What stays on the device.** The page script holds no key and reaches no server. What waits to be sent is kept in the browser's memory for six hours at most. What you type while the chip looks is searched in the extension.
+- **Limits.** Memories are found by their words, not yet by meaning. Saving stays inside one key's inbox limit of 30 suggestions an hour. Each site is read with several layouts, tested against fixture markup in `extension/test/fixtures`; when a site changes, the extension still saves what you write and says it could not read the answers.
 
 ```sh
 npm run build -w sigil-extension   # then chrome://extensions, Developer mode, Load unpacked, extension/dist
 ```
 
-Pair it in its options with your Sigil address and an app key from Apps (a *Browser extension* with suggestions on; it needs no folders). It reads only chatgpt.com and claude.ai on its own, and other pages only when you ask it to save them.
+Pair it in its options with your Sigil address and an app key from Apps (a *Browser extension* with suggestions on, and the folders it may offer in new chats). It reads only the five AI sites on its own, each only while its switch is on, and other pages only when you ask it to save them.
 
 ## Memory for apps, and Sign in with Sigil
 
@@ -872,6 +878,7 @@ Sigil
 | `GET /api/connector/v1/folders` | The folders an app may read (app token) |
 | `GET /api/connector/v1/index` | Encrypted titles, tags and first lines of its folders (app token) |
 | `POST /api/connector/v1/read` | One memory's ciphertext, logged before it is answered (app token) |
+| `GET /api/connector/v1/sites` | For the browser extension: the folders each AI site may be shown (app token) |
 | `GET /api/connector/v1/inbox` | The vault public key and the tag for this app, if it may suggest (app token) |
 | `POST /api/connector/v1/proposals` | One sealed suggestion into the inbox, logged (app token) |
 | `GET /api/connector/v1/self` | The AI self config and links, encrypted for this app (app token) |

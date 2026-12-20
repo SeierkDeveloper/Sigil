@@ -2,7 +2,7 @@
 // against a private in-memory copy. Functions that act for a user always filter
 // by that user's id: one account can never reach another account's rows.
 
-import { randomBytes, randomId, readEntryLeaf, hex32, toBase64Url, toHex, tokenHash, type ReadKind } from "@sigil/core";
+import { AI_SITE_IDS, foldersForSite, isAiSite, randomBytes, randomId, readEntryLeaf, hex32, toBase64Url, toHex, tokenHash, type AiSite, type ReadKind, type SiteRules } from "@sigil/core";
 import type { StoredApp, StoredFolder, StoredGrant, StoredMemory } from "@sigil/core";
 import { tx, type Db } from "./db";
 import { serverConfig } from "./config";
@@ -423,6 +423,7 @@ export function revokeApp(db: Db, userId: string, appId: string): void {
     if (r.changes === 0) throw new HttpError(404, "That app was not found.");
     db.prepare("DELETE FROM grants WHERE app_id = ?").run(appId);
     db.prepare("DELETE FROM app_inbox WHERE app_id = ?").run(appId);
+    db.prepare("DELETE FROM app_sites WHERE app_id = ?").run(appId);
     db.prepare("DELETE FROM self_apps WHERE app_id = ?").run(appId);
     db.prepare("UPDATE ask_links SET revoked_at = COALESCE(revoked_at, ?) WHERE app_id = ?").run(now(), appId);
     // A revoked agent leaves its team spaces: its token no longer works, and no admin seals to it again.
@@ -441,6 +442,7 @@ export function listApps(db: Db, userId: string) {
   const apps = db.prepare("SELECT * FROM apps WHERE user_id = ? ORDER BY created_at").all(userId) as Row[];
   const grants = db.prepare("SELECT folder_id, wrapped_key, mode FROM grants WHERE app_id = ? ORDER BY folder_id");
   return apps.map((a) => ({
+    sites: appSites(db, String(a.id)),
     id: String(a.id),
     meta: String(a.meta),
     secret: String(a.secret),
@@ -449,6 +451,50 @@ export function listApps(db: Db, userId: string) {
     lastUsedAt: str(a.last_used_at),
     grants: (grants.all(String(a.id)) as Row[]).map((g) => ({ folderId: String(g.folder_id), wrappedKey: String(g.wrapped_key), mode: g.mode === "write" ? ("write" as const) : ("read" as const) })),
   }));
+}
+
+// ---------------------------------------------------------------- one memory across AI sites
+
+/** The owner's choice of folders per AI site for one app key. A site with no rule may be shown every folder the key holds. */
+export function appSites(db: Db, appId: string): SiteRules {
+  const out: SiteRules = {};
+  for (const r of db.prepare("SELECT site, folders FROM app_sites WHERE app_id = ? ORDER BY site").all(appId) as Row[]) {
+    if (!isAiSite(r.site)) continue;
+    try {
+      const ids = JSON.parse(String(r.folders)) as unknown;
+      if (Array.isArray(ids)) out[r.site] = ids.filter((x): x is string => typeof x === "string");
+    } catch {
+      out[r.site] = [];
+    }
+  }
+  return out;
+}
+
+/** Replaces the rules. Each folder must be the owner's own; a site left out goes back to every folder the key holds. */
+export function setAppSites(db: Db, userId: string, appId: string, rules: SiteRules): void {
+  tx(db, () => {
+    const app = db.prepare("SELECT revoked_at FROM apps WHERE id = ? AND user_id = ?").get(appId, userId) as Row | undefined;
+    if (!app) throw new HttpError(404, "That app was not found.");
+    if (app.revoked_at) throw new HttpError(400, "This app was revoked. Connect it again to give it access.");
+    const folderOk = db.prepare("SELECT 1 FROM folders WHERE user_id = ? AND id = ?");
+    db.prepare("DELETE FROM app_sites WHERE app_id = ?").run(appId);
+    const ins = db.prepare("INSERT INTO app_sites (app_id, user_id, site, folders, updated_at) VALUES (?, ?, ?, ?, ?)");
+    const at = now();
+    for (const site of AI_SITE_IDS) {
+      const ids = rules[site];
+      if (!ids) continue;
+      const unique = [...new Set(ids)];
+      for (const id of unique) if (!folderOk.get(userId, id)) throw new HttpError(400, "A rule points at a folder that does not exist.");
+      ins.run(appId, userId, site, JSON.stringify(unique), at);
+    }
+  });
+}
+
+/** The folders of this key one AI site may be shown, or null when no site was named (everything the key holds). */
+export function siteFolders(db: Db, auth: AppAuth, site: AiSite | null): Set<string> | null {
+  if (!site) return null;
+  const granted = (db.prepare("SELECT folder_id FROM grants WHERE app_id = ? AND user_id = ?").all(auth.appId, auth.userId) as Row[]).map((r) => String(r.folder_id));
+  return new Set(foldersForSite(appSites(db, auth.appId), site, granted));
 }
 
 export interface AppAuth {

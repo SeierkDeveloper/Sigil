@@ -1,16 +1,12 @@
 // Turns what is on screen into memory suggestions: a selection, a page, or a
-// whole ChatGPT or Claude conversation read from the page itself. Pure
+// whole conversation on one of the AI sites, read from the page itself. Pure
 // functions over the DOM, so they are tested against fixed markup.
 
 import type { ProposalDraft } from "@sigil/core";
+import { chatTitle, clean, readTurns, siteName, siteOf, type Site, type Speaker, type Turn } from "./sites";
 
-export type Site = "chatgpt" | "claude";
-export type Speaker = "user" | "assistant";
-
-export interface Turn {
-  speaker: Speaker;
-  text: string;
-}
+export { siteOf };
+export type { Site, Speaker, Turn };
 
 export interface Conversation {
   site: Site;
@@ -30,75 +26,17 @@ export interface PageCapture {
 export const PART_CHARS = 90_000;
 export const PAGE_TEXT_LIMIT = 20_000;
 
-const SITE_NAME: Record<Site, string> = { chatgpt: "ChatGPT", claude: "Claude" };
-
-export function siteOf(url: string): Site | null {
-  try {
-    const host = new URL(url).hostname;
-    if (host === "chatgpt.com" || host === "chat.openai.com") return "chatgpt";
-    if (host === "claude.ai") return "claude";
-  } catch {
-    return null;
-  }
-  return null;
+/** The chat a page of one of the AI sites shows, read with that site's own layout. */
+export function parseSite(doc: Document, url: string, site: Site): Conversation {
+  return { site, title: chatTitle(doc, site) || `${siteName(site)} conversation`, url, turns: readTurns(doc, site) };
 }
 
-function clean(text: string): string {
-  return text
-    .replace(/ /g, " ")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
-function textOf(el: Element): string {
-  const h = el as HTMLElement;
-  return clean((typeof h.innerText === "string" && h.innerText) || el.textContent || "");
-}
-
-/** Drops matches that sit inside another match, so nested wrappers are not read twice. */
-function outermost(els: Element[]): Element[] {
-  return els.filter((el) => !els.some((other) => other !== el && other.contains(el)));
-}
-
-function stripSuffix(title: string, suffixes: string[]): string {
-  let t = title.trim();
-  for (const s of suffixes) if (t.endsWith(s)) t = t.slice(0, -s.length).trim();
-  return t;
-}
-
-/** ChatGPT marks each message with data-message-author-role. */
-export function parseChatGpt(doc: Document, url: string): Conversation {
-  const turns: Turn[] = [];
-  for (const el of outermost([...doc.querySelectorAll("[data-message-author-role]")])) {
-    const role = el.getAttribute("data-message-author-role");
-    if (role !== "user" && role !== "assistant") continue;
-    const body = el.querySelector(".markdown, .whitespace-pre-wrap") ?? el;
-    const text = textOf(body);
-    if (text) turns.push({ speaker: role, text });
-  }
-  const title = stripSuffix(doc.title, ["- ChatGPT", "| ChatGPT"]);
-  return { site: "chatgpt", title: title && title !== "ChatGPT" ? title : "ChatGPT conversation", url, turns };
-}
-
-/** Claude marks the user's messages with a test id and its own answers with a font class. */
-export function parseClaude(doc: Document, url: string): Conversation {
-  const turns: Turn[] = [];
-  const found = outermost([...doc.querySelectorAll('[data-testid="user-message"], .font-claude-response, .font-claude-message')]);
-  for (const el of found) {
-    const speaker: Speaker = el.matches('[data-testid="user-message"]') ? "user" : "assistant";
-    const text = textOf(el);
-    if (text) turns.push({ speaker, text });
-  }
-  const title = stripSuffix(doc.title, ["- Claude", "| Claude"]);
-  return { site: "claude", title: title && title !== "Claude" ? title : "Claude conversation", url, turns };
-}
+export const parseChatGpt = (doc: Document, url: string) => parseSite(doc, url, "chatgpt");
+export const parseClaude = (doc: Document, url: string) => parseSite(doc, url, "claude");
 
 export function parseConversation(doc: Document, url: string): Conversation | null {
   const site = siteOf(url);
-  if (site === "chatgpt") return parseChatGpt(doc, url);
-  if (site === "claude") return parseClaude(doc, url);
-  return null;
+  return site ? parseSite(doc, url, site) : null;
 }
 
 /**
@@ -107,7 +45,7 @@ export function parseConversation(doc: Document, url: string): Conversation | nu
  * numbered parts.
  */
 export function conversationDrafts(c: Conversation): ProposalDraft[] {
-  const name = SITE_NAME[c.site];
+  const name = siteName(c.site);
   const blocks = c.turns.map((t) => `### ${t.speaker === "user" ? "You" : name}\n\n${t.text}`);
   const parts: string[] = [];
   let current = "";

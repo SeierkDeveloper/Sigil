@@ -4,6 +4,7 @@ export * from "./keys";
 export * from "./vault";
 export * from "./box";
 export * from "./inbox";
+export * from "./aisites";
 export * from "./share";
 export * from "./semantic";
 export * from "./onnx";
