@@ -5,42 +5,26 @@ import { DEFAULT_ORG_ACCESS, ORG_READ_STEPS, ORG_ROLE_LABELS, parseVaultCode, va
 import { AgentIcon, CheckIcon, FolderIcon, KeyIcon, PersonIcon, PlusIcon, SealIcon, TeamIcon } from "@/components/icons";
 import { formatDateTime, plural, shortHash } from "@/lib/format";
 import * as orgs from "../orgOps";
+import { fleetOf } from "../fleetOps";
 import { errorText, useVault } from "../context";
 import { Empty, Fingerprint, Notice } from "../ui";
+import { Fleets } from "./OrgFleets";
+import { DataRequests } from "./OrgRequests";
+import { list, useAct } from "./orgShared";
 
 const ACCESS_TEXT: Record<OrgAccess, string> = { none: "No access", read: "Read", write: "Read and write" };
 
-function list(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+/** A budget as the read log keeps it, in words. */
+function budgetWords(subject: string | null): string {
+  const m = /reads=(\w+);writes=(\w+)$/.exec(subject ?? "");
+  if (!m) return "the one every agent has";
+  const say = (n: string, one: string) => (n === "none" ? `no limit of ${one}s` : plural(Number(n), one));
+  return `${say(m[1], "read")} and ${say(m[2], "write")} a day`;
 }
 
 function ruleText(a: OrgFolderAccess): string {
   const say = (who: string, v: OrgAccess) => (v === "write" ? `${who} read and write` : v === "read" ? `${who} read` : `${who} have no access`);
   return `${say("Members", a.member)}. ${say("Read-only members", a.reader)}. ${say("Agents", a.agent)}.`;
-}
-
-/** Runs one step, shows what went wrong, and reloads the vault after it. */
-function useAct() {
-  const { reload } = useVault();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const act = useCallback(
-    async (name: string, fn: () => Promise<void>, opts: { reload?: boolean } = {}) => {
-      setBusy(name);
-      setError(null);
-      try {
-        await fn();
-        if (opts.reload !== false) await reload();
-      } catch (err) {
-        setError(errorText(err));
-      } finally {
-        setBusy(null);
-      }
-    },
-    [reload],
-  );
-  return { busy, error, act, setError };
 }
 
 export function OrganisationsTab() {
@@ -188,7 +172,7 @@ function Invitation({ org }: { org: orgs.OrgView }) {
   );
 }
 
-type Section = "folders" | "people" | "log";
+type Section = "folders" | "people" | "fleets" | "requests" | "log";
 
 function OrgCard({ org }: { org: orgs.OrgView }) {
   const { api } = useVault();
@@ -222,6 +206,7 @@ function OrgCard({ org }: { org: orgs.OrgView }) {
           them.
         </Notice>
       ) : null}
+      {!org.fleetsTrusted ? <Notice kind="error">The fleets of this organisation do not carry a tag made with its key: the node&apos;s list is not the one an owner or admin made. Nothing is sealed to anyone while that is so.</Notice> : null}
       {error ? <Notice kind="error">{error}</Notice> : null}
       {message ? <Notice kind="success">{message}</Notice> : null}
       {manager && due.length ? (
@@ -251,6 +236,8 @@ function OrgCard({ org }: { org: orgs.OrgView }) {
           [
             ["folders", "Folders"],
             ["people", "People and agents"],
+            ["fleets", "Fleets"],
+            ...(manager ? [["requests", "Data requests"]] : []),
             ["log", "Who read what"],
           ] as [Section, string][]
         ).map(([id, label]) => (
@@ -262,6 +249,8 @@ function OrgCard({ org }: { org: orgs.OrgView }) {
 
       {section === "folders" ? <Folders org={org} titles={titles} learn={learn} onMessage={setMessage} /> : null}
       {section === "people" ? <People org={org} onMessage={setMessage} /> : null}
+      {section === "fleets" ? <Fleets org={org} titles={titles} onMessage={setMessage} /> : null}
+      {section === "requests" && manager ? <DataRequests org={org} /> : null}
       {section === "log" ? <ReadLog org={org} titles={titles} /> : null}
     </li>
   );
@@ -618,6 +607,7 @@ function People({ org, onMessage }: { org: orgs.OrgView; onMessage(text: string 
               {ORG_ROLE_LABELS[m.role]}
               {m.kind === "vault" && !m.acceptedAt ? ", not accepted yet" : ""}
               {m.kind === "agent" && m.owner ? ` of ${name(m.owner)}` : ""}
+              {fleetOf(org, m.id) ? `, in the fleet ${fleetOf(org, m.id)!.name}` : ""}
               {m.gone ? ", vault deleted" : ""}
             </span>
             <span className="space-member-actions">
@@ -647,7 +637,7 @@ function People({ org, onMessage }: { org: orgs.OrgView; onMessage(text: string 
                   Remove
                 </button>
               ) : null}
-              {!manager && m.kind === "agent" && m.owner === org.me.id ? (
+              {!manager && m.kind === "agent" && m.owner === org.me.id && !fleetOf(org, m.id) ? (
                 <button type="button" className="button button-small button-ghost" disabled={!!busy} onClick={() => void act("take-out", () => orgs.leaveOrg(api, org.id, m.id))}>
                   Take out
                 </button>
@@ -774,7 +764,7 @@ function People({ org, onMessage }: { org: orgs.OrgView; onMessage(text: string 
           ) : (
             <p className="small muted">You have no agent that is not in this organisation already. Agents are made under Agents.</p>
           )}
-          <p className="small muted">The agent reads with its own app key. Each folder says whether agents read, write or stay out, and an agent never gets more than you have. Every read it makes is in the read log here and in your own.</p>
+          <p className="small muted">The agent reads with its own app key. Each folder says whether agents read, write or stay out, a fleet can narrow that, and an agent never gets more than you have. Every read it makes is in the read log here and in your own.</p>
           <div className="row">
             <button type="submit" className="button button-small button-primary" disabled={!!busy || myAgents.length === 0}>
               {busy === "agent" ? "Sealing the keys" : "Add the agent"}
@@ -831,6 +821,7 @@ function ReadLog({ org, titles }: { org: orgs.OrgView; titles: Map<string, strin
   const { api, logTick } = useVault();
   const [log, setLog] = useState<orgs.OrgLog | null>(null);
   const [member, setMember] = useState("");
+  const [fleet, setFleet] = useState("");
   const [readsOnly, setReadsOnly] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [checks, setChecks] = useState<Record<string, Check>>({});
@@ -839,13 +830,13 @@ function ReadLog({ org, titles }: { org: orgs.OrgView; titles: Map<string, strin
   useEffect(() => {
     let alive = true;
     orgs
-      .loadLog(api, org.id, { member: member || null, reads: readsOnly })
+      .loadLog(api, org.id, { member: member || null, fleet: fleet || null, reads: readsOnly })
       .then((next) => alive && (setLog(next), setError(null)))
       .catch((err) => alive && setError(errorText(err)));
     return () => {
       alive = false;
     };
-  }, [api, org.id, member, readsOnly, logTick, org.epoch]);
+  }, [api, org.id, member, fleet, readsOnly, logTick, org.epoch]);
 
   const who = (id: string) => {
     const m = org.members.find((x) => x.id === id);
@@ -857,6 +848,18 @@ function ReadLog({ org, titles }: { org: orgs.OrgView; titles: Map<string, strin
     const f = org.folders.find((x) => x.id === id);
     return f ? `"${f.name}"` : "a folder that is gone or closed to you";
   };
+  const fleetName = (id: string | null) => {
+    const f = org.fleets.find((x) => x.id === id);
+    return f ? `"${f.name}"` : "that is gone";
+  };
+  /** Whom a budget or a pause is about. */
+  const about = (e: orgs.OrgLogEntry): string => {
+    const [kind, id] = (e.subject ?? "").split(":");
+    if (kind === "agents") return "every agent without one of its own";
+    return kind === "fleet" ? `the fleet ${fleetName(id)}` : who(id ?? "");
+  };
+  /** The other agent of a handoff: its subject is the task's id and that agent's. */
+  const other = (e: orgs.OrgLogEntry) => who((e.subject ?? "").split(".")[1] ?? "");
   const what = (e: orgs.OrgLogEntry): string => {
     const f = folderName(e.folderId);
     const t = e.subject ? titles.get(e.subject) : undefined;
@@ -891,6 +894,44 @@ function ReadLog({ org, titles }: { org: orgs.OrgView; titles: Map<string, strin
         return `changed the rule of ${f}`;
       case "folder-deleted":
         return `deleted a folder with ${plural(e.count, "memory", "memories")}`;
+      case "fleet":
+        return `set up the fleet ${fleetName(e.fleetId)} with ${plural(e.count, "agent")}`;
+      case "fleet-deleted":
+        return "deleted a fleet";
+      case "budget":
+        return `set the budget of ${about(e)} to ${budgetWords(e.subject)}`;
+      case "paused":
+        return `paused ${about(e)}`;
+      case "resumed":
+        return `resumed ${about(e)}`;
+      case "handoff":
+        return `handed a task to ${other(e)}${e.count ? ` with ${plural(e.count, "memory", "memories")}` : ""}`;
+      case "received":
+        return `was given the task from ${other(e)}`;
+      case "accepted":
+        return `accepted the task from ${other(e)}`;
+      case "declined":
+        return `declined the task from ${other(e)}`;
+      case "refused": {
+        const [by, why] = (e.subject ?? "").split(":");
+        const where = e.folderId ? ` in ${f}` : "";
+        if (why === "paused") return `was refused${where}: ${by === "fleet" ? "its fleet" : "the agent"} is paused`;
+        return `was refused ${plural(e.count, why === "writes" ? "write" : "read")}${where}: over the budget of ${by === "fleet" ? "its fleet" : "the agent"} for the day`;
+      }
+      case "request":
+        return "opened a request about a person's data";
+      case "searched":
+        return `searched ${f} for a data request (${plural(e.count, "memory", "memories")} served)`;
+      case "exported":
+        return `answered a request to see data: ${plural(e.count, "memory", "memories")} handed over, with a receipt`;
+      case "erased":
+        return `answered a request to delete data: ${plural(e.count, "memory", "memories")} deleted, with a receipt`;
+      case "cleared":
+        return `deleted ${plural(e.count, "handed-over task")} that named erased memories`;
+      case "withdrawn":
+        return "withdrew a data request";
+      case "forgot":
+        return "deleted the name kept with a data request";
       default:
         return "did something in the organisation";
     }
@@ -918,6 +959,21 @@ function ReadLog({ org, titles }: { org: orgs.OrgView; titles: Map<string, strin
             ))}
           </select>
         </div>
+        {org.fleets.length ? (
+          <div className="field">
+            <label className="field-label" htmlFor={`org-log-fleet-${org.id}`}>
+              Fleet
+            </label>
+            <select id={`org-log-fleet-${org.id}`} className="select select-small" value={fleet} onChange={(e) => setFleet(e.target.value)}>
+              <option value="">Any or none</option>
+              {org.fleets.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
         <label className="check org-log-reads">
           <input type="checkbox" checked={readsOnly} onChange={(e) => setReadsOnly(e.target.checked)} /> Reads only
         </label>
@@ -936,7 +992,7 @@ function ReadLog({ org, titles }: { org: orgs.OrgView; titles: Map<string, strin
                 </p>
                 <p className="list-row-meta">
                   {formatDateTime(e.at)}
-                  {read ? "" : ", a change, not a read"}
+                  {read ? "" : e.step === "refused" ? ", nothing was served" : ", not a read"}
                 </p>
                 {check && !("state" in check) ? (
                   <p className="small org-log-check" data-testid="org-log-check">

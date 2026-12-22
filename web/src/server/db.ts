@@ -483,6 +483,80 @@ CREATE TABLE IF NOT EXISTS org_log (
 CREATE INDEX IF NOT EXISTS org_log_by_org ON org_log (org_id, at);
 CREATE INDEX IF NOT EXISTS org_log_by_member ON org_log (org_id, member_id, at);
 CREATE INDEX IF NOT EXISTS org_log_unsealed ON org_log (sealed, hour);
+-- Agent fleets. meta is the fleet's name under the organisation key; agents and
+-- folders are lists of ids, all fleets together under one tag made with that
+-- key (orgs.fleets_tag). budget is the most the fleet may do in a day.
+CREATE TABLE IF NOT EXISTS org_fleets (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  meta TEXT NOT NULL,
+  agents TEXT NOT NULL,
+  folders TEXT NOT NULL,
+  budget TEXT NOT NULL,
+  paused_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS org_fleets_by_org ON org_fleets (org_id, created_at);
+-- What the owner or an admin set for one agent, and whether it is paused, by
+-- them or by the member it belongs to. Kept by app, so an agent taken out and
+-- added again comes back to the same budget, the same count and the same pause.
+CREATE TABLE IF NOT EXISTS org_agent_controls (
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  app_id TEXT NOT NULL,
+  -- Null: the budget every agent of the organisation has (orgs.agent_budget).
+  budget TEXT,
+  paused_by_manager TEXT,
+  paused_by_owner TEXT,
+  PRIMARY KEY (org_id, app_id)
+);
+-- What an agent or a fleet was served and wrote on one day (UTC), counted in the
+-- same transaction as the serving. scope is agent:<app id> or fleet:<fleet id>.
+CREATE TABLE IF NOT EXISTS org_usage (
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  reads INTEGER NOT NULL DEFAULT 0,
+  writes INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (org_id, day, scope)
+);
+-- Tasks one agent hands to another: a signed statement of ids and a box sealed
+-- to the receiver. The row stays after the answer, so an id is never used twice.
+CREATE TABLE IF NOT EXISTS org_handoffs (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  fleet_id TEXT NOT NULL,
+  from_id TEXT NOT NULL,
+  to_id TEXT NOT NULL,
+  statement TEXT NOT NULL,
+  signing_key TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  sealed TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('waiting', 'accepted', 'declined')),
+  created_at TEXT NOT NULL,
+  received_at TEXT,
+  answered_at TEXT
+);
+CREATE INDEX IF NOT EXISTS org_handoffs_by_org ON org_handoffs (org_id, created_at);
+CREATE INDEX IF NOT EXISTS org_handoffs_to ON org_handoffs (to_id, state);
+-- Requests to see or delete a person's data. names holds the person, and after
+-- the answer the names in the receipt, sealed to each of the owner and admins.
+-- searched is what the node served each of them to search, by member and folder.
+CREATE TABLE IF NOT EXISTS org_requests (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('see', 'delete')),
+  state TEXT NOT NULL CHECK (state IN ('open', 'done', 'withdrawn')),
+  opened_by TEXT NOT NULL,
+  names TEXT NOT NULL,
+  searched TEXT NOT NULL,
+  opened_at TEXT NOT NULL,
+  closed_at TEXT,
+  receipt TEXT,
+  signature TEXT,
+  log_id TEXT
+);
+CREATE INDEX IF NOT EXISTS org_requests_by_org ON org_requests (org_id, opened_at);
 
 -- Proof of a real life: the vault's Ed25519 public key for presence
 -- statements, and certificates the owner chose to publish by link.
@@ -1526,6 +1600,13 @@ export function openDb(file: string): Db {
   // old signature stays checkable after the key is changed or SigilSeal moves to another contract.
   addColumn(db, "seals", "pq_public_key", "TEXT");
   addColumn(db, "seals", "pq_message", "TEXT");
+  // Agent fleets: the tag over all fleets, the budget of every agent without one of its own, the key an agent signs
+  // handoffs with (kept from the first one), and the fleet a line of the read log is about.
+  addColumn(db, "orgs", "fleets_tag", "TEXT");
+  addColumn(db, "orgs", "agent_budget", "TEXT");
+  addColumn(db, "org_members", "sign_key", "TEXT");
+  addColumn(db, "org_log", "fleet_id", "TEXT");
+  db.exec("CREATE INDEX IF NOT EXISTS org_log_by_fleet ON org_log (org_id, fleet_id, at) WHERE fleet_id IS NOT NULL;");
   db.exec("CREATE INDEX IF NOT EXISTS memories_to_delete ON memories (delete_after) WHERE delete_after IS NOT NULL;");
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
   // Fresh planner statistics for the tables that changed since the last start.

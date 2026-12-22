@@ -9,7 +9,7 @@ import { DocumentChecker } from "@/components/live/DocumentChecker";
 
 export const metadata: Metadata = {
   title: "Verify",
-  description: "Check a Sigil seal, a read-log entry, a life certificate, a proof of a fact (zero-knowledge proofs included), a proof of sealed history, a shared privacy score, a sealed agreement, a sealed reputation, an identity statement, a knowledge pack or a receipt of an AI self: in your browser, or with a few lines of your own code.",
+  description: "Check a Sigil seal, a read-log entry, a life certificate, a proof of a fact (zero-knowledge proofs included), a proof of sealed history, a shared privacy score, a sealed agreement, a sealed reputation, an identity statement, a knowledge pack, a receipt of an AI self or an organisation's receipt for a data request: in your browser, or with a few lines of your own code.",
 };
 
 const rules = `leaf  = SHA-256( 0x00 || data )
@@ -169,6 +169,11 @@ export default function VerifyPage() {
                 <li>
                   <strong>A receipt of the AI self.</strong> Something the self did on its own within its owner&apos;s limits, signed by the self&apos;s key. Its fingerprint
                   is in the seal of the hour it was made, and the root is compared with the one this site published.
+                </li>
+                <li>
+                  <strong>A receipt for a data request.</strong> What an organisation on Sigil did when a person asked to see or delete their data: how many memories,
+                  which folders were searched and which were not. Signed by the vault that answered, with its line in the hour&apos;s seal. It shows what the node carried
+                  out, not what the organisation keeps somewhere else, and the organisation chose its own name.
                 </li>
               </ol>
               <p className="muted">

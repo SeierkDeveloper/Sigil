@@ -3,7 +3,8 @@
 // while the node keeps answering), opens the copy, checks that it is whole and
 // readable, and keeps the last seven nights. The copies hold exactly what the
 // database holds: vaults are encrypted on their owners' devices, so a copy is
-// ciphertext too. They sit on the same disk as the database, so they guard
+// ciphertext too. When an organisation deletes a person's data on request, it is
+// deleted from the copies as well (orgrequests.ts). They sit on the same disk as the database, so they guard
 // against a damaged file or a bad update, not against losing the disk.
 
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
@@ -103,6 +104,35 @@ export function snapshotStatus(dataFile: string): { day: string; bytes: number; 
   if (dataFile === ":memory:") return null;
   const newest = listSnapshots(snapshotDir(dataFile))[0];
   return newest ? { day: newest.day, bytes: newest.bytes, ok: true } : null;
+}
+
+/** The file a database lives in, or null for one in memory. */
+export function databaseFile(db: Db): string | null {
+  const main = (db.prepare("PRAGMA database_list").all() as { name: string; file: string }[]).find((x) => x.name === "main");
+  return main?.file || null;
+}
+
+/**
+ * Removes memories of an organisation, and the text of the tasks that named
+ * them, from every nightly copy, so a deletion a person asked for reaches the
+ * copies too. A copy may hold a memory under an older folder key; it goes by
+ * its id all the same. Freed pages are overwritten with zeros. Throws when a
+ * copy cannot be cleaned.
+ */
+export function eraseInSnapshots(dataFile: string, memoryIds: string[], handoffIds: string[]): void {
+  for (const s of listSnapshots(snapshotDir(dataFile))) {
+    const copy = new DatabaseSync(s.file);
+    try {
+      copy.exec("PRAGMA secure_delete = ON; PRAGMA journal_mode = DELETE;");
+      const has = (table: string) => !!copy.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+      copy.exec("BEGIN IMMEDIATE");
+      if (has("org_memories")) for (const id of memoryIds) copy.prepare("DELETE FROM org_memories WHERE id = ?").run(id);
+      if (has("org_handoffs")) for (const id of handoffIds) copy.prepare("UPDATE org_handoffs SET sealed = '' WHERE id = ?").run(id);
+      copy.exec("COMMIT");
+    } finally {
+      copy.close();
+    }
+  }
 }
 
 /** Tests start from a clean state. */

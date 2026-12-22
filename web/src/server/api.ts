@@ -27,7 +27,9 @@ import {
   isSpaceKind,
   isSpaceRole,
   isOrgAccess,
+  isOrgBudget,
   isOrgRole,
+  type OrgBudget,
   type OrgFolderAccess,
   type OrgRole,
   BUNDLE_FORMAT,
@@ -238,6 +240,8 @@ import { captureByToken, captureInto, captureText, captureVaultKey, createCaptur
 import { askInSession, book, closeSession, ownerSessions, publicOffer, saveOffer, sessionQuestionStatus, sessionStatus } from "./sessions";
 import { addHeir, leaveSpace, removeHeir, setSpaceProofTag, spaceProofTag } from "./spaces";
 import { acceptOrg, agentOrgs, changeOrg, createOrg, createOrgFolder, deleteOrg, deleteOrgFolder, deleteOrgMemories, inviteOrgMember, leaveOrg, orgFolderIndex, orgLogList, orgLogProof, orgRead, putOrgMemories, vaultOrgs } from "./orgs";
+import { agentHandoffs, answerOrgHandoff, openOrgHandoffFor, orgHandoffs, pauseOrgAgent, pauseOrgFleet, sendOrgHandoff, setOrgBudget } from "./orgfleets";
+import { answerOrgRequest, forgetOrgRequest, openOrgRequest, orgRequests, searchOrgFolder, withdrawOrgRequest } from "./orgrequests";
 import { immuneRounds } from "./immune";
 import { telegramRoutes } from "./telegram/routes";
 import { frozenAt, notifyAgent } from "./telegram/features";
@@ -419,7 +423,20 @@ const orgChangeShape = z.object({
       access: z.array(z.object({ folderId: id, accessTag: hexTag })).max(40),
     })
     .nullable(),
+  fleets: z
+    .object({
+      was: hexTag.nullable(),
+      tag: hexTag,
+      list: z.array(z.object({ id, meta: envelope(1024).optional(), agents: z.array(id).max(100), folders: z.array(id).max(40) })).max(20),
+    })
+    .nullable()
+    .optional(),
 });
+const orgBudgetShape = z.custom<OrgBudget>(isOrgBudget, "Expected whole numbers of reads and writes a day, or no limit");
+const orgScopeShape = z.union([z.object({ kind: z.literal("agents") }).strict(), z.object({ kind: z.literal("agent"), id }).strict(), z.object({ kind: z.literal("fleet"), id }).strict()]);
+const orgHandoffShape = z.object({ statement: z.string().min(2).max(16 * 1024), signingKey: signKey, signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/, "Expected a signature"), sealed: sealed(160 * 1024) });
+/** Something about a request, sealed to each of the owner and admins. */
+const orgNamesShape = z.array(z.object({ memberId: id, sealed: sealed(64 * 1024) })).min(1).max(100);
 const requesterShape = z.union([id, z.literal("self")]);
 const publicItemShape = z.object({ id, title: z.string().max(300), body: z.string().max(20_000), tags: z.array(z.string().max(48)).max(32), editedAt: isoTime });
 const wallShape = z.object({ question: z.string().max(2000), answer: z.string().max(4000), sources: z.array(z.object({ id, title: z.string().max(300) })).max(12) });
@@ -1950,7 +1967,9 @@ route("GET", "orgs/:id/log", (ctx, [orgId]) => {
   const q = ctx.url.searchParams;
   const member = q.get("member");
   if (member !== null && !/^[A-Za-z0-9_-]{8,64}$/.test(member)) throw new HttpError(400, "Invalid member id.", "invalid");
-  const out = orgLogList(ctx.db, userId, orgId, { member, reads: q.get("reads") === "1", before: q.get("before"), limit: Number(q.get("limit")) || 200 });
+  const fleet = q.get("fleet");
+  if (fleet !== null && !/^[A-Za-z0-9_-]{8,64}$/.test(fleet)) throw new HttpError(400, "Invalid fleet id.", "invalid");
+  const out = orgLogList(ctx.db, userId, orgId, { member, fleet, reads: q.get("reads") === "1", before: q.get("before"), limit: Number(q.get("limit")) || 200 });
   return json({ periodSeconds: serverConfig.sealSeconds, mode: anchorStatus().mode, ...out }, 200, { "cache-control": "no-store" });
 });
 
@@ -1958,6 +1977,74 @@ route("GET", "orgs/:id/log/:eid/proof", (ctx, [orgId, entryId]) => {
   const userId = userOf(ctx);
   sealPending(ctx.db);
   return json(orgLogProof(ctx.db, userId, orgId, entryId), 200, { "cache-control": "no-store" });
+});
+
+// Budgets and pauses. Set by the owner and admins (a member pauses their own agents); no agent route reaches them.
+route("PUT", "orgs/:id/budgets", async (ctx, [orgId]) => {
+  const userId = userOf(ctx);
+  const body = parse(z.object({ scope: orgScopeShape, budget: orgBudgetShape.nullable() }), await readJson(ctx.req, 4 * KB));
+  setOrgBudget(ctx.db, userId, orgId, body.scope, body.budget);
+  return json({ ok: true });
+});
+
+const pauseShape = z.object({ paused: z.boolean() });
+
+route("POST", "orgs/:id/agents/:mid/pause", async (ctx, [orgId, memberId]) => {
+  const userId = userOf(ctx);
+  pauseOrgAgent(ctx.db, userId, orgId, memberId, parse(pauseShape, await readJson(ctx.req, 4 * KB)).paused);
+  return json({ ok: true });
+});
+
+route("POST", "orgs/:id/fleets/:fid/pause", async (ctx, [orgId, fleetId]) => {
+  const userId = userOf(ctx);
+  pauseOrgFleet(ctx.db, userId, orgId, fleetId, parse(pauseShape, await readJson(ctx.req, 4 * KB)).paused);
+  return json({ ok: true });
+});
+
+route("GET", "orgs/:id/handoffs", (ctx, [orgId]) => json({ handoffs: orgHandoffs(ctx.db, userOf(ctx), orgId) }, 200, { "cache-control": "no-store" }));
+
+// The sealed task, to the member whose agent received it. A line in the read log.
+route("POST", "orgs/:id/handoffs/:hid/open", (ctx, [orgId, handoffId]) => json(openOrgHandoffFor(ctx.db, userOf(ctx), orgId, handoffId), 200, { "cache-control": "no-store" }));
+
+// Requests to see or delete a person's data: for the owner and admins only. The node never learns the name.
+route("GET", "orgs/:id/requests", (ctx, [orgId]) => json({ origin: serverConfig.origin || siteOrigin(ctx.req), requests: orgRequests(ctx.db, userOf(ctx), orgId) }, 200, { "cache-control": "no-store" }));
+
+route("POST", "orgs/:id/requests", async (ctx, [orgId]) => {
+  const userId = userOf(ctx);
+  rateLimit(`org-request:${userId}`, 120, 3_600_000);
+  openOrgRequest(ctx.db, userId, orgId, parse(z.object({ id, kind: z.enum(["see", "delete"]), names: orgNamesShape }), await readJson(ctx.req, 1 * MB)));
+  return json({ ok: true }, 201);
+});
+
+route("POST", "orgs/:id/requests/:rid/search", async (ctx, [orgId, requestId]) => {
+  const userId = userOf(ctx);
+  const body = parse(z.object({ folderId: id }), await readJson(ctx.req, 4 * KB));
+  return json(searchOrgFolder(ctx.db, userId, orgId, requestId, body.folderId), 200, { "cache-control": "no-store" });
+});
+
+// The signed answer: carried out once and whole, or not at all.
+route("POST", "orgs/:id/requests/:rid/answer", async (ctx, [orgId, requestId]) => {
+  const userId = userOf(ctx);
+  const body = parse(
+    z.object({
+      body: z.string().min(2).max(64 * 1024),
+      signature: edSignature,
+      items: z.array(z.object({ folderId: id, id, hash: sha256Shape })).max(5000),
+      names: orgNamesShape,
+    }),
+    await readJson(ctx.req, 8 * MB),
+  );
+  return json(answerOrgRequest(ctx.db, userId, orgId, requestId, body, serverConfig.origin || siteOrigin(ctx.req)), 200, { "cache-control": "no-store" });
+});
+
+route("POST", "orgs/:id/requests/:rid/withdraw", (ctx, [orgId, requestId]) => {
+  withdrawOrgRequest(ctx.db, userOf(ctx), orgId, requestId);
+  return json({ ok: true });
+});
+
+route("POST", "orgs/:id/requests/:rid/forget", (ctx, [orgId, requestId]) => {
+  forgetOrgRequest(ctx.db, userOf(ctx), orgId, requestId);
+  return json({ ok: true });
 });
 
 // An agent in an organisation, through its app key. What it may open is set per folder; every listing and every memory served is in the organisation's read log and in its owner's.
@@ -1992,6 +2079,26 @@ route("POST", "connector/v1/orgs/:id/folders/:fid/forget", async (ctx, [orgId, f
   assertTool(ctx.db, auth, "forget");
   const body = parse(z.object({ ids: z.array(id).min(1).max(50) }), await readJson(ctx.req, 16 * KB));
   return json({ appId: auth.appId, deleted: deleteOrgMemories(ctx.db, { kind: "agent", auth }, orgId, folderId, body.ids) });
+});
+
+// Tasks between agents of one fleet: a signed statement of ids and a box only the receiver opens.
+route("GET", "connector/v1/orgs/:id/handoffs", (ctx, [orgId]) => {
+  const auth = appOf(ctx);
+  assertTool(ctx.db, auth, "handoff");
+  return json({ appId: auth.appId, ...agentHandoffs(ctx.db, auth, orgId) }, 200, { "cache-control": "no-store" });
+});
+
+route("POST", "connector/v1/orgs/:id/handoffs", async (ctx, [orgId]) => {
+  const auth = appOf(ctx);
+  assertTool(ctx.db, auth, "handoff");
+  return json({ appId: auth.appId, id: sendOrgHandoff(ctx.db, auth, orgId, parse(orgHandoffShape, await readJson(ctx.req, 256 * KB))) }, 201);
+});
+
+route("POST", "connector/v1/orgs/:id/handoffs/:hid/answer", async (ctx, [orgId, handoffId]) => {
+  const auth = appOf(ctx);
+  assertTool(ctx.db, auth, "handoff");
+  answerOrgHandoff(ctx.db, auth, orgId, handoffId, parse(z.object({ answer: z.enum(["accepted", "declined"]) }), await readJson(ctx.req, 4 * KB)).answer);
+  return json({ appId: auth.appId, ok: true });
 });
 
 // ---- protected folders: the owner's yes for each read

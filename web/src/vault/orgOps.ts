@@ -17,16 +17,20 @@ import {
   encryptMemory,
   fromHex32,
   isOrgAccess,
+  encryptOrgFleetMeta,
   newOrgFolder,
+  NO_ORG_BUDGET,
   openAppSecret,
+  openOrgFleetMeta,
   openOrgFolder,
   openOrgFolderKey,
   openOrgKey,
   openOrgLabel,
   openOrgMeta,
-  orgAccessFor,
+  orgAccessIn,
   orgAccessTag,
   orgChangePlan,
+  orgFleetsTag,
   orgKeyHolders,
   orgLogLeaf,
   orgManages,
@@ -40,6 +44,7 @@ import {
   sealOrgLabel,
   untrustedOrgMembers,
   verifyOrgAccessTag,
+  verifyOrgFleetsTag,
   verifyProof,
   type BoxKeyPair,
   type Memory,
@@ -47,6 +52,8 @@ import {
   type MemoryHead,
   type OpenFolder,
   type OrgAccess,
+  type OrgBudget,
+  type OrgFleetShape,
   type OrgFolderAccess,
   type OrgLogStep,
   type OrgMember,
@@ -59,12 +66,34 @@ import type { AppView, Unlocked, VaultData } from "./ops";
 
 // ---------------------------------------------------------------- what the server sends
 
+/** What was counted today, UTC. */
+export interface OrgUsed {
+  reads: number;
+  writes: number;
+}
+
+/** An agent's own budget, its count of today and its pauses: for the owner and admins every agent, for a member their own. */
+export interface OrgAgentState {
+  memberId: string;
+  /** Null: the budget every agent has. */
+  budget: OrgBudget | null;
+  used: OrgUsed;
+  pausedByManager: string | null;
+  pausedByOwner: string | null;
+}
+
 export interface ServerOrg {
   id: string;
   meta: string;
   epoch: number;
   createdAt: string;
   me: { id: string; role: OrgRole; sealedKey: string; acceptedAt: string | null };
+  /** The tag made with the organisation key over every fleet at once. Null while there never was one. */
+  fleetsTag: string | null;
+  fleets: { id: string; meta: string; agents: string[]; folders: string[]; budget?: OrgBudget; used?: OrgUsed; pausedAt?: string | null }[];
+  /** What an agent without a budget of its own may do in a day. */
+  agentBudget: OrgBudget;
+  agents: OrgAgentState[];
   members: { id: string; kind: "vault" | "agent"; appId: string | null; publicKey: string; role: OrgRole; owner: string | null; tag: string; label: string; acceptedAt: string | null; gone: boolean }[];
   former: { id: string; kind: "vault" | "agent"; label: string; owner: string | null; removedAt: string }[];
   folders: { id: string; meta: string; epoch: number; access: OrgFolderAccess; accessTag: string; mine: OrgAccess; sealedKey: string | null; count: number; rekeyDue: string | null; createdAt: string }[];
@@ -99,6 +128,14 @@ export interface OrgFolderView {
   ruleTrusted: boolean;
 }
 
+export interface OrgFleetView extends OrgFleetShape {
+  name: string;
+  /** Known to the owner and admins, and to a member with an agent in the fleet. */
+  budget: OrgBudget | null;
+  used: OrgUsed | null;
+  pausedAt: string | null;
+}
+
 export interface OrgView {
   id: string;
   epoch: number;
@@ -112,6 +149,12 @@ export interface OrgView {
   /** People and agents who were removed or left: named so the read log stays readable. */
   former: { id: string; kind: "vault" | "agent"; label: string; owner: string | null; removedAt: string }[];
   folders: OrgFolderView[];
+  fleets: OrgFleetView[];
+  fleetsTag: string | null;
+  /** False when the fleets do not carry the tag made with the organisation key. */
+  fleetsTrusted: boolean;
+  agentBudget: OrgBudget;
+  agents: OrgAgentState[];
   /** Members whose tag does not check out. */
   untrusted: string[];
 }
@@ -152,23 +195,33 @@ export async function openOrgs(box: BoxKeyPair | null, server: ServerOrg[]): Pro
       const ruleTrusted = raw ? await verifyOrgAccessTag(raw, o.id, f.id, f.access, f.accessTag) : false;
       folders.push({ id: f.id, name: folder?.name ?? "A folder that would not open", epoch: f.epoch, access: f.access, mine: f.mine, count: f.count, rekeyDue: f.rekeyDue, folder, ruleTrusted });
     }
-    orgs.push({ id: o.id, epoch: o.epoch, name: meta.name, about: meta.about, createdAt: o.createdAt, raw, me: o.me, members, former, folders, untrusted });
+    const serverFleets = o.fleets ?? [];
+    const fleets: OrgFleetView[] = [];
+    for (const f of serverFleets) {
+      const name = raw ? await openOrgFleetMeta(raw, f.id, f.meta).catch(() => "A fleet that would not open") : "A fleet that would not open";
+      fleets.push({ id: f.id, name, agents: f.agents, folders: f.folders, budget: f.budget ?? null, used: f.used ?? null, pausedAt: f.pausedAt ?? null });
+    }
+    // An invitation shows no fleet yet, so there is nothing to check.
+    const fleetsTrusted = !o.me.acceptedAt || (raw ? await verifyOrgFleetsTag(raw, o.id, serverFleets, o.fleetsTag ?? null) : false);
+    orgs.push({ id: o.id, epoch: o.epoch, name: meta.name, about: meta.about, createdAt: o.createdAt, raw, me: o.me, members, former, folders, fleets, fleetsTag: o.fleetsTag ?? null, fleetsTrusted, agentBudget: o.agentBudget ?? NO_ORG_BUDGET, agents: o.agents ?? [], untrusted });
   }
   return { orgs, unreadable };
 }
 
-export function shapeOf(org: Pick<OrgView, "members" | "folders">): OrgShape {
+export function shapeOf(org: Pick<OrgView, "members" | "folders" | "fleets">): OrgShape {
   return {
     members: org.members.map((m) => ({ id: m.id, kind: m.kind, publicKey: m.publicKey, role: m.role, owner: m.owner })),
     folders: org.folders.map((f) => ({ id: f.id, access: f.access })),
+    fleets: org.fleets.map((f) => ({ id: f.id, agents: f.agents, folders: f.folders })),
   };
 }
 
-/** The organisation key, once every member and every folder rule checks out against it. Nothing is sealed otherwise. */
-function needTrusted(org: OrgView): Uint8Array {
+/** The organisation key, once every member, every folder rule and the fleets check out against it. Nothing is sealed otherwise. */
+export function needTrusted(org: OrgView): Uint8Array {
   if (!org.raw) throw new Error("This organisation did not open with your vault key.");
   if (org.untrusted.length) throw new Error("Some members of this organisation do not carry a tag made with its key. Nothing is sealed until the owner or an admin removes them.");
   if (org.folders.some((f) => !f.ruleTrusted)) throw new Error("A folder's rule does not carry a tag made with the organisation's key. Nothing is sealed until an owner or admin sets that rule again.");
+  if (!org.fleetsTrusted) throw new Error("The fleets of this organisation do not carry a tag made with its key. Nothing is sealed while that is so.");
   return org.raw;
 }
 
@@ -263,6 +316,25 @@ export interface OrgChangeInput {
   access?: { folderId: string; access: OrgFolderAccess }[];
   /** Folders to give a new key although nobody lost them here (after someone left on their own). */
   rekey?: string[];
+  /** Every fleet as it is to be. Left out when no fleet changes. */
+  fleets?: { id: string; name: string; agents: string[]; folders: string[] }[];
+}
+
+/** The organisation after a change, on paper: who would be in it, with which rules and fleets. */
+function shapeAfter(org: OrgView, input: OrgChangeInput, remove: Set<string>): OrgShape {
+  const now = shapeOf(org);
+  return {
+    members: now.members.filter((m) => !remove.has(m.id)).map((m) => ({ ...m, role: input.roles?.find((r) => r.id === m.id)?.role ?? m.role })),
+    folders: now.folders.map((f) => ({ ...f, access: input.access?.find((a) => a.folderId === f.id)?.access ?? f.access })),
+    fleets: input.fleets?.map((f) => ({ id: f.id, agents: f.agents, folders: f.folders })) ?? now.fleets,
+  };
+}
+
+/** The fleets without the agents and folders that are gone or are about to go. */
+function liveFleets(org: OrgView, list: { id: string; name: string; agents: string[]; folders: string[] }[], remove: Set<string>) {
+  const agents = new Set(org.members.filter((m) => m.kind === "agent" && !remove.has(m.id)).map((m) => m.id));
+  const folders = new Set(org.folders.map((f) => f.id));
+  return list.map((f) => ({ id: f.id, name: f.name, agents: f.agents.filter((id) => agents.has(id)), folders: f.folders.filter((id) => folders.has(id)) }));
 }
 
 export interface OrgChangeResult {
@@ -285,9 +357,9 @@ export async function change(api: Api, org: OrgView, input: OrgChangeInput): Pro
   const roles = input.roles ?? [];
   const access = input.access ?? [];
   const before = shapeOf(org);
+  const after = shapeAfter(org, input, remove);
   const stay = org.members.filter((m) => !remove.has(m.id)).map((m) => ({ ...m, role: roles.find((r) => r.id === m.id)?.role ?? m.role }));
   const nextFolders = org.folders.map((f) => ({ ...f, access: access.find((a) => a.folderId === f.id)?.access ?? f.access }));
-  const after: OrgShape = { members: stay.map((m) => ({ id: m.id, kind: m.kind, publicKey: m.publicKey, role: m.role, owner: m.owner })), folders: nextFolders.map((f) => ({ id: f.id, access: f.access })) };
   const plan = orgChangePlan(before, after);
   const rotate = [...new Set([...plan.rotate, ...(input.rekey ?? [])])];
   const member = (id: string) => stay.find((m) => m.id === id)!;
@@ -312,6 +384,7 @@ export async function change(api: Api, org: OrgView, input: OrgChangeInput): Pro
 
   // A removal, or a re-key after someone left, gives the organisation key a new value: names, tags and rules are made again under it.
   const rekeyOrg = plan.rekeyOrg || (input.rekey ?? []).length > 0;
+  const fleets = liveFleets(org, input.fleets ?? org.fleets, remove);
   const orgKey = rekeyOrg
     ? await rotateOrg(
         org.id,
@@ -323,6 +396,14 @@ export async function change(api: Api, org: OrgView, input: OrgChangeInput): Pro
       )
     : null;
   const tagKey = orgKey?.raw ?? raw;
+  // The fleets go along when one changes, and whenever the organisation key does: their names and their tag are made under it.
+  const sendFleets = input.fleets || (orgKey && org.fleetsTag !== null);
+  const fleetList = [];
+  if (sendFleets) for (const f of fleets) {
+    // Under the same key a name that stays is not sent again, so the read log names only the fleets that changed.
+    const same = !orgKey && org.fleets.some((x) => x.id === f.id && x.name === f.name);
+    fleetList.push({ id: f.id, ...(same ? {} : { meta: await encryptOrgFleetMeta(tagKey, f.id, f.name) }), agents: f.agents, folders: f.folders });
+  }
   await api.post(`orgs/${org.id}/change`, {
     remove: [...remove],
     roles: await Promise.all(roles.map(async (r) => ({ id: r.id, role: r.role, tag: await orgMemberTag(tagKey, org.id, { ...member(r.id), role: r.role }) }))),
@@ -330,6 +411,7 @@ export async function change(api: Api, org: OrgView, input: OrgChangeInput): Pro
     folders,
     keys,
     org: orgKey ? { epoch: orgKey.epoch, meta: orgKey.meta, members: orgKey.members, former: orgKey.former, access: orgKey.access } : null,
+    fleets: sendFleets ? { was: org.fleetsTag, tag: await orgFleetsTag(tagKey, org.id, fleets), list: fleetList } : null,
   });
   return { rekeyed: rotate.map((id) => org.folders.find((f) => f.id === id)!.name), memories };
 }
@@ -338,12 +420,7 @@ export async function change(api: Api, org: OrgView, input: OrgChangeInput): Pro
 export function changePreview(org: OrgView, input: OrgChangeInput): string[] {
   const remove = new Set(input.remove ?? []);
   for (const m of org.members) if (m.kind === "agent" && m.owner && remove.has(m.owner)) remove.add(m.id);
-  const before = shapeOf(org);
-  const after: OrgShape = {
-    members: before.members.filter((m) => !remove.has(m.id)).map((m) => ({ ...m, role: input.roles?.find((r) => r.id === m.id)?.role ?? m.role })),
-    folders: before.folders.map((f) => ({ ...f, access: input.access?.find((a) => a.folderId === f.id)?.access ?? f.access })),
-  };
-  return orgChangePlan(before, after).rotate.map((id) => org.folders.find((f) => f.id === id)!.name);
+  return orgChangePlan(shapeOf(org), shapeAfter(org, input, remove)).rotate.map((id) => org.folders.find((f) => f.id === id)!.name);
 }
 
 // ---------------------------------------------------------------- memories: every listing and every opening is a logged read
@@ -394,6 +471,8 @@ export interface OrgLogEntry {
   leaf: string;
   hour: number;
   sealed: boolean;
+  /** The fleet the agent was in, or the one the line is about. */
+  fleetId: string | null;
 }
 
 export interface OrgLog {
@@ -404,9 +483,10 @@ export interface OrgLog {
   all: boolean;
 }
 
-export async function loadLog(api: Api, orgId: string, q: { member?: string | null; reads?: boolean } = {}): Promise<OrgLog> {
+export async function loadLog(api: Api, orgId: string, q: { member?: string | null; fleet?: string | null; reads?: boolean } = {}): Promise<OrgLog> {
   const params = new URLSearchParams();
   if (q.member) params.set("member", q.member);
+  if (q.fleet) params.set("fleet", q.fleet);
   if (q.reads) params.set("reads", "1");
   const qs = params.toString();
   return api.get<OrgLog>(`orgs/${orgId}/log${qs ? `?${qs}` : ""}`);
@@ -439,5 +519,5 @@ export function manages(org: OrgView): boolean {
 
 /** What a member may do in a folder, as the organisation stands on this device. */
 export function accessOf(org: OrgView, folder: OrgFolderView, member: OrgMemberView): OrgAccess {
-  return orgAccessFor(folder.access, member, shapeOf(org).members);
+  return orgAccessIn(shapeOf(org), folder.id, member);
 }

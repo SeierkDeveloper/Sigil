@@ -248,6 +248,10 @@ export function LogTab() {
       if (m?.[1] === "wrote") return `Wrote ${plural(e.count, "memory", "memories")} to ${name}`;
       if (m?.[1] === "deleted") return `Deleted ${plural(e.count, "memory", "memories")} from ${name}`;
       if (m?.[1] === "joined") return `Was added to ${name} as an agent`;
+      if (m?.[1] === "handoff") return `Handed a task to another agent of ${name}${e.count ? `, with ${plural(e.count, "memory", "memories")}` : ""}`;
+      if (m?.[1] === "received") return `Was given a task in ${name}`;
+      if (m?.[1] === "accepted" || m?.[1] === "declined") return `${m[1] === "accepted" ? "Accepted" : "Declined"} a task in ${name}`;
+      if (m?.[1] === "refused") return `Was refused by ${name}: over a budget, or paused`;
       return `Used ${name}`;
     }
     if (e.kind === "space") {

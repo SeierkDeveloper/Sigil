@@ -1,8 +1,8 @@
 "use client";
 
 // Checks, in this browser, the signed documents a vault can hand out: a proof
-// of a fact, a sealed agreement, a sealed reputation, an identity statement, a knowledge pack or a
-// receipt of the AI self. Each is recognised by its format line. Nothing about
+// of a fact, a sealed agreement, a sealed reputation, an identity statement, a knowledge pack, a
+// receipt of the AI self or an organisation's receipt for a data request. Each is recognised by its format line. Nothing about
 // it is sent anywhere, except the hours whose published roots are looked up, a
 // receipt's fingerprint when its proof is asked for, and its self key when the
 // identity statement behind it is read. A zero-knowledge proof is checked by
@@ -13,10 +13,15 @@
 import { useEffect, useState } from "react";
 import {
   AGREEMENT_FORMAT,
+  checkDataReceipt,
   checkReceipt,
+  DATA_RECEIPT_FORMAT,
+  dataFileHash,
+  describeDataReceipt,
   DISCLOSURE_FORMAT,
   IDENTITY_FORMAT,
   PACK_FORMAT,
+  parseDataReceipt,
   parseReceipt,
   RECEIPT_FORMAT,
   parseAgreement,
@@ -30,6 +35,8 @@ import {
   verifyDisclosure,
   verifyIdentityStatement,
   verifyPack,
+  verifyProof,
+  fromHex32,
   type CertificateCheck,
   type ProofRequestInfo,
 } from "@sigil/core";
@@ -53,6 +60,8 @@ interface Outcome {
   request?: ProofRequestInfo | null;
   /** For a proof of sealed history: it shows the hours it rests on, not a value. */
   history?: boolean;
+  /** For a data receipt: the folders it covers, those it does not, and the hash of the file that came with it. */
+  coverage?: { searched: string[]; notSearched: string[]; file: string | null };
 }
 
 type State = { kind: "idle" } | { kind: "loading"; progress?: ZkProgress | null } | { kind: "error"; reason: string } | { kind: "done"; outcome: Outcome; chain: boolean };
@@ -133,6 +142,57 @@ async function checkReceiptDocument(text: string, chain: ChainInfo | null, perio
     kind: "done",
     chain: !!chain,
     outcome: { ok: checks.every((c) => c.ok), kind: `A receipt of the AI self: ${RECEIPT_KIND[body.kind] ?? "an action"}`, headline: `${body.what}. Under: ${body.limit || "no limit named"}.`, attestedBy, checks, seals: true },
+  };
+}
+
+/**
+ * An organisation's receipt for a request to see or delete a person's data: its
+ * signature, its names, the line of the read log it rests on, and the proof
+ * that this line is in a root the site published. The site is asked for the
+ * proof by the line's fingerprint, which says nothing about whom it concerns.
+ */
+async function checkDataReceiptDocument(text: string, chain: ChainInfo | null, period: number): Promise<State> {
+  const receipt = parseDataReceipt(text);
+  const { body, line } = receipt;
+  const r = checkDataReceipt(receipt);
+  const checks: CertificateCheck[] = r.checks.map((c) => ({ ...c }));
+  if (body.origin !== window.location.origin) {
+    checks.push({ name: "published", ok: false, detail: `This receipt was made on ${body.origin}. Check it on that site to find its seal.` });
+  } else {
+    const res = await fetch(`/api/seals/${encodeURIComponent(String(line.hour))}/proof?leaf=${r.leaf}`, { cache: "no-store" });
+    if (!res.ok) {
+      checks.push({ name: "seal", ok: false, detail: "Its line is not in a seal of this site. Seals are made once an hour is over: if the receipt is new, try again after the hour." });
+    } else {
+      const p = (await res.json()) as { hour: number; root: string; proof: string[] };
+      const inSeal = p.hour === line.hour && verifyProof(fromHex32(p.root), fromHex32(r.leaf), p.proof.map(fromHex32));
+      const published = (await siteRoots()([line.hour])).get(line.hour);
+      const match = inSeal && !!published && published.toLowerCase() === p.root.toLowerCase();
+      const hour = new Date(line.hour * period * 1000).toISOString().slice(0, 16).replace("T", " ");
+      checks.push({ name: "seal", ok: match, detail: match ? `The line is in the seal this site published for the hour from ${hour} UTC, counted again in your browser.` : "The line does not lead to the seal this site published for that hour." });
+      if (chain && match) {
+        const onChain = (await chainRoots(chain)([line.hour])).get(line.hour);
+        checks.push({ name: "chain", ok: !!onChain && onChain.toLowerCase() === p.root.toLowerCase(), detail: onChain ? "The root matches SigilSeal on chain." : "That hour is not on chain yet." });
+      }
+    }
+  }
+  const said = describeDataReceipt(receipt);
+  const see = body.kind === "see";
+  return {
+    kind: "done",
+    chain: !!chain,
+    outcome: {
+      ok: checks.every((c) => c.ok),
+      kind: see ? "A receipt for a request to see data" : "A receipt for a request to delete data",
+      headline: `${said.headline}. Asked on ${when(body.openedAt)}, answered on ${when(line.at)}.`,
+      attestedBy: `The vault of ${receipt.details.by || "the member who answered"}, who gave the organisation its name themselves, and the node of ${body.origin}, which carried it out and sealed the line.`,
+      checks,
+      seals: true,
+      coverage: {
+        searched: said.searched,
+        notSearched: said.notSearched,
+        file: body.file,
+      },
+    },
   };
 }
 
@@ -237,6 +297,7 @@ export async function checkDocument(text: string, onProgress?: (p: ZkProgress) =
       const r = verifyIdentityStatement(s);
       return { kind: "done", chain: !!chain, outcome: { ok: r.ok, kind: "An identity statement", headline: `${s.body.name}, self key ${s.body.selfKey}`, attestedBy: "The owner's vault key and the self's own key, together.", checks: r.checks, seals: false } };
     }
+    if (format === DATA_RECEIPT_FORMAT) return await checkDataReceiptDocument(text, chain, period);
     if (format === RECEIPT_FORMAT) return await checkReceiptDocument(text, chain, period);
     if (format === PACK_FORMAT) {
       const p = parsePack(text);
@@ -251,6 +312,53 @@ export async function checkDocument(text: string, onProgress?: (p: ZkProgress) =
 
 function when(iso: string): string {
   return new Date(iso).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+}
+
+/** What a data receipt covers, and a check of the file that came with it: its hash, counted here. */
+function Coverage({ coverage }: { coverage: NonNullable<Outcome["coverage"]> }) {
+  const [match, setMatch] = useState<boolean | null>(null);
+  return (
+    <>
+      <dl className="prove-parts document-parts" data-testid="document-coverage">
+        <div>
+          <dt>Folders searched</dt>
+          {coverage.searched.map((x) => (
+            <dd key={x}>{x}</dd>
+          ))}
+          {coverage.searched.length ? null : <dd>None</dd>}
+        </div>
+        <div>
+          <dt>Not covered</dt>
+          {coverage.notSearched.map((x) => (
+            <dd key={x}>The folder {x}</dd>
+          ))}
+          <dd>Pictures, the vaults of members and agents themselves, and anything read or copied before</dd>
+        </div>
+      </dl>
+      {coverage.file ? (
+        <div className="field">
+          <label className="field-label" htmlFor="doc-data-file">
+            The file that came with it
+          </label>
+          <input
+            id="doc-data-file"
+            className="input"
+            type="file"
+            accept="text/html,.html"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (f) setMatch(dataFileHash(new Uint8Array(await f.arrayBuffer())) === coverage.file);
+            }}
+          />
+          {match === null ? null : (
+            <p className="small" role="status" data-testid="document-file-check">
+              {match ? "This is the file the receipt was made for, unchanged." : "This is not the file the receipt was made for, or it was changed."}
+            </p>
+          )}
+        </div>
+      ) : null}
+    </>
+  );
 }
 
 export function DocumentChecker() {
@@ -381,6 +489,7 @@ export function DocumentChecker() {
               </div>
             </dl>
           ) : null}
+          {state.outcome.coverage ? <Coverage coverage={state.outcome.coverage} /> : null}
           <ul className="proof-steps certificate-checks">
             {state.outcome.checks.map((c, i) => (
               <li key={`${c.name}-${i}`} data-ok={c.ok ? "true" : "false"}>

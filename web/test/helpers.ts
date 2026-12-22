@@ -21,10 +21,10 @@ export interface Browser {
   fetcher: Fetcher;
 }
 
-/** A node of its own: a private database, reached at the origin given (no server listens there; requests go straight into the router). */
-export function harness(origin = ORIGIN): Harness {
+/** A node of its own: a private database, in memory unless a file is named, reached at the origin given (no server listens there; requests go straight into the router). */
+export function harness(origin = ORIGIN, file = ":memory:"): Harness {
   resetRateLimits();
-  const db = openDb(":memory:");
+  const db = openDb(file);
   const sent: string[] = [];
 
   const raw: Harness["raw"] = async (method, path, init = {}) => {

@@ -14,13 +14,14 @@
 
 import {
   isOrgAccess,
+  MAX_ORG_FLEETS,
   MAX_ORG_FOLDER_MEMORIES,
   MAX_ORG_FOLDERS,
   MAX_ORG_MEMBERS,
   ORG_PERSON_ROLES,
   ORG_READ_STEPS,
   ORGS_PER_VAULT,
-  orgAccessFor,
+  orgAccessIn,
   orgChangePlan,
   orgKeyHolders,
   orgLogLeaf,
@@ -28,6 +29,7 @@ import {
   randomBytes,
   randomId,
   toHex,
+  NO_ORG_BUDGET,
   type OrgAccess,
   type OrgFolderAccess,
   type OrgLogStep,
@@ -41,6 +43,7 @@ import { HttpError, hourOf, logRead, type AppAuth } from "./store";
 import { getBoxKey, userByBoxKey } from "./inbox";
 import { agentOf } from "./agents";
 import { getSeal, proofForLeaf } from "./seal";
+import { agentBudget, agentScope, controlsOf, fleetScope, fleetsOf, fleetWith, refusing, spend, stoppedBy, usedToday, type FleetRow, type Refused } from "./orgbudget";
 
 type Row = Record<string, unknown>;
 const now = () => new Date().toISOString();
@@ -48,7 +51,7 @@ const str = (v: unknown) => (v == null ? null : String(v));
 
 export type OrgActor = { kind: "vault"; userId: string } | { kind: "agent"; auth: AppAuth };
 
-interface MemberRow extends OrgMember {
+export interface MemberRow extends OrgMember {
   orgId: string;
   userId: string | null;
   appId: string | null;
@@ -101,20 +104,22 @@ function toFolder(r: Row): FolderRow {
   };
 }
 
-function orgRow(db: Db, orgId: string): Row {
+export function orgRow(db: Db, orgId: string): Row {
   const r = db.prepare("SELECT * FROM orgs WHERE id = ?").get(orgId) as Row | undefined;
   if (!r) throw new HttpError(404, "That organisation was not found.", "no_org");
   return r;
 }
 
-const activeMembers = (db: Db, orgId: string) => (db.prepare("SELECT * FROM org_members WHERE org_id = ? AND removed_at IS NULL ORDER BY created_at, id").all(orgId) as Row[]).map(toMember);
+export const activeMembers = (db: Db, orgId: string) => (db.prepare("SELECT * FROM org_members WHERE org_id = ? AND removed_at IS NULL ORDER BY created_at, id").all(orgId) as Row[]).map(toMember);
 const formerMembers = (db: Db, orgId: string) => (db.prepare("SELECT * FROM org_members WHERE org_id = ? AND removed_at IS NOT NULL ORDER BY removed_at, created_at, id").all(orgId) as Row[]).map(toMember);
-const folders = (db: Db, orgId: string) => (db.prepare("SELECT * FROM org_folders WHERE org_id = ? ORDER BY created_at, id").all(orgId) as Row[]).map(toFolder);
+export const folders = (db: Db, orgId: string) => (db.prepare("SELECT * FROM org_folders WHERE org_id = ? ORDER BY created_at, id").all(orgId) as Row[]).map(toFolder);
 
-function shapeOf(members: MemberRow[], list: FolderRow[]): OrgShape {
+/** Members, folder rules and fleets as they decide who may open what. A folder or agent that is gone counts for nothing in a fleet that still names it. */
+export function shapeOf(members: MemberRow[], list: FolderRow[], fleets: Pick<FleetRow, "id" | "agents" | "folders">[]): OrgShape {
   return {
     members: members.map((m) => ({ id: m.id, kind: m.kind, publicKey: m.publicKey, role: m.role, owner: m.owner })),
     folders: list.map((f) => ({ id: f.id, access: f.access })),
+    fleets: fleets.map((f) => ({ id: f.id, agents: f.agents, folders: f.folders })),
   };
 }
 
@@ -127,7 +132,7 @@ function memberFor(db: Db, orgId: string, actor: OrgActor): MemberRow | null {
 }
 
 /** The actor as an accepted member of the organisation, or a 403. */
-function need(db: Db, orgId: string, actor: OrgActor): MemberRow {
+export function need(db: Db, orgId: string, actor: OrgActor): MemberRow {
   orgRow(db, orgId);
   const m = memberFor(db, orgId, actor);
   if (!m) throw new HttpError(403, "You are not a member of this organisation.", "not_member");
@@ -135,14 +140,14 @@ function need(db: Db, orgId: string, actor: OrgActor): MemberRow {
   return m;
 }
 
-function needManager(db: Db, orgId: string, userId: string): MemberRow {
+export function needManager(db: Db, orgId: string, userId: string): MemberRow {
   const m = need(db, orgId, { kind: "vault", userId });
   if (!orgManages(m.role)) throw new HttpError(403, "Only the owner or an admin of this organisation may do that.", "role");
   return m;
 }
 
-const stale = () => new HttpError(409, "The organisation changed while this was being sealed. Reload and try again.", "stale");
-const sameSet = (a: string[], b: string[]) => a.length === b.length && new Set(a).size === a.length && a.every((x) => b.includes(x));
+export const stale = () => new HttpError(409, "The organisation changed while this was being sealed. Reload and try again.", "stale");
+export const sameSet = (a: string[], b: string[]) => a.length === b.length && new Set(a).size === a.length && a.every((x) => b.includes(x));
 
 // ---------------------------------------------------------------- the read log
 
@@ -151,8 +156,17 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && new Set(a
  * with every vault's own read log (seal.ts), so it is anchored the same way.
  * What an agent does is written to its owner's own read log as well.
  */
-function log(db: Db, orgId: string, me: Pick<MemberRow, "id" | "kind">, step: OrgLogStep, more: { folderId?: string | null; subject?: string | null; count?: number } = {}, actor?: OrgActor): void {
+export function log(
+  db: Db,
+  orgId: string,
+  me: Pick<MemberRow, "id" | "kind">,
+  step: OrgLogStep,
+  more: { folderId?: string | null; subject?: string | null; count?: number; fleetId?: string | null } = {},
+  actor?: OrgActor,
+): OrgLogEntry {
   const at = new Date();
+  // What an agent does is a line about its fleet too, as the fleet stood at that moment.
+  const fleetId = more.fleetId ?? (me.kind === "agent" ? (fleetWith(db, orgId, me.id)?.id ?? null) : null);
   const entry = {
     id: randomId(),
     orgId,
@@ -164,8 +178,11 @@ function log(db: Db, orgId: string, me: Pick<MemberRow, "id" | "kind">, step: Or
     count: more.count ?? 1,
     at: at.toISOString(),
     salt: toHex(randomBytes(32)),
+    fleetId,
   };
-  db.prepare("INSERT INTO org_log (id, org_id, member_id, actor, step, folder_id, subject, count, at, salt, leaf, hour) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+  const leaf = orgLogLeaf(entry);
+  const hour = hourOf(at.getTime());
+  db.prepare("INSERT INTO org_log (id, org_id, member_id, actor, step, folder_id, subject, count, at, salt, leaf, hour, fleet_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
     entry.id,
     orgId,
     entry.memberId,
@@ -176,10 +193,20 @@ function log(db: Db, orgId: string, me: Pick<MemberRow, "id" | "kind">, step: Or
     entry.count,
     entry.at,
     entry.salt,
-    orgLogLeaf(entry),
-    hourOf(at.getTime()),
+    leaf,
+    hour,
+    fleetId,
   );
   if (actor?.kind === "agent") logRead(db, actor.auth, "space", `org-${step}-${orgId}`, entry.count, at);
+  return { ...entry, leaf, hour, sealed: false };
+}
+
+/** The line for something a budget or a pause refused: whose it was, what for, and how much was asked. */
+export function logRefused(db: Db, orgId: string, actor: OrgActor, folderId: string | null): (r: Refused) => void {
+  return (r) => {
+    const me = memberFor(db, orgId, actor);
+    if (me) log(db, orgId, me, "refused", { folderId, subject: `${r.by}:${r.why}`, count: r.asked }, actor);
+  };
 }
 
 // ---------------------------------------------------------------- making one, inviting, accepting, leaving
@@ -251,7 +278,7 @@ export function inviteOrgMember(db: Db, userId: string, orgId: string, m: NewOrg
     }
     // The keys that came with the invitation are exactly the folders the new member may read: no more, no fewer.
     const list = folders(db, orgId);
-    const shape = shapeOf([...members, { ...me, id: m.id, kind: m.kind, publicKey: m.publicKey, role: m.role, owner }], list);
+    const shape = shapeOf([...members, { ...me, id: m.id, kind: m.kind, publicKey: m.publicKey, role: m.role, owner }], list, fleetsOf(db, orgId));
     const may = list.filter((f) => orgKeyHolders(shape, f.id).includes(m.id)).map((f) => f.id);
     if (!sameSet(m.folderKeys.map((k) => k.folderId), may)) throw stale();
     const ins = db.prepare("INSERT INTO org_folder_keys (folder_id, member_id, sealed_key) VALUES (?, ?, ?)");
@@ -297,6 +324,10 @@ export function leaveOrg(db: Db, userId: string, orgId: string, agentMemberId: s
     if (agentMemberId) {
       const agent = members.find((m) => m.id === agentMemberId && m.kind === "agent" && m.owner === me.id);
       if (!agent) throw new HttpError(404, "That agent of yours was not found in this organisation.", "no_agent");
+      // Taken out and added again it would be outside the fleet, with the folders and budget of an agent that never was in one.
+      if (!orgManages(me.role) && fleetWith(db, orgId, agent.id)) {
+        throw new HttpError(403, "This agent is in a fleet. The owner or an admin takes it out of the fleet first. You can pause it, or revoke its key under Agents, at any time.", "in_fleet");
+      }
       dropMembers(db, [agent.id], at);
       log(db, orgId, me, "left", { subject: agent.id });
       return;
@@ -333,7 +364,7 @@ export function createOrgFolder(db: Db, userId: string, orgId: string, f: NewOrg
     const list = folders(db, orgId);
     if (list.length >= MAX_ORG_FOLDERS) throw new HttpError(400, `An organisation has up to ${MAX_ORG_FOLDERS} folders.`);
     const at = now();
-    const shape = shapeOf(activeMembers(db, orgId), [...list, { id: f.id, meta: f.meta, epoch: 1, access: f.access, accessTag: f.accessTag, rekeyDue: null, createdAt: at }]);
+    const shape = shapeOf(activeMembers(db, orgId), [...list, { id: f.id, meta: f.meta, epoch: 1, access: f.access, accessTag: f.accessTag, rekeyDue: null, createdAt: at }], fleetsOf(db, orgId));
     if (!sameSet(f.keys.map((k) => k.memberId), orgKeyHolders(shape, f.id))) throw stale();
     db.prepare("INSERT INTO org_folders (id, org_id, meta, epoch, access, access_tag, created_by, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)").run(f.id, orgId, f.meta, JSON.stringify(f.access), f.accessTag, me.id, at, at);
     const ins = db.prepare("INSERT INTO org_folder_keys (folder_id, member_id, sealed_key) VALUES (?, ?, ?)");
@@ -370,6 +401,17 @@ export interface OrgChange {
     members: { id: string; sealedKey: string; tag: string; label: string }[];
     former: { id: string; label: string }[];
     access: { folderId: string; accessTag: string }[];
+  } | null;
+  /**
+   * Every fleet as it is to be, under one new tag. Left out when the fleets stay
+   * as they are; required with a new organisation key while there are any.
+   */
+  fleets?: {
+    /** The tag of the fleets this was made from. If it is no longer theirs, someone else changed them. */
+    was: string | null;
+    tag: string;
+    /** meta may be left out for a fleet whose name stays under the same organisation key. */
+    list: { id: string; meta?: string; agents: string[]; folders: string[] }[];
   } | null;
 }
 
@@ -412,10 +454,27 @@ export function changeOrg(db: Db, userId: string, orgId: string, c: OrgChange): 
       if (!isOrgAccess(a.access)) throw new HttpError(400, "That is not a folder rule.", "invalid");
     }
 
-    const before = shapeOf(members, list);
+    const fleetsNow = fleetsOf(db, orgId);
+    const fleetIds = new Set(fleetsNow.map((f) => f.id));
+    if (c.fleets) {
+      const next = c.fleets.list;
+      if (c.fleets.was !== str(org.fleets_tag)) throw stale();
+      if (next.length > MAX_ORG_FLEETS) throw new HttpError(400, `An organisation has up to ${MAX_ORG_FLEETS} fleets.`, "invalid");
+      const placed = next.flatMap((f) => f.agents);
+      if (new Set(next.map((f) => f.id)).size !== next.length || next.some((f) => new Set(f.folders).size !== f.folders.length)) throw new HttpError(400, "A fleet or a folder is named twice.", "invalid");
+      if (new Set(placed).size !== placed.length) throw new HttpError(400, "An agent is in one fleet at most.", "invalid");
+      if (placed.some((id) => byId.get(id)?.kind !== "agent" || c.remove.includes(id))) throw new HttpError(400, "A fleet is made of agents of this organisation.", "invalid");
+      if (next.some((f) => f.folders.some((id) => !list.some((x) => x.id === id)))) throw new HttpError(404, "That folder was not found.", "no_folder");
+      for (const f of next) {
+        if (!f.meta && (c.org || !fleetIds.has(f.id))) throw stale();
+        if (!fleetIds.has(f.id) && db.prepare("SELECT 1 FROM org_fleets WHERE id = ?").get(f.id)) throw new HttpError(409, "A fleet with this id already exists.");
+      }
+    } else if (c.org && (fleetsNow.length || org.fleets_tag != null)) throw stale();
+
+    const before = shapeOf(members, list, fleetsNow);
     const stay = members.filter((m) => !c.remove.includes(m.id)).map((m) => ({ ...m, role: c.roles.find((r) => r.id === m.id)?.role ?? m.role }));
     const nextFolders = list.map((f) => ({ ...f, access: c.access.find((a) => a.folderId === f.id)?.access ?? f.access }));
-    const after = shapeOf(stay, nextFolders);
+    const after = shapeOf(stay, nextFolders, c.fleets?.list ?? fleetsNow);
     const plan = orgChangePlan(before, after);
 
     // Folders somebody lost come with a new key. An owner or admin may give any other folder a new key too.
@@ -471,6 +530,29 @@ export function changeOrg(db: Db, userId: string, orgId: string, c: OrgChange): 
       for (const a of c.org.access) tag.run(a.accessTag, a.folderId, orgId);
     }
 
+    const changedFleets: string[] = [];
+    const goneFleets: string[] = [];
+    if (c.fleets) {
+      const next = c.fleets.list;
+      for (const f of fleetsNow) {
+        if (next.some((x) => x.id === f.id)) continue;
+        db.prepare("DELETE FROM org_fleets WHERE id = ?").run(f.id);
+        goneFleets.push(f.id);
+      }
+      for (const f of next) {
+        const was = fleetsNow.find((x) => x.id === f.id);
+        if (!was) {
+          db.prepare("INSERT INTO org_fleets (id, org_id, meta, agents, folders, budget, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(f.id, orgId, f.meta!, JSON.stringify(f.agents), JSON.stringify(f.folders), JSON.stringify(NO_ORG_BUDGET), at, at);
+          changedFleets.push(f.id);
+          continue;
+        }
+        db.prepare("UPDATE org_fleets SET meta = ?, agents = ?, folders = ?, updated_at = ? WHERE id = ? AND org_id = ?").run(f.meta ?? was.meta, JSON.stringify(f.agents), JSON.stringify(f.folders), at, f.id, orgId);
+        // A name encrypted again under a new organisation key is not a change of the fleet; a new name under the same key is.
+        if (!sameSet(was.agents, f.agents) || !sameSet(was.folders, f.folders) || (f.meta && !c.org && f.meta !== was.meta)) changedFleets.push(f.id);
+      }
+      db.prepare("UPDATE orgs SET fleets_tag = ?, updated_at = ? WHERE id = ?").run(c.fleets.tag, at, orgId);
+    }
+
     // The result is checked once more as it stands in the database: a key row for exactly the members who may read each folder.
     const held = db.prepare("SELECT member_id FROM org_folder_keys WHERE folder_id = ?");
     for (const f of nextFolders) {
@@ -480,26 +562,29 @@ export function changeOrg(db: Db, userId: string, orgId: string, c: OrgChange): 
     for (const id of c.remove) log(db, orgId, me, "removed", { subject: id });
     for (const r of c.roles) log(db, orgId, me, "role", { subject: r.id });
     for (const a of c.access) log(db, orgId, me, "access", { folderId: a.folderId });
+    for (const id of goneFleets) log(db, orgId, me, "fleet-deleted", { fleetId: id });
+    for (const id of changedFleets) log(db, orgId, me, "fleet", { fleetId: id, count: c.fleets!.list.find((f) => f.id === id)!.agents.length });
     for (const f of c.folders) log(db, orgId, me, "rekeyed", { folderId: f.id, count: f.memories.length });
   });
 }
 
 // ---------------------------------------------------------------- memories: writing, listing, reading
 
-function accessIn(db: Db, orgId: string, folderId: string, me: MemberRow): { folder: FolderRow; access: OrgAccess } {
+export function accessIn(db: Db, orgId: string, folderId: string, me: MemberRow): { folder: FolderRow; access: OrgAccess } {
   const r = db.prepare("SELECT * FROM org_folders WHERE id = ? AND org_id = ?").get(folderId, orgId) as Row | undefined;
   // A folder the member may not read looks the same as one that does not exist.
   const folder = r ? toFolder(r) : null;
-  const access = folder ? orgAccessFor(folder.access, me, activeMembers(db, orgId)) : "none";
+  const access = folder ? orgAccessIn(shapeOf(activeMembers(db, orgId), [folder], fleetsOf(db, orgId)), folder.id, me) : "none";
   if (!folder || access === "none") throw new HttpError(403, "Your role does not open this folder.", "role");
   return { folder, access };
 }
 
 /** A member whose role may write adds or changes memories, encrypted on their device with the folder key. */
 export function putOrgMemories(db: Db, actor: OrgActor, orgId: string, folderId: string, memories: StoredMemory[]): number {
-  return tx(db, () => {
+  return refusing(db, () => {
     const me = need(db, orgId, actor);
     if (accessIn(db, orgId, folderId, me).access !== "write") throw new HttpError(403, "Your role reads this folder but does not write to it.", "role");
+    spend(db, orgId, me, "writes", memories.length);
     const n = db.prepare("SELECT COUNT(*) AS n FROM org_memories WHERE folder_id = ?").get(folderId) as Row;
     const elsewhere = db.prepare("SELECT folder_id FROM org_memories WHERE id = ?");
     const upsert = db.prepare(`INSERT INTO org_memories (id, org_id, folder_id, head, body, size, author, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -516,34 +601,38 @@ export function putOrgMemories(db: Db, actor: OrgActor, orgId: string, folderId:
     if (Number(n.n) + added > MAX_ORG_FOLDER_MEMORIES) throw new HttpError(400, `A folder of an organisation holds up to ${MAX_ORG_FOLDER_MEMORIES} memories.`);
     log(db, orgId, me, "wrote", { folderId, count: memories.length, subject: memories.length === 1 ? memories[0].id : null }, actor);
     return memories.length;
-  });
+  }, logRefused(db, orgId, actor, folderId));
 }
 
 export function deleteOrgMemories(db: Db, actor: OrgActor, orgId: string, folderId: string, ids: string[]): number {
-  return tx(db, () => {
+  return refusing(db, () => {
     const me = need(db, orgId, actor);
     if (accessIn(db, orgId, folderId, me).access !== "write") throw new HttpError(403, "Your role reads this folder but does not write to it.", "role");
     const del = db.prepare("DELETE FROM org_memories WHERE id = ? AND folder_id = ?");
     let n = 0;
     for (const id of ids) n += Number(del.run(id, folderId).changes);
+    // Counted by what was really there. Past the budget, the whole deletion is rolled back.
+    spend(db, orgId, me, "writes", n);
     if (n) log(db, orgId, me, "deleted", { folderId, count: n, subject: ids.length === 1 ? ids[0] : null }, actor);
     return n;
-  });
+  }, logRefused(db, orgId, actor, folderId));
 }
 
 /**
  * The titles of a folder: the head of every memory, as ciphertext under the
  * folder key. Serving them is a read, and is written to the organisation's
- * read log before they leave.
+ * read log before they leave. For an agent a listing is one read of its
+ * budget, however many titles it holds.
  */
 export function orgFolderIndex(db: Db, actor: OrgActor, orgId: string, folderId: string) {
-  return tx(db, () => {
+  return refusing(db, () => {
     const me = need(db, orgId, actor);
     accessIn(db, orgId, folderId, me);
+    spend(db, orgId, me, "reads", 1);
     const rows = db.prepare("SELECT id, head, author, updated_at FROM org_memories WHERE folder_id = ? ORDER BY updated_at DESC, id").all(folderId) as Row[];
     log(db, orgId, me, "index", { folderId, count: rows.length }, actor);
     return rows.map((r) => ({ id: String(r.id), folderId, head: String(r.head), author: str(r.author), updatedAt: String(r.updated_at) }));
-  });
+  }, logRefused(db, orgId, actor, folderId));
 }
 
 /**
@@ -552,7 +641,7 @@ export function orgFolderIndex(db: Db, actor: OrgActor, orgId: string, folderId:
  * admin fetching a whole folder to give it a new key is one entry of its own.
  */
 export function orgRead(db: Db, actor: OrgActor, orgId: string, folderId: string, ids: string[] | null, purpose: "read" | "rekey" = "read") {
-  return tx(db, () => {
+  return refusing(db, () => {
     const me = need(db, orgId, actor);
     accessIn(db, orgId, folderId, me);
     if (purpose === "rekey") {
@@ -573,8 +662,10 @@ export function orgRead(db: Db, actor: OrgActor, orgId: string, folderId: string
       found.push({ id: String(r.id), folderId, head: String(r.head), body: String(r.body) });
       log(db, orgId, me, "read", { folderId, subject: id }, actor);
     }
+    // One read for each memory about to be served, all of them or none. A paused agent is refused even when nothing was found.
+    spend(db, orgId, me, "reads", found.length);
     return { found, missing };
-  });
+  }, logRefused(db, orgId, actor, folderId));
 }
 
 // ---------------------------------------------------------------- what a member sees
@@ -584,8 +675,13 @@ function orgView(db: Db, orgId: string, me: MemberRow) {
   const members = activeMembers(db, orgId);
   const accepted = me.acceptedAt != null;
   const manages = accepted && me.kind === "vault" && orgManages(me.role);
-  const list = accepted ? folders(db, orgId) : [];
-  const shape = shapeOf(members, list);
+  const fleets = accepted ? fleetsOf(db, orgId) : [];
+  // A paused agent is told that it is, and given no folder and no key of one.
+  const stopped = me.kind === "agent" ? stoppedBy(db, orgId, me) : null;
+  const list = accepted && !stopped ? folders(db, orgId) : [];
+  const shape = shapeOf(members, list, fleets);
+  // Budgets, counts and pauses are shown to the owner and admins, and to a member or an agent for their own agents and the fleets those are in.
+  const mine = (m: MemberRow) => manages || m.id === me.id || (me.kind === "vault" && m.owner === me.id);
   const myKey = db.prepare("SELECT sealed_key FROM org_folder_keys WHERE folder_id = ? AND member_id = ?");
   const count = db.prepare("SELECT COUNT(*) AS n FROM org_memories WHERE folder_id = ?");
   return {
@@ -593,7 +689,24 @@ function orgView(db: Db, orgId: string, me: MemberRow) {
     meta: String(o.meta),
     epoch: Number(o.epoch),
     createdAt: String(o.created_at),
-    me: { id: me.id, role: me.role, sealedKey: me.sealedKey, acceptedAt: me.acceptedAt },
+    me: { id: me.id, role: me.role, sealedKey: me.sealedKey, acceptedAt: me.acceptedAt, stopped },
+    fleetsTag: accepted ? str(o.fleets_tag) : null,
+    fleets: fleets.map((f) => ({
+      id: f.id,
+      meta: f.meta,
+      agents: f.agents,
+      folders: f.folders,
+      ...(members.some((m) => m.kind === "agent" && f.agents.includes(m.id) && mine(m)) || manages ? { budget: f.budget, used: usedToday(db, orgId, fleetScope(f.id)), pausedAt: f.pausedAt } : {}),
+    })),
+    agentBudget: accepted ? agentBudget(db, orgId) : NO_ORG_BUDGET,
+    agents: accepted
+      ? members
+          .filter((m) => m.kind === "agent" && mine(m))
+          .map((m) => {
+            const c = controlsOf(db, orgId, m.appId);
+            return { memberId: m.id, budget: c.budget, used: usedToday(db, orgId, agentScope(m.appId ?? m.id)), pausedByManager: c.pausedByManager, pausedByOwner: c.pausedByOwner };
+          })
+      : [],
     members: members.map((m) => ({
       id: m.id,
       kind: m.kind,
@@ -611,7 +724,7 @@ function orgView(db: Db, orgId: string, me: MemberRow) {
     former: accepted ? formerMembers(db, orgId).map((m) => ({ id: m.id, kind: m.kind, label: m.label, owner: m.owner, removedAt: m.removedAt! })) : [],
     // A member is shown only the folders its role may read. An owner or admin sees them all.
     folders: list.flatMap((f) => {
-      const access = orgAccessFor(f.access, me, shape.members);
+      const access = orgAccessIn(shape, f.id, me);
       if (access === "none") return [];
       const key = myKey.get(f.id, me.id) as Row | undefined;
       return [
@@ -659,9 +772,11 @@ export interface OrgLogEntry {
   leaf: string;
   hour: number;
   sealed: boolean;
+  /** The fleet the agent was in, or the one the step is about. */
+  fleetId: string | null;
 }
 
-function toEntry(r: Row): OrgLogEntry {
+export function toEntry(r: Row): OrgLogEntry {
   return {
     id: String(r.id),
     memberId: String(r.member_id),
@@ -675,6 +790,7 @@ function toEntry(r: Row): OrgLogEntry {
     leaf: String(r.leaf),
     hour: Number(r.hour),
     sealed: Number(r.sealed) === 1,
+    fleetId: str(r.fleet_id),
   };
 }
 
@@ -687,21 +803,27 @@ function visibleTo(db: Db, orgId: string, me: MemberRow): string[] | null {
 
 /**
  * The organisation's read log, newest first. An owner or admin sees every
- * entry and may narrow it to one member; anyone else sees what they and their
+ * entry and may narrow it to one member or one fleet; anyone else sees what they and their
  * own agents did.
  */
-export function orgLogList(db: Db, userId: string, orgId: string, q: { member?: string | null; reads?: boolean; before?: string | null; limit?: number } = {}): { entries: OrgLogEntry[]; all: boolean } {
+export function orgLogList(db: Db, userId: string, orgId: string, q: { member?: string | null; fleet?: string | null; reads?: boolean; before?: string | null; limit?: number } = {}): { entries: OrgLogEntry[]; all: boolean } {
   const me = need(db, orgId, { kind: "vault", userId });
   const mine = visibleTo(db, orgId, me);
   if (q.member && mine && !mine.includes(q.member)) throw new HttpError(403, "Only the owner or an admin sees what other members read.", "role");
   const where = ["org_id = ?"];
   const params: (string | number)[] = [orgId];
   if (q.member) {
-    where.push("member_id = ?");
-    params.push(q.member);
+    // For an agent, the budgets and pauses that were set on it belong to its trail as well.
+    const about = `agent:${q.member}`;
+    where.push(mine ? "member_id = ?" : "(member_id = ? OR substr(subject, 1, ?) = ?)");
+    params.push(q.member, ...(mine ? [] : [about.length, about]));
   } else if (mine) {
     where.push(`member_id IN (${mine.map(() => "?").join(", ")})`);
     params.push(...mine);
+  }
+  if (q.fleet) {
+    where.push("fleet_id = ?");
+    params.push(q.fleet);
   }
   if (q.reads) where.push(`step IN (${ORG_READ_STEPS.map((s) => `'${s}'`).join(", ")})`);
   if (q.before) {
