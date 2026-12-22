@@ -51,12 +51,12 @@
     "sigil-memory": "^0.5.0"
   },
   "devDependencies": {
-    "@mastra/core": "^1.88.0",
+    "@mastra/core": "^1.91.0",
     "@sigil/core": "*",
     "@sigil/sdk": "*",
-    "ai": "^7.1.3",
+    "ai": "^7.1.15",
     "typescript": "^5.9.3",
-    "vitest": "^5.1.1",
+    "vitest": "^5.1.2",
     "zod": "^4.6.7"
   },
   "peerDependencies": {

@@ -8,12 +8,12 @@
     "screenshots": "node --experimental-strip-types screenshots.ts"
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "@playwright/test": "^1.65.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@playwright/test": "^1.66.1",
     "@sigil/core": "*",
-    "@types/node": "^26.6.6",
-    "fflate": "^0.8.3",
+    "@types/node": "^26.6.12",
+    "fflate": "^0.8.4",
     "typescript": "^5.9.3",
-    "viem": "^2.58.1"
+    "viem": "^2.58.14"
   }
 }
