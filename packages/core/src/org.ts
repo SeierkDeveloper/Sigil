@@ -24,6 +24,7 @@
 //   reader     read-only: reads a folder if the folder allows readers to.
 //   agent      an agent of one member's vault. Reads or writes a folder as the
 //              folder allows agents to, and never more than its own vault may.
+//              An agent in a fleet (orgfleet.ts) keeps to the fleet's folders.
 //
 // Each member entry carries a tag, a MAC under a key derived from the
 // organisation key over the member's id, kind, public key, role and (for an
@@ -130,16 +131,38 @@ export function orgAccessFor(access: OrgFolderAccess, member: OrgMember, members
   return lower(access.agent, orgAccessFor(access, owner, members));
 }
 
+/** A fleet as it decides who holds which key: its agents by member id, and the folders they share. */
+export interface OrgFleetShape {
+  id: string;
+  agents: string[];
+  folders: string[];
+}
+
 export interface OrgShape {
   members: OrgMember[];
   folders: { id: string; access: OrgFolderAccess }[];
+  /** An agent is in one fleet at most. Left out when there are none. */
+  fleets?: readonly OrgFleetShape[];
+}
+
+/**
+ * What one member may do in one folder of an organisation: the folder's rule,
+ * and for an agent in a fleet only where the folder is one the fleet shares.
+ * A fleet narrows what its agents may open and never widens it.
+ */
+export function orgAccessIn(shape: OrgShape, folderId: string, member: OrgMember): OrgAccess {
+  const f = shape.folders.find((x) => x.id === folderId);
+  if (!f) return "none";
+  if (member.kind === "agent") {
+    const fleet = shape.fleets?.find((x) => x.agents.includes(member.id));
+    if (fleet && !fleet.folders.includes(folderId)) return "none";
+  }
+  return orgAccessFor(f.access, member, shape.members);
 }
 
 /** The members who hold a folder's key: everyone who may at least read it. */
 export function orgKeyHolders(shape: OrgShape, folderId: string): string[] {
-  const f = shape.folders.find((x) => x.id === folderId);
-  if (!f) return [];
-  return shape.members.filter((m) => orgAccessFor(f.access, m, shape.members) !== "none").map((m) => m.id);
+  return shape.members.filter((m) => orgAccessIn(shape, folderId, m) !== "none").map((m) => m.id);
 }
 
 export interface OrgChangePlan {
@@ -253,6 +276,37 @@ export async function verifyOrgAccessTag(raw: Uint8Array, orgId: string, folderI
   return equalBytes(utf8(await orgAccessTag(raw, orgId, folderId, access)), utf8(tag));
 }
 
+/** All fleets of an organisation as one line of text: what their tag is made over. Ids are sorted, so the order they are kept in says nothing. */
+export function orgFleetsText(fleets: readonly OrgFleetShape[]): string {
+  return [...fleets]
+    .sort((a, b) => (a.id < b.id ? -1 : 1))
+    .map((f) => `${f.id}=${[...f.agents].sort().join(",")}/${[...f.folders].sort().join(",")}`)
+    .join(";");
+}
+
+/** One tag over every fleet at once, so a fleet left out is noticed like one that was changed. */
+export async function orgFleetsTag(raw: Uint8Array, orgId: string, fleets: readonly OrgFleetShape[]): Promise<string> {
+  const key = await hkdf(raw, "sigil:org:fleets-tag");
+  return toHex(hmac(sha256, key, utf8(`sigil-org-fleets:v1:${orgId}:${orgFleetsText(fleets)}`)));
+}
+
+/** An organisation that never had a fleet has no tag. One that has fleets, or had them, does. */
+export async function verifyOrgFleetsTag(raw: Uint8Array, orgId: string, fleets: readonly OrgFleetShape[], tag: string | null): Promise<boolean> {
+  if (tag === null) return fleets.length === 0;
+  if (!HEX_TAG.test(tag)) return false;
+  return equalBytes(utf8(await orgFleetsTag(raw, orgId, fleets)), utf8(tag));
+}
+
+/** A fleet's name under the organisation key, like the members' names. */
+export async function encryptOrgFleetMeta(raw: Uint8Array, fleetId: string, name: string): Promise<string> {
+  return encryptJson(await importKey(raw), { name: name.trim().slice(0, 80) || "Fleet" }, AAD.orgFleetMeta(fleetId));
+}
+
+export async function openOrgFleetMeta(raw: Uint8Array, fleetId: string, envelope: string): Promise<string> {
+  const v = await decryptJson<{ name: string }>(await importKey(raw), envelope, AAD.orgFleetMeta(fleetId));
+  return String(v.name ?? "Fleet").slice(0, 80);
+}
+
 export interface SealedOrgMember {
   id: string;
   sealedKey: string;
@@ -363,7 +417,8 @@ export interface OrgRotation {
 /**
  * Gives the organisation a new key after someone was removed: its name, every
  * member's name and tag, every folder rule's tag, all made again, and the key
- * sealed to each member who stays.
+ * sealed to each member who stays. The fleets' names and tag are made under the
+ * new key too, with what changes about them (encryptOrgFleetMeta, orgFleetsTag).
  */
 export async function rotateOrg(
   orgId: string,
@@ -396,12 +451,31 @@ export async function rotateOrg(
  *   deleted   memories were deleted
  *   created, invited, joined, left, removed, role, folder, access, folder-deleted
  *             the organisation itself changed
+ *   fleet, fleet-deleted, budget, paused, resumed
+ *             a fleet was made, changed or deleted, a budget set, an agent or a
+ *             fleet stopped or let go on
+ *   handoff   an agent handed a task to another agent of its fleet
+ *   received  the node gave the sealed task to the receiving agent, or to its owner
+ *   accepted, declined
+ *             the receiving agent's answer
+ *   refused   an agent asked for something its budget or a pause does not allow,
+ *             and was served nothing
+ *   request   an owner or admin opened a request about a person's data
+ *   searched  they fetched a whole folder to search it in their browser
+ *   exported, erased
+ *             the request was answered, with its receipt
+ *   cleared   sealed tasks that named erased memories were deleted
+ *   withdrawn, forgot
+ *             the request was closed unanswered; the name kept with it was deleted
  */
-export type OrgLogStep = "index" | "read" | "rekey" | "rekeyed" | "wrote" | "deleted" | "created" | "invited" | "joined" | "left" | "removed" | "role" | "folder" | "access" | "folder-deleted";
-
-export const ORG_LOG_STEPS: readonly OrgLogStep[] = ["index", "read", "rekey", "rekeyed", "wrote", "deleted", "created", "invited", "joined", "left", "removed", "role", "folder", "access", "folder-deleted"];
+export const ORG_LOG_STEPS = [
+  "index", "read", "rekey", "rekeyed", "wrote", "deleted", "created", "invited", "joined", "left", "removed", "role", "folder", "access", "folder-deleted",
+  "fleet", "fleet-deleted", "budget", "paused", "resumed", "handoff", "received", "accepted", "declined", "refused",
+  "request", "searched", "exported", "erased", "cleared", "withdrawn", "forgot",
+] as const;
+export type OrgLogStep = (typeof ORG_LOG_STEPS)[number];
 /** The steps in which the node served content to someone. */
-export const ORG_READ_STEPS: readonly OrgLogStep[] = ["index", "read", "rekey"];
+export const ORG_READ_STEPS: readonly OrgLogStep[] = ["index", "read", "rekey", "received", "searched"];
 
 export interface OrgLogFields {
   id: string;
@@ -412,16 +486,25 @@ export interface OrgLogFields {
   actor: OrgMemberKind;
   step: OrgLogStep;
   folderId: string | null;
-  /** For a read of one memory, that memory. For a change of people, the member it is about. */
+  /**
+   * For a read of one memory, that memory. For a change of people, the member
+   * it is about. For a handoff, its id and the other agent, joined by a dot.
+   * For a refusal, whose budget or pause it was. For an answered request, its
+   * id and the hash of its receipt, joined by a dot.
+   */
   subject: string | null;
   count: number;
   at: string;
   /** 32 random bytes as hex. Without it the leaf cannot be linked to the entry. */
   salt: string;
+  /** The fleet the agent was in when it did this, or the fleet the step is about. */
+  fleetId?: string | null;
 }
 
 /** The exact bytes that go into the leaf of an entry. Anyone holding the entry and its salt can recompute it. */
 export function orgLogLeafData(e: OrgLogFields): string {
+  // Lines about a fleet carry it in the leaf. Lines without one keep the first form, so every leaf sealed before fleets still checks.
+  if (e.fleetId) return ["sigil-org-read-v2", e.orgId, e.id, e.memberId, e.actor, e.step, e.folderId ?? "", e.subject ?? "", String(e.count), e.at, e.fleetId, e.salt].join("\n");
   return ["sigil-org-read-v1", e.orgId, e.id, e.memberId, e.actor, e.step, e.folderId ?? "", e.subject ?? "", String(e.count), e.at, e.salt].join("\n");
 }
 

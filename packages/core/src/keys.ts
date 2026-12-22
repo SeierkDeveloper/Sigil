@@ -59,6 +59,7 @@ export const AAD = {
   orgMeta: (orgId: string) => `sigil:org-meta:${orgId}`,
   orgNote: (ref: string) => `sigil:org-note:${ref}`,
   orgFolderMeta: (folderId: string) => `sigil:org-folder-meta:${folderId}`,
+  orgFleetMeta: (fleetId: string) => `sigil:org-fleet-meta:${fleetId}`,
   syncOwner: (sourceId: string) => `sigil:sync:${sourceId}`,
   syncApp: (appId: string, sourceId: string) => `sigil:sync-app:${appId}:${sourceId}`,
   publicOwner: (selfId: string) => `sigil:public-self:${selfId}`,
