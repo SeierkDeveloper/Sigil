@@ -635,7 +635,16 @@ const connectorEndpoints: Endpoint[] = [
     summary: "The organisations this agent is in: the organisation key and the key of every folder agents may read there, sealed to the agent's own key. No title and no memory.",
     response: `{ "appId": "...", "orgs": [{ "id": "...", "meta": "v1...", "epoch": 1, "me": { "id": "...", "role": "agent", "sealedKey": "s1..." }, "members": [], "folders": [{ "id": "...", "meta": "v1...", "epoch": 1, "mine": "read", "sealedKey": "s1...", "count": 3 }] }] }`,
     notes:
-      "GET /orgs/:id/folders/:fid/index lists a folder's titles and POST /orgs/:id/folders/:fid/read with { ids } returns memories, both as ciphertext; each is written to the organisation's read log and to the owner's before it answers. POST /orgs/:id/folders/:fid/memories with { memories } writes and /forget with { ids } deletes, where the folder lets agents write. 403 role when the folder is closed to the agent, 403 not_member when it is not in the organisation.",
+      "GET /orgs/:id/folders/:fid/index lists a folder's titles and POST /orgs/:id/folders/:fid/read with { ids } returns memories, both as ciphertext; each is written to the organisation's read log and to the owner's before it answers. POST /orgs/:id/folders/:fid/memories with { memories } writes and /forget with { ids } deletes, where the folder lets agents write. 403 role when the folder is closed to the agent, 403 not_member when it is not in the organisation. An agent in a fleet gets the fleet's folders only. Each listing, memory opened and memory written counts against the budgets of the agent and its fleet before it is served; 429 budget and 403 paused serve nothing.",
+  },
+  {
+    id: "agent-org-handoffs",
+    method: "GET",
+    path: "/api/connector/v1/orgs/:id/handoffs",
+    summary: "Tasks handed to this agent by others of its fleet that wait for an answer, and how the ones it sent stand.",
+    response: `{ "appId": "...", "waiting": [{ "id": "...", "statement": "...", "signingKey": { "x": "..." }, "signature": "...", "sealed": "s1..." }], "sent": [{ "id": "...", "to": "...", "state": "waiting", "createdAt": "...", "answeredAt": null }] }`,
+    notes:
+      "POST the same path with { statement, signingKey, signature, sealed } hands a task over: the statement holds ids only and is signed by the sending agent, the task is sealed to the receiving one. POST /orgs/:id/handoffs/:hid/answer with { answer } (accepted or declined) answers it, once. 403 fleet when the two are not in one fleet, 403 role or receiver_role when either may not read a memory it names, 409 exists for one sent before. Each step is a line in the organisation's read log.",
   },
   {
     id: "protected-reads",
@@ -698,6 +707,8 @@ const errors: [string, string, string][] = [
   ["403", "not_agent", "An agent route was called with an ordinary app key."],
   ["403", "remember_off", "The owner turned this agent's tool off. Also recall_off, forget_off and handoff_off."],
   ["403", "read_only", "An agent tried to write a folder it may only read."],
+  ["429", "budget", "The request would pass today's budget of the agent or its fleet in an organisation. Nothing was served."],
+  ["403", "paused", "The agent or its fleet was paused in the organisation."],
   ["403", "role", "A space member tried something their role does not allow."],
   ["404", "no_pairing", "No device is waiting with that code, or it expired or was used."],
   ["404", "unknown_device", "A device that was revoked tried to sign in."],

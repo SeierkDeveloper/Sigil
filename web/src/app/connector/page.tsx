@@ -233,6 +233,62 @@ Next: wire the parser into the CLI.`,
   },
 ];
 
+const orgTools = [
+  {
+    name: "list_organisations",
+    text: "The organisations the agent is in, the folders it may read or write there, its fleet, and what it used of its budget today.",
+    logged: "Nothing. No title or memory is served.",
+    example: `Our company (id 4Tq8mZs1Vb6x)
+Folders: Purchasing (read and write, 12 memories)
+This agent: today 3 of 50 reads; 1 of 10 writes`,
+  },
+  {
+    name: "search_organisation",
+    text: "Searches titles, tags and first lines on your computer. Each folder listed is one read; a folder listed in the last five minutes is not listed again.",
+    logged: "The agent listed that folder.",
+    example: `1. Terms with the paper mill
+   id: 9Hc3kLr7Pw2d | Our company, Purchasing | edited 2026-12-20 09:15 UTC
+   Thirty days, delivery included.`,
+  },
+  {
+    name: "read_organisation_memory",
+    text: "Returns memories in full, by id. Each one is one read.",
+    logged: "The agent opened that memory.",
+    example: `# Terms with the paper mill
+Our company, Purchasing
+Edited: 2026-12-20 09:15 UTC`,
+  },
+  {
+    name: "write_organisation_memory",
+    text: "Saves a memory in a folder the agent may write, encrypted on your computer. One write.",
+    logged: "The agent wrote that memory.",
+    example: `Saved "Terms compared" in Purchasing, Our company (id 2Vn6jXe8Qt5a).`,
+  },
+  {
+    name: "hand_off_task",
+    text: "Hands a task to another agent of the same fleet, sealed to it and signed by this one. Memories are named, not copied, and nothing is sent if the other agent may not read one. One write.",
+    logged: "The agent handed a task to the other agent.",
+    example: "Handed to Writer in Our company (task 6Yb1sKd4Mf9g). check_handoffs shows whether it was accepted.",
+  },
+  {
+    name: "check_handoffs",
+    text: "Shows the tasks waiting for the agent, each checked to come from the agent it names, and how the ones it sent stand.",
+    logged: "The agent received that task, the first time.",
+    example: `No task is waiting.
+
+---
+
+Handed over by this agent:
+- 6Yb1sKd4Mf9g to Writer, 2026-12-22 10:00 UTC: accepted`,
+  },
+  {
+    name: "answer_handoff",
+    text: "Accepts or declines a task, once. Accepting gives no access to anything.",
+    logged: "The agent accepted or declined that task.",
+    example: "Accepted the task from Research.",
+  },
+];
+
 export default function ConnectorPage() {
   return (
     <div className="page">
@@ -362,6 +418,34 @@ export default function ConnectorPage() {
           <p className="muted">
             Setup for Claude Code, Cursor, VS Code and other clients is in the <Link href="/docs#agents">docs</Link>.
           </p>
+        </section>
+
+        <section className="page-section" aria-labelledby="org-tools-title">
+          <div className="section-header">
+            <h2 id="org-tools-title" className="section-title">
+              Seven for an agent in an organisation
+            </h2>
+            <p className="section-lead">
+              Since 0.11.0. When a member added the agent to an <Link href="/docs#organisations">organisation</Link>, these work there. The server
+              checks the agent&apos;s role, its fleet, a pause and the budget of the day before it answers.
+            </p>
+          </div>
+          <div className="tools">
+            {orgTools.map((t) => (
+              <article key={t.name} className="tool">
+                <div className="tool-main">
+                  <h3 className="tool-name">
+                    <code>{t.name}</code>
+                  </h3>
+                  <p className="tool-text">{t.text}</p>
+                  <p className="tool-logged">
+                    <span>In the organisation&apos;s read log</span> {t.logged}
+                  </p>
+                </div>
+                <CodeBlock code={t.example} label="What the agent receives" />
+              </article>
+            ))}
+          </div>
         </section>
 
         <section className="page-section" aria-labelledby="modes-title">

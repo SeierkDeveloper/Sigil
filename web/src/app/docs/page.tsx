@@ -1637,7 +1637,8 @@ if (r.rank >= 2) {
             </div>
             <p>
               The server enforces each switch and each folder&apos;s read or write mode on every call. Notes for the next session are encrypted with a
-              key derived from the agent&apos;s secret; you hold that secret under your vault key, so you can read them under Agents.
+              key derived from the agent&apos;s secret; you hold that secret under your vault key, so you can read them under Agents. An agent you add
+              to an <a href="#organisations">organisation</a> gets seven more tools for its folders, its budget and tasks from other agents.
             </p>
             <h3 id="pinned-versions">Pinned versions</h3>
             <p>
@@ -1775,12 +1776,13 @@ if (r.rank >= 2) {
               opening a memory are requests of their own, and the node writes a line to the organisation&apos;s read log before it answers each
               one: the member, whether it is a person or an agent, the folder, the memory for an opening, the number of titles for a listing,
               and the time. Invitations, role changes, rule changes, writes, deletions and new keys get a line too, marked as changes. A request
-              the node refuses serves nothing and writes nothing.
+              the node refuses serves nothing. One refused because a budget was used up or an agent was paused gets a line too, marked as
+              refused.
             </p>
             <p>
               Each line has a leaf: the SHA-256 of the line with a random 32-byte salt. At the end of the hour the leaves go into the same
               Merkle tree as every vault&apos;s own read log, the root is the hour&apos;s seal, and it is anchored with the
-              rest. Under <strong>Who read what</strong> the owner and admins see every line and narrow it to one member or agent; everyone else
+              rest. Under <strong>Who read what</strong> the owner and admins see every line and narrow it to one member, agent or fleet; everyone else
               sees the lines of their own reads and of their own agents. <em>Verify</em> on a sealed line counts its leaf again in your browser
               from the line itself and follows the proof to the hour&apos;s root. A line the node changed afterwards no longer gives the sealed
               leaf. What an agent reads is also written to its owner&apos;s own read log.
@@ -1806,7 +1808,102 @@ if (r.rank >= 2) {
               organisations it is in with the keys sealed to it, <code>GET /api/connector/v1/orgs/&lt;id&gt;/folders/&lt;id&gt;/index</code> for a
               folder&apos;s titles, <code>POST .../read</code> with <code>{"{ ids }"}</code> for memories, and{" "}
               <code>POST .../memories</code> and <code>/forget</code> where it may write. Its vault&apos;s tool rules apply: recall for reading,
-              remember for writing, forget for deleting. Everything it gets is ciphertext, opened on the machine that holds the app key.
+              remember for writing, forget for deleting, handoff for tasks. Everything it gets is ciphertext, opened on the machine that holds the
+              app key.
+            </p>
+            <p>
+              With an agent key the <a href="#agents">connector</a> (from 0.11.0) does this for the agent, with seven tools:{" "}
+              <code>list_organisations</code>, <code>search_organisation</code>, <code>read_organisation_memory</code>,{" "}
+              <code>write_organisation_memory</code>, <code>hand_off_task</code>, <code>check_handoffs</code> and <code>answer_handoff</code>.
+              In your own code, <code>SigilAgent</code> in the SDK (<code>sigil-memory</code>, from 0.6.0) has the same.
+            </p>
+            <h3>Fleets</h3>
+            <p>
+              Under <strong>Fleets</strong> the owner or an admin groups agents and names the folders they share. An agent is in one fleet at a
+              time. In a fleet it opens the fleet&apos;s folders and nothing else of the organisation, and still never more than each folder&apos;s
+              rule and the vault it belongs to allow, so a fleet can only narrow what an agent reads. Making or changing a fleet is signed off
+              the same way as a change of people: your browser puts a tag over all fleets with the organisation key, a folder an agent loses gets
+              a new key, and the node takes all of it or nothing. A browser that finds a fleet the tag does not cover seals no key until the
+              owner or an admin clears it. A member cannot take their own agent out while it is in a fleet, but can pause it at once.
+            </p>
+            <h3>Budgets</h3>
+            <p>
+              A budget is a number of reads and a number of writes per day, counted from midnight UTC. One read is a folder&apos;s titles listed, or
+              one memory opened in full. One write is a memory added, changed or deleted, or a task handed over. The owner and admins set one for
+              every agent, one of its own for a single agent, and one for a fleet together. The node checks the agent&apos;s and the
+              fleet&apos;s in the same database transaction that serves or writes, before anything is returned. Transactions run one at a time, so
+              requests sent at the same moment cannot share the last read. A request that would pass either budget is refused whole and written to
+              the read log. The count belongs to the agent&apos;s key, so taking the agent out and adding it again does not start its day again.
+            </p>
+            <p>
+              A <strong>pause</strong> stops one agent or a whole fleet from its next request. The owner, an admin and the member an agent belongs
+              to can each pause it; a member can lift only their own pause. What an agent already had on its machine stays there.
+            </p>
+            <h3>Handoffs</h3>
+            <ol>
+              <li>
+                <strong>Sealed.</strong> The task is sealed to the receiving agent&apos;s public key on the sending agent&apos;s machine (X25519,
+                HKDF-SHA256, XChaCha20-Poly1305). The node cannot read it.
+              </li>
+              <li>
+                <strong>Signed.</strong> The sending agent signs the ids: the organisation, both agents, the memories that go with the task, the
+                time and the hash of the sealed task (Ed25519, a key derived from the agent&apos;s secret). Inside the box a second tag, made with a
+                key only the two agents share, vouches for that signing key, so a task the node made up is not shown to the agent.
+              </li>
+              <li>
+                <strong>Never wider.</strong> A handoff names memories and carries none, and no key. The node refuses it if either agent may not
+                read one of them or if the two are not in the same fleet. The receiver opens the memories with its own role and its own budget.
+              </li>
+              <li>
+                <strong>Answered once.</strong> The receiver accepts or declines. Sending, receiving and the answer are lines in the read log. The
+                owner and admins see who handed what to whom, not the text of the task.
+              </li>
+            </ol>
+            <h3>Requests about a person</h3>
+            <p>
+              When someone asks what the organisation holds about them, or asks to have it deleted, the owner or an admin opens a request
+              under <strong>Data requests</strong> with the person&apos;s name and any other name, address or number to look for. The name is sealed
+              to the owner and the admins; the node never sees it.
+            </p>
+            <ol>
+              <li>
+                <strong>Search.</strong> The browser fetches each folder whole, one line in the read log per folder, opens it and looks for the
+                names in every title, tag and text. What names the person and what only may name them are shown apart, with the words that matched.
+                A folder that could not be opened is listed as not searched.
+              </li>
+              <li>
+                <strong>Choose.</strong> You read what was found and tick what belongs to the request. Nothing is ticked for you.
+              </li>
+              <li>
+                <strong>Answer.</strong> To see, your browser makes a file with the chosen memories for you to hand over. To delete, the node
+                removes every chosen memory from its database and from the copies it makes each night, with the text of handed over tasks that
+                named them. If one part fails, or one memory changed since you read it, nothing is deleted and no receipt is made.
+              </li>
+            </ol>
+            <p>
+              <strong>The receipt.</strong> Your vault signs one text with its signing key (Ed25519): the request, the folders searched and not
+              searched, how many memories were found and chosen, and the hash of the list. The node checks every number in it that it can count
+              itself, carries it out once and writes its hash to the read log, which is sealed with the hour. The receipt file adds the names of the
+              organisation, the person and the folders, and holds no memory. Once its hour is sealed, the person opens it on{" "}
+              <Link href="/verify#proof">the verify page</Link>, with no account: their browser checks the signature, the line in the log and the
+              seal of its hour, and for a file, that it is the one the receipt speaks of.
+            </p>
+            <p>
+              <strong>Limits of fleets.</strong> The node enforces budgets and pauses and writes the lines, so it is relied on for them. A budget
+              cannot count what an agent does with a memory after it was served, the tokens a model spends or what it costs. Listing a folder
+              shows the title and first line of every memory in it and is one read. A member can read as themself without a budget, or add another
+              agent, which starts with the budget every agent has. A node that put back an older set of fleets the owner or an admin once made would
+              not be noticed. Up to 20 fleets, 50 memories in a handoff and 50 tasks waiting for an agent.
+            </p>
+            <p>
+              <strong>Limits of requests.</strong> The search finds names as you typed them, with other letter case, accents or spacing, and not
+              nicknames, pictures or a person described without a name. It covers the organisation&apos;s folders. It does not cover members&apos;
+              own vaults, the agents&apos; own folders, team spaces, the text of handed over tasks, or anything someone already read or copied.
+              Deleting reaches this node&apos;s database and its nightly copies, not a backup made by the machine it runs on. A memory about two
+              people goes along whole, so read it before you hand it over. The file for the person exists only in your browser; save it before you
+              close the page. The receipt keeps the person&apos;s name, sealed to those who could answer, until one of them deletes it. An admin
+              added after a request was opened cannot read its name. The organisation&apos;s name in a receipt is what it calls itself, and a receipt
+              shows what the node carried out, not that the organisation holds nothing more. Answering a request here is a tool, not legal advice.
             </p>
             <p>
               <strong>Limits.</strong> A line is written when the node serves ciphertext, so the log relies on the node writing it; a node that
@@ -1814,8 +1911,7 @@ if (r.rank >= 2) {
               it, or that they read it again from a copy. A new key protects what is written or encrypted again from then on: what a removed
               member already read or copied stays with them, and the node is relied on to stop serving them. Roles and rules are enforced by the
               node; what holds without it is who was ever sealed a folder&apos;s key. The names of memories in the read log come from folders
-              you opened in this session, since listing a folder is itself a read. The connector&apos;s own tools do not list organisations yet;
-              agents use the routes above. An organisation has up to 100 members, people and agents together, 40 folders and 2,000 memories in a
+              you opened in this session, since listing a folder is itself a read. An organisation has up to 100 members, people and agents together, 40 folders and 2,000 memories in a
               folder, and a new key sends a folder&apos;s memories again in one request of up to 48 MB. A vault can be in 20. An organisation
               lives on the node it was made on and is not part of a vault bundle; deleting the owner&apos;s vault deletes it, and the
               owner&apos;s role cannot be handed to someone else yet. Everyone in it needs a Sigil vault on this node.

@@ -24,6 +24,7 @@
     "lint": "npm run lint -w @sigil/web",
     "perf": "nice npm run perf -w @sigil/web",
     "seed": "nice npm run seed -w @sigil/web",
+    "seed:org": "nice npm run seed:org -w @sigil/web",
     "telegram:setup": "node scripts/telegram-setup.mjs",
     "test:plugins": "npm run test -w sigil-memory-langchain -w sigil-memory-ai-sdk -w sigil-memory-mastra -w sigil-memory-openai-agents",
     "parity": "node plugins/parity/run.mjs make plugins/python/sigil-memory/tests/fixtures/js-vectors.json"

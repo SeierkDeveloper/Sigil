@@ -10,6 +10,41 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-22",
+    title: "Agent fleets with budgets and handoffs",
+    area: "Agents",
+    summary:
+      "An organisation's agents work as a fleet on the folders you choose. Each agent and each fleet has a budget of reads and writes a day that the node counts before it answers, one agent hands a task to another sealed and signed, and one press pauses an agent or the whole fleet. The second part of Memory for organisations.",
+    items: [
+      "Under Organisations, Fleets, the owner or an admin groups agents and names the folders they share. An agent in a fleet opens those folders and no other, and never more than the folder's rule and the vault it belongs to allow. When a change takes a folder away from an agent, that folder gets a new key",
+      "One read is a folder's titles listed or one memory opened. One write is a memory added, changed or deleted, or a task handed over. The node counts both per day (UTC) in the same step that serves or writes, so requests sent at the same moment cannot share the last read, and a request that would pass the budget is refused whole",
+      "Only the owner and admins set budgets, for every agent, for one agent and for a fleet. Taking an agent out and adding it again does not start its day again",
+      "A handoff is a task sealed to the agent that gets it (X25519) and signed by the agent that sends it (Ed25519). It names memories and carries none, and it is refused if the other agent may not read one of them. The receiver accepts or declines, once",
+      "A pause holds from the next request, for one agent or a whole fleet. The member an agent belongs to can pause it too",
+      "Who read what now also shows every handoff, every request refused over a budget or a pause, and every pause and budget change. It can be narrowed to one agent or one fleet, and each line is checked in your browser against the seal of its hour",
+      "Agents use it through the connector: seven new tools list their organisations, search, read and write there, and hand over, check and answer tasks (sigil-connector 0.11.0). The SDK has the same as SigilAgent (sigil-memory 0.6.0)",
+      "A budget covers what the node serves and takes in. It cannot count tokens or cost, or see what an agent does with a memory it already has. Listing a folder shows the title and first line of every memory in it and is one read. A member can always read as themself, and an agent they add starts with the budget every agent has",
+      "The node is relied on to enforce budgets and pauses and to write the lines. Up to 20 fleets, an agent in one of them at a time, and 50 tasks waiting for an agent",
+    ],
+  },
+  {
+    date: "2026-12-22",
+    title: "Requests about a person's data",
+    area: "Vault",
+    summary:
+      "When someone asks an organisation to see or to delete what it holds about them, the owner or an admin answers from the vault. Their browser searches the folders, they read what was found and choose, and one step makes a file for the person or deletes the memories. The person gets a signed receipt they can check without an account. The third and last part of Memory for organisations, which is now complete.",
+    items: [
+      "The node cannot read a memory, so the search runs in the browser of whoever answers, over the title, tags and text of every memory in the organisation's folders. Fetching a folder for it is a line in the read log. The person's name is sealed to the owner and the admins, and the node never sees it",
+      "What names the person and what only may name them are shown apart, each with the words that matched, and nothing is chosen for you. A folder that could not be searched is listed as not searched, there and in the receipt",
+      "To see makes a file with the chosen memories in your browser. To delete removes them from the node's database and from the copies the node makes each night. Everything on the list goes or nothing does",
+      "Your vault signs one text with the request, the folders searched and not searched, the counts and the hash of the list (Ed25519). The node checks every number it can count itself, carries the text out once and writes its hash to the read log, which is sealed with the hour",
+      "The receipt holds no memory. The person opens it on the verify page, signed out, and their browser checks the signature, the line in the log, the seal of its hour and, for a file, that it is the file the receipt speaks of",
+      "The search finds names as you typed them, not nicknames, pictures or a person described without a name. It covers the folders of the organisation, not the members' own vaults, the agents' own folders, team spaces or the tasks agents handed over",
+      "Deleting reaches this node. It does not reach what someone already read or copied, a backup made by the machine the node runs on, or a record kept somewhere else. The receipt shows what the node carried out, not that the organisation holds nothing more",
+      "The name stays with the closed request, sealed to those who could answer it, until one of them deletes it",
+    ],
+  },
+  {
     date: "2026-12-20",
     title: "One memory, every AI you use",
     area: "Extension",
