@@ -26,10 +26,15 @@
 // site, from the privacy scores owners chose to share as proofs: for each app,
 // how many owners shared, the middle score and where its points went. It needs
 // no key, and no log or owner is shown.
+//
+// Since 0.6 an agent that is in an organisation can use it here (SigilAgent):
+// search, read and write the folders its role and its fleet open, and hand
+// tasks to other agents of its fleet, sealed to them and signed by it.
 
 import {
   ClientError,
   fetchAppScores,
+  OrgAgent,
   parseAppKey,
   VaultClient,
   type FolderInfo,
@@ -46,12 +51,18 @@ import {
   type ZkChecker,
   type ZkDisclosure,
   type AppMemoryInfo,
+  type OrgAgentHit,
+  type OrgAgentMemory,
+  type OrgAgentOrganisation,
+  type OrgAgentSent,
+  type OrgAgentTask,
   type AppScore,
   type AppScores,
   type RememberInput,
 } from "@sigil/core";
 
 export type { AppMemoryInfo, AppScore, AppScores, RememberInput } from "@sigil/core";
+export type { OrgAgentFolder, OrgAgentHit, OrgAgentMemory, OrgAgentOrganisation, OrgAgentSent, OrgAgentTask, OrgBudget } from "@sigil/core";
 export { ClientError as SigilError };
 export type { AnswerDisclosure, FolderInfo, FullMemory, HistoryDisclosure, ProofAnswerResult, ProofQuestion, ProofRequest, ProofRequestState, ProofRequestStatus, ProposalDraft, SearchResult, ZkChecker, ZkDisclosure };
 
@@ -293,6 +304,74 @@ export class SigilClient {
   async context(query: string, opts: ContextOptions = {}): Promise<string> {
     const memories = await this.recall(query, { limit: opts.limit ?? 5 });
     return formatContext(memories, opts.maxChars ?? 4000);
+  }
+}
+
+export interface SigilAgentOptions {
+  /** The address of the Sigil site the organisation is on. */
+  vault: string;
+  /** The key of an agent, made under Agents in a member's vault and added to the organisation by that member. */
+  agentKey: string;
+  /** Written as the source of what the agent saves. */
+  name?: string;
+  fetch?: (input: string, init?: RequestInit) => Promise<Response>;
+}
+
+/** The core client, opened just enough to hand its secret and its calls to an agent. */
+class AgentClient extends VaultClient {
+  agent(name: string): OrgAgent {
+    return new OrgAgent(this.secret, (method, path, body) => this.call(method, path, body), () => name);
+  }
+}
+
+/**
+ * An agent in an organisation. Everything is encrypted and opened where this
+ * runs. Each folder listed and each memory read or written counts against the
+ * agent's budget and its fleet's, and is a line in the organisation's read log.
+ * A call over the budget throws a SigilError with status 429 and code "budget",
+ * and one while the agent is paused with status 403 and code "paused".
+ */
+export class SigilAgent {
+  private readonly org: OrgAgent;
+
+  constructor(opts: SigilAgentOptions) {
+    const name = opts.name?.trim().slice(0, 80) || "An agent";
+    this.org = new AgentClient({ appKey: opts.agentKey, baseUrl: new URL(opts.vault).origin, fetcher: opts.fetch, via: "sdk", name }).agent(name);
+  }
+
+  /** The organisations the agent is in: folders, fleet, budget and what was used today. Not a read. */
+  organisations(): Promise<OrgAgentOrganisation[]> {
+    return this.org.organisations();
+  }
+
+  /** Searches titles, tags and first lines here. Each folder listed is one read; a folder listed in the last five minutes is not listed again. */
+  search(query: string, opts: { organisation?: string; folder?: string; limit?: number } = {}): Promise<OrgAgentHit[]> {
+    return this.org.search(query, opts);
+  }
+
+  /** Whole memories by id. One read each. */
+  read(ids: string | string[]): Promise<{ memories: OrgAgentMemory[]; missing: string[]; withheld: { id: string; title: string }[] }> {
+    return this.org.read(typeof ids === "string" ? [ids] : ids);
+  }
+
+  /** Saves a memory in a folder the agent may write. One write. */
+  write(input: { title: string; body: string; folder: string; tags?: string[]; organisation?: string }): Promise<{ id: string; folder: string; organisation: string }> {
+    return this.org.write(input);
+  }
+
+  /** Hands a task to another agent of the same fleet, by name or id. The memories are named, not copied: the other agent reads them with its own role. One write. */
+  handOff(input: { to: string; task: string; memories?: string[]; organisation?: string }): Promise<{ id: string; to: string; organisation: string }> {
+    return this.org.handOff(input);
+  }
+
+  /** Tasks waiting for this agent, each checked to come from the agent it names, and how the ones it sent stand. */
+  handoffs(): Promise<{ waiting: OrgAgentTask[]; sent: OrgAgentSent[]; refused: number }> {
+    return this.org.handoffs();
+  }
+
+  /** Accepts or declines a task, once. */
+  answer(id: string, accept: boolean): Promise<OrgAgentTask> {
+    return this.org.answer(id, accept);
   }
 }
 

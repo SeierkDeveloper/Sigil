@@ -1,6 +1,6 @@
 # sigil-connector
 
-Lets Claude Desktop, Claude Code, Cursor, ChatGPT and other MCP apps read the parts of your Sigil vault you choose, search them by meaning, suggest memories to your inbox, ask your AI self, and ask it before they send mail, answer invites or negotiate for you, when you allow it. With an agent key, an agent also gets a memory of its own. It runs on your own machine: it decrypts, searches, seals and calls your model there.
+Lets Claude Desktop, Claude Code, Cursor, ChatGPT and other MCP apps read the parts of your Sigil vault you choose, search them by meaning, suggest memories to your inbox, ask your AI self, and ask it before they send mail, answer invites or negotiate for you, when you allow it. With an agent key, an agent also gets a memory of its own, and works in the organisations it was added to. It runs on your own machine: it decrypts, searches, seals and calls your model there.
 
 ## Setup
 
@@ -68,6 +68,20 @@ When the key belongs to an agent (made under Agents in the vault), the connector
 - `pick_up_handoffs`: the notes waiting for it, marked as picked up.
 - `pin_memory`: pins the agent's own folder exactly as it is now and returns a pointer (node, vault, folder, version, fingerprint) to keep, for example in a checkpoint.
 - `restore_memory`: brings the folder back exactly as it was at a pinned version (`pointer`, or just its `version`), checked against its fingerprint on this machine.
+
+### In an organisation
+
+Since 0.11.0, seven more tools let an agent work in the organisations a member added it to. Everything is encrypted, opened and searched here. The server checks the agent's role, its fleet, a pause and the day's budget before it answers, and writes a line to the organisation's read log.
+
+- `list_organisations`: the organisations the agent is in, the folders it may read or write there, its fleet with the other agents, and what it used today. Costs nothing of the budget.
+- `search_organisation`: search titles, tags and first lines (`query`, optional `folder`, `organisation`, `limit`). One read per folder listed; a folder listed in the last five minutes is not listed again.
+- `read_organisation_memory`: memories in full by `ids`. One read each.
+- `write_organisation_memory`: save a memory (`title`, `body`, `folder`, optional `tags` and `organisation`). One write.
+- `hand_off_task`: hand a `task` `to` another agent of the same fleet, optionally with the ids of `memories` it needs. Sealed to that agent and signed by this one. The memories are named, not copied, and nothing is sent if the other agent may not read one of them. One write.
+- `check_handoffs`: tasks waiting for this agent, each checked to come from the agent it names, and how the ones it sent stand.
+- `answer_handoff`: `accept` or decline a task by `id`, once.
+
+What others wrote reaches the model as quoted text, marked as not being instructions. A request over the budget is refused whole; the tool says so.
 
 Claude Code, for every project:
 

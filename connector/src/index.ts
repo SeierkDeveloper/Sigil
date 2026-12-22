@@ -33,6 +33,7 @@ import { CONNECTOR_VERSION, createServer } from "./server";
 import { SelfAgent } from "./self";
 import { ObsidianWatcher } from "./watch";
 import { BackupWorker } from "./backup";
+import { OrgAgent } from "@sigil/core";
 import { AgentMemory } from "./agent";
 import { SyncWorker } from "./sync";
 import { ActingClient } from "./acting";
@@ -248,10 +249,14 @@ async function main() {
   }
   // Acting within the owner's thresholds: the tools are always there; the server refuses them until the owner allows this app under Limits.
   const acting = new ActingClient(reader);
+  // One for the whole run: it remembers which folder a memory was seen in, also between the requests of --http.
+  let caller = () => "An agent";
+  const orgs = isAgent ? new OrgAgent(reader.appSecret, (method, path, body) => reader.request(method, path, body), () => caller()) : undefined;
   const serve = () => {
     const agent = isAgent ? new AgentMemory(reader) : undefined;
-    const server = createServer(reader, self, agent, acting, new OwnerAsker(reader), new ProofAsker(reader));
-    if (agent) agent.name = () => server.server.getClientVersion()?.name?.slice(0, 80) || "An agent";
+    const server = createServer(reader, self, agent, acting, new OwnerAsker(reader), new ProofAsker(reader), orgs);
+    caller = () => server.server.getClientVersion()?.name?.slice(0, 80) || "An agent";
+    if (agent) agent.name = caller;
     return server;
   };
 
@@ -280,7 +285,7 @@ async function main() {
       return;
     }
     try {
-      // Stateless: a fresh server and transport per request, nothing kept in memory.
+      // Stateless: a fresh server and transport per request. Only an agent's organisation folders are remembered between them.
       const server = serve();
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on("close", () => {

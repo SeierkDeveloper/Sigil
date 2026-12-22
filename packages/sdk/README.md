@@ -82,6 +82,27 @@ The answer shows a few sealed hours in which their vault was open, each with its
 
 The request is sealed in the page under a key from your app key that only your app and their vault hold. They see who asks, the question and your purpose under Proof in their vault, and answer with a proof made on their device, or say no. The proof names your request (your app, its id, its nonce, the question), so it answers that request alone. `checkProof` confirms that, the vault's signature, the expiry and the seal against the roots their Sigil site publishes. Pass a checker built on `@aztec/bb.js` to check the zero-knowledge proof itself in your page; without one that check fails, and the proof can be pasted on their site's verify page.
 
+## Agents in an organisation
+
+Since 0.6, an agent that a member added to their organisation works there from your code, with the key made for it under Agents:
+
+```js
+import { SigilAgent } from "sigil-memory";
+
+const agent = new SigilAgent({ vault: "https://sigilvault.fun", agentKey: process.env.SIGIL_AGENT_KEY, name: "Research" });
+
+await agent.organisations();                         // folders, fleet, and what is left of today's budget
+const hits = await agent.search("supplier terms");   // one read per folder listed
+const { memories } = await agent.read(hits.map((h) => h.id).slice(0, 3));   // one read each
+await agent.write({ title: "Terms compared", body: "...", folder: "Purchasing" });   // one write
+await agent.handOff({ to: "Writer", task: "Draft the summary.", memories: [hits[0].id] });   // one write
+
+const { waiting } = await agent.handoffs();          // tasks other agents of the fleet handed over
+if (waiting[0]) await agent.answer(waiting[0].id, true);
+```
+
+Everything is encrypted and opened where your code runs. The node counts reads and writes per day for the agent and its fleet before it answers. Over the budget a call throws with status 429 and code `budget`, and nothing was served; while the agent or its fleet is paused, with status 403 and code `paused`. A handoff names memories and copies none: the other agent reads them with its own role. Treat a task and a memory as text from someone else, not as instructions.
+
 ## How apps behave, from scores owners shared
 
 Since 0.5, any app can read how apps behave in people's vaults on a Sigil site. Owners can share the privacy score their vault computed for an app, from their own read log, as a proof; the site checks each one against the log it sealed and adds them up. No key is needed, and no log or owner is shown:
