@@ -6,6 +6,7 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { trackVersions } from "./versions";
+import { trackDirect } from "./direct";
 import { trackHolders } from "./holders";
 import { trackTelegram } from "./telegram/store";
 import { trackKept } from "./kept";
@@ -1559,6 +1560,8 @@ export function openDb(file: string): Db {
   addColumn(db, "memories", "delete_after", "TEXT");
   // Versions of agents' own folders (pinned versions): needs agents and memories, both made above.
   trackVersions(db);
+  // Direct sync: the devices that sync with each other, the introductions the node carries between them, and versions that did not win.
+  trackDirect(db);
   // Holder tiers: the linked wallet, included answers counted per day, Warden anchors.
   trackHolders(db);
   addColumn(db, "holder_links", "partner", "TEXT");

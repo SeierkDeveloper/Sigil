@@ -9,6 +9,7 @@ import { errorText, useVault } from "../context";
 import type { SemanticStatus } from "../semantic";
 import { Empty, Notice } from "../ui";
 import { Duplicates } from "./Duplicates";
+import type { KeptVersion } from "../directEngine";
 
 const PAGE = 50;
 
@@ -59,7 +60,9 @@ function wordPlaces(m: Memory, terms: string[]): string {
 const meterWidth = (similarity: number) => `${Math.round(Math.min(1, Math.max(0.08, (similarity - 0.3) / 0.7)) * 100)}%`;
 
 export function MemoriesTab() {
-  const { data, goTo, focus, semantic } = useVault();
+  const { data, goTo, focus, semantic, direct } = useVault();
+  const keptIds = useMemo(() => new Set(direct.kept.map((k) => k.memoryId)), [direct.kept]);
+  const waitingIds = useMemo(() => new Set(direct.waiting.map((w) => w.memory)), [direct.waiting]);
   const [query, setQuery] = useState("");
   const [folder, setFolder] = useState("all");
   const [selected, setSelected] = useState<string | "new" | null>(focus);
@@ -219,6 +222,8 @@ export function MemoriesTab() {
                         <span>{folderName.get(m.folderId)}</span>
                         <span>{formatDate(m.editedAt)}</span>
                         {m.sharedFrom ? <span className="chip">Shared by {m.sharedFrom}</span> : null}
+                        {keptIds.has(m.id) ? <span className="chip">Other version kept</span> : null}
+                        {waitingIds.has(m.id) ? <span className="chip" data-testid="waiting-chip">Waiting on this device</span> : null}
                         {m.tags.slice(0, 3).map((t) => (
                           <span key={t} className="chip">
                             {t}
@@ -284,6 +289,78 @@ export function MemoriesTab() {
 }
 
 /** The date field shows the expiry's day; a chosen day expires at the end of that day, on this device's clock. */
+const RULE_TEXT: Record<string, string> = {
+  "edit-edit": "Changed on two devices at once. The later change is shown; this is the other one.",
+  "edit-delete": "Changed on one device and deleted on another. The change stayed; this is the version from before.",
+  "move-edit": "Moved on one device and changed on another. The changed text is shown in the folder it was moved to; this is the other one.",
+  "move-move": "Moved on two devices at once.",
+  "delete-delete": "Deleted on two devices.",
+  same: "The same text from two devices.",
+};
+
+/** Versions of a memory that did not win when two devices changed it: kept, readable, and the owner decides. */
+function KeptVersions({ kept }: { kept: KeptVersion[] }) {
+  const { direct, data } = useVault();
+  const [open, setOpen] = useState<{ vh: string; memory: Memory | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const deviceName = (id: string) => (id === direct.me ? "this device" : (direct.devices.find((d) => d.id === id)?.name ?? "another device"));
+  return (
+    <div className="subpanel kept-versions" data-testid="kept-versions">
+      <p className="kept-versions-title">{kept.length === 1 ? "One other version is kept" : `${kept.length} other versions are kept`}</p>
+      {error ? <Notice kind="error">{error}</Notice> : null}
+      <ul className="kept-list">
+        {kept.map((k) => (
+          <li key={k.vh} className="kept-row">
+            <p className="small">
+              {RULE_TEXT[k.rule] ?? "Another version."} From {deviceName(k.device)}, {formatDateTime(k.at)}.
+            </p>
+            {open?.vh === k.vh ? (
+              open.memory ? (
+                <div className="kept-text" data-testid="kept-text">
+                  <p className="kept-text-title">{open.memory.title}</p>
+                  <p className="kept-text-meta small faint">In {data.folders.find((f) => f.id === open.memory!.folderId)?.name ?? "a folder"}</p>
+                  <div className="kept-text-body">{open.memory.body}</div>
+                </div>
+              ) : (
+                <p className="small muted">This version can no longer be opened: its folder is gone, or the folder&apos;s key changed since.</p>
+              )
+            ) : null}
+            <div className="row">
+              {open?.vh === k.vh ? (
+                <button type="button" className="button button-small button-ghost" onClick={() => setOpen(null)}>
+                  Hide
+                </button>
+              ) : (
+                <button type="button" className="button button-small" data-testid="kept-read" disabled={busy} onClick={() => void run(async () => setOpen({ vh: k.vh, memory: await direct.openKept(k) }))}>
+                  Read it
+                </button>
+              )}
+              <button type="button" className="button button-small button-ghost" data-testid="kept-use" disabled={busy} title="Replaces the version shown above" onClick={() => void run(() => direct.useKept(k))}>
+                Use this one instead
+              </button>
+              <button type="button" className="button button-small button-ghost" data-testid="kept-discard" disabled={busy} onClick={() => void run(() => direct.discardKept(k.vh))}>
+                Discard
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function toDateInput(iso: string): string {
   const d = new Date(iso);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -348,7 +425,7 @@ function SharedView({ memory, folder, onClose }: { memory: ListedMemory; folder:
 }
 
 function Editor({ memory, defaultFolder, onClose }: { memory: Memory | null; defaultFolder?: string; onClose(id?: string): void }) {
-  const { api, data, update, goTo } = useVault();
+  const { api, data, update, goTo, direct } = useVault();
   const [title, setTitle] = useState(memory?.title ?? "");
   const [body, setBody] = useState(memory?.body ?? "");
   const [tags, setTags] = useState(memory?.tags.join(", ") ?? "");
@@ -363,6 +440,28 @@ function Editor({ memory, defaultFolder, onClose }: { memory: Memory | null; def
   useEffect(() => {
     if (window.matchMedia("(max-width: 900px)").matches) form.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
+
+  // The memory changed under the open editor (another device, an agent): untouched fields follow it, and a text
+  // being written is never replaced without a word.
+  const [seen, setSeen] = useState(memory);
+  const [other, setOther] = useState<Memory | null>(null);
+  if (memory && seen && memory !== seen) {
+    setSeen(memory);
+    const moved = memory.title !== seen.title || memory.body !== seen.body || memory.folderId !== seen.folderId || memory.tags.join(", ") !== seen.tags.join(", ");
+    const mine = title === memory.title && body === memory.body && folderId === memory.folderId;
+    const touched = title !== seen.title || body !== seen.body || tags !== seen.tags.join(", ") || folderId !== seen.folderId;
+    if (!moved || mine) setOther(null);
+    else if (touched) setOther(memory);
+    else {
+      setTitle(memory.title);
+      setBody(memory.body);
+      setTags(memory.tags.join(", "));
+      setFolderId(memory.folderId);
+      setExpires(memory.expiresAt ? toDateInput(memory.expiresAt) : "");
+      setOther(null);
+    }
+  }
+  const kept = memory ? direct.kept.filter((k) => k.memoryId === memory.id) : [];
 
   const tagList = tags
     .split(",")
@@ -477,6 +576,26 @@ function Editor({ memory, defaultFolder, onClose }: { memory: Memory | null; def
           {formatDateTime(memory.editedAt)}.
         </p>
       ) : null}
+      {other ? (
+        <Notice>
+          This memory was changed on another device while you were writing. Saving keeps your text in its place.{" "}
+          <button
+            type="button"
+            className="text-button"
+            data-testid="take-other"
+            onClick={() => {
+              setTitle(other.title);
+              setBody(other.body);
+              setTags(other.tags.join(", "));
+              setFolderId(other.folderId);
+              setOther(null);
+            }}
+          >
+            Take the other version instead
+          </button>
+        </Notice>
+      ) : null}
+      {memory && kept.length > 0 ? <KeptVersions kept={kept} /> : null}
       {expired ? (
         <Notice>
           This memory expired on {formatDate(memory!.expiresAt!)}. Clear the date to keep it, or leave it to be deleted {plural(data.thinking.graceDays, "day")} after it expired.

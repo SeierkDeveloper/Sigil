@@ -9,7 +9,7 @@ import { site } from "@/lib/site";
 export const metadata: Metadata = {
   title: "Docs",
   description:
-    "Set up the Sigil connector for Claude Desktop, Claude Code, Cursor and ChatGPT, your AI self and ask links, the memory inbox, search by meaning, asking your whole vault one question, memory that thinks, local imports, live sync, meeting transcripts, protected folders, the public AI self, selves meet, the privacy score, the browser extension, Sign in with Sigil, memory plugins for agent frameworks, sharing, legacy, your phone and other devices, agent vaults and team spaces, proof of a real life, the AI self at work, its identity and wallet, proving a fact, the emergency card, agreements and knowledge packs, voice, capture keys, sessions, shared memory, backups and restoring, running your own node and moving between nodes, Sigil Kept, the open standard, post-quantum seal signatures, the API and the encryption model.",
+    "Set up the Sigil connector for Claude Desktop, Claude Code, Cursor and ChatGPT, your AI self and ask links, the memory inbox, search by meaning, asking your whole vault one question, memory that thinks, local imports, live sync, meeting transcripts, protected folders, the public AI self, selves meet, the privacy score, the browser extension, Sign in with Sigil, memory plugins for agent frameworks, sharing, legacy, your phone and other devices, direct sync between your own devices, agent vaults and team spaces, proof of a real life, the AI self at work, its identity and wallet, proving a fact, the emergency card, agreements and knowledge packs, voice, capture keys, sessions, shared memory, backups and restoring, running your own node and moving between nodes, Sigil Kept, the open standard, post-quantum seal signatures, the API and the encryption model.",
 };
 
 const KEY = "sigil_app.<app id>.<secret>";
@@ -177,6 +177,7 @@ const toc = [
   ["capsules", "Time capsules"],
   ["instructions", "Last instructions"],
   ["devices", "Phone and devices"],
+  ["direct-sync", "Direct sync between devices"],
   ["agents", "Agent vaults"],
   ["spaces", "Team spaces"],
   ["organisations", "Organisations"],
@@ -1561,9 +1562,253 @@ if (r.rank >= 2) {
             <h3>Offline copy</h3>
             <p>
               Under Devices you can keep an encrypted copy of the vault on a device: the server&apos;s answer as it came (ciphertext) and the locked
-              vault key for the way you signed in there. Without a network the vault offers to open that copy, read only, with the same passkey,
-              wallet, phrase or device key.
+              vault key for the way you signed in there. Without a network the vault offers to open that copy with the same passkey, wallet, phrase
+              or device key. What you add, change or delete there waits on the device, as described under{" "}
+              <a href="#direct-sync">direct sync</a>.
             </p>
+          </section>
+
+          <section id="direct-sync" className="doc-section">
+            <h2>Direct sync between devices</h2>
+            <p>
+              Devices of the same vault that are open at the same time on the same network exchange changes directly with each other, over a
+              WebRTC data channel between the two browsers. Sigil only introduces them. On this path the memories do not pass through Sigil. It is
+              on by default, and <strong>Devices</strong> has a switch for each device.
+            </p>
+            <p>
+              It works on the same network. No server of anyone else takes part (no STUN and no TURN server), so a connection names only the two
+              devices&apos; own addresses. On different networks, on a network that keeps devices apart (many guest and office networks do), or with a VPN that sends everything
+              through its tunnel, no direct connection comes about. An
+              attempt that has not connected twelve seconds after the two were introduced is given up without a word, it is tried again later, and
+              meanwhile changes go through Sigil as they always did. Some browsers hide a device&apos;s local address behind a name that only the same network resolves; when the other device
+              cannot resolve it, the same applies.
+            </p>
+            <h3>How two devices are introduced</h3>
+            <ol>
+              <li>
+                Each browser that opens your vault makes an Ed25519 signing key for direct sync and keeps it in the browser, sealed with your vault
+                key. It puts its public key and a name on the vault&apos;s device list at Sigil, sealed with your vault key. Your other devices only
+                accept an entry your vault key opens, so Sigil cannot add a device of its own.
+              </li>
+              <li>
+                While it is on, a device asks Sigil every few seconds which other devices of the vault are open. Of two devices, one makes an
+                introduction: the connection&apos;s description with the fingerprint of its certificate, sealed with a key made from your vault key
+                and signed with its device key. Sigil keeps it for at most two minutes, hands it to the device it is for, and cannot read or change
+                it.
+              </li>
+              <li>
+                The other device checks the seal, the signature, that the sender is on the list and not removed, and that the introduction is for
+                it. It answers the same way, naming the introduction it answers.
+              </li>
+              <li>
+                When the channel opens, each side checks that the certificate of the connection is the one the introduction named, and signs both
+                introductions once more over the channel. Nothing else is read before that.
+              </li>
+            </ol>
+            <h3>Connect by code</h3>
+            <p>
+              When Sigil cannot be reached, open <strong>Devices</strong>, <strong>Connect by code</strong>. One device shows a code, as a QR code
+              and as text. The other reads it (scan it, open it with the camera app, or paste the text) and shows its answer, which the first
+              device reads the same way. The codes are the same sealed and signed introductions, good for two minutes, and nothing leaves the two
+              devices. Both must have reached Sigil once since direct sync was turned on, so that each has the other on its list, and they still
+              need the same network. Reading a code with the camera inside the page needs a browser with a barcode reader built in; everywhere
+              else, paste the text.
+            </p>
+            <h3>Changes made offline</h3>
+            <p>
+              You can add, change and delete memories while Sigil cannot be reached, in an open vault or in the offline copy. Each change is kept
+              on the device, sealed with your vault key, sent to every connected device at once, and handed to Sigil by whichever device reaches it
+              first. Handing over names the version it replaces: Sigil writes it only if that is still the version it holds, so the same change
+              from two devices is written once, and a memory you deleted is not brought back by a device that was away.{" "}
+              <strong>Devices</strong> lists what waits, and the top line of the vault shows it.
+            </p>
+            <h3>When two devices changed the same memory</h3>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>What happened</th>
+                    <th>What you see</th>
+                    <th>What is kept</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>One device changed a memory after it had received the other&apos;s change</td>
+                    <td>The newer change, whatever the two clocks say</td>
+                    <td>Nothing to keep: it was built on the other</td>
+                  </tr>
+                  <tr>
+                    <td>Both changed the text, each without the other&apos;s change</td>
+                    <td>The change with the later clock</td>
+                    <td>The other, as a version on the memory</td>
+                  </tr>
+                  <tr>
+                    <td>One changed it, one deleted it</td>
+                    <td>The change stays</td>
+                    <td>Nothing is lost: the deletion did not happen</td>
+                  </tr>
+                  <tr>
+                    <td>Both deleted it</td>
+                    <td>It is deleted</td>
+                    <td>Nothing</td>
+                  </tr>
+                  <tr>
+                    <td>One moved it to another folder, one changed its text</td>
+                    <td>The changed text, in the folder it was moved to</td>
+                    <td>The other, as a version</td>
+                  </tr>
+                  <tr>
+                    <td>Both moved it</td>
+                    <td>The folder of the later clock</td>
+                    <td>Nothing: the text is the same</td>
+                  </tr>
+                  <tr>
+                    <td>Both saved the same text in the same folder</td>
+                    <td>That text</td>
+                    <td>Nothing</td>
+                  </tr>
+                  <tr>
+                    <td>A version the device has already seen arrives again</td>
+                    <td>No change: it is not taken as new</td>
+                    <td>Nothing</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              A kept version shows on the memory as <strong>Other version kept</strong>. Open the memory to read it, use it in place of the one
+              shown, or discard it. Up to twenty are kept per memory, on the device and at Sigil as ciphertext, until you decide. Clocks are only
+              used to pick between two changes made apart. A device hands the clock of a change to Sigil with it, so two devices that never meet
+              directly are held to the same rule; for a memory written any other way (an app, an agent, an import) the time Sigil wrote it counts. A device whose clock runs ahead is followed at most five minutes ahead of the receiving
+              device&apos;s own clock, and equal clocks are settled by the device ids, so every device picks the same one. If a memory changes on
+              another device while you have it open and are writing, the editor says so before you save.
+            </p>
+            <h3>Limits</h3>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>What</th>
+                    <th>Limit</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>An introduction</td>
+                    <td>12 KB, kept two minutes, forty waiting per vault</td>
+                  </tr>
+                  <tr>
+                    <td>Opening a connection</td>
+                    <td>Twelve seconds to connect, ten more for both sides to sign</td>
+                  </tr>
+                  <tr>
+                    <td>One message on the channel</td>
+                    <td>60 KB; a larger memory is sent in parts, up to the size Sigil takes for one memory</td>
+                  </tr>
+                  <tr>
+                    <td>From one device</td>
+                    <td>600 changes and 6,000 messages a minute; a silent connection is closed after 75 seconds</td>
+                  </tr>
+                  <tr>
+                    <td>Waiting on one device</td>
+                    <td>2,000 changes or 64 MB; past that, saving goes through Sigil only</td>
+                  </tr>
+                  <tr>
+                    <td>Devices on the list, and connections at once</td>
+                    <td>Twenty devices, eight connections</td>
+                  </tr>
+                  <tr>
+                    <td>A device that breaks a rule</td>
+                    <td>Dropped; after three times, left alone for ten minutes</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <h3>Removing a device</h3>
+            <p>
+              <strong>Remove</strong> in the list takes a device off it. Sigil refuses its introductions from then on, the device that removed it
+              drops the connection at once, and your other devices drop it when they next ask Sigil or when a device that knows tells them. A
+              removal heard from another device holds until Sigil confirms it. Revoking a paired device, or removing the passkey a device signed in
+              with, takes it off the list as well.
+            </p>
+            <p>
+              What a removed device can still do: it keeps the vault key it had and every memory it had received. If it stayed offline, it does
+              not know it was removed, and a device of yours that has not heard either would still exchange with it, by code or on the same
+              network, until one of them reaches Sigil or a device that knows. Taking a device off this list does not sign it out: revoke it, or
+              remove its passkey, to end its sessions. What it already holds cannot be taken back. Sigil is relied on to pass removals on: a node that held one back would leave your
+              devices exchanging with the removed one for as long.
+            </p>
+            <h3>What does not travel this way</h3>
+            <ul>
+              <li>Suggestions from apps and the inbox, shares, settings and everything else that is not one of your own memories. They go through Sigil as before, and the checks on them are unchanged.</li>
+              <li>Folders. A folder is made, renamed or shared through Sigil only, and a change for a folder a device has not seen from Sigil is held until it has, so another device cannot make a folder appear.</li>
+              <li>Imports and any batch of more than fifty memories.</li>
+              <li>A private window keeps nothing a page stores, so nothing can wait there; the vault says so and works through Sigil.</li>
+              <li>With no network at all, a device opens the vault only if it keeps the offline copy.</li>
+              <li>If a folder got a new key while a change for it waited, that change can no longer be opened. It is listed for you to discard.</li>
+              <li>Kept versions are not part of an export, a backup or a move to another node.</li>
+            </ul>
+            <p>
+              Your read log gets a line when a device turns direct sync on and when one is removed. Reads by your own devices were never lines in
+              the log, and an exchange between two of them is not one either.
+            </p>
+            <h3>Routes</h3>
+            <p>The vault&apos;s own routes for this, all with the session cookie. Everything sent and returned is ciphertext or a sealed note.</p>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Request</th>
+                    <th>What it does</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <code>GET /api/direct</code>
+                    </td>
+                    <td>The device list: ids, public keys, sealed names, removals</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <code>PUT</code>, <code>DELETE /api/direct/devices/&lt;id&gt;</code>
+                    </td>
+                    <td>Puts a device on the list, or removes it for good</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <code>POST /api/direct/poll</code>
+                    </td>
+                    <td>Which devices are open now, and the introductions waiting for this one, each handed out once</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <code>POST /api/direct/intros</code>
+                    </td>
+                    <td>Leaves a sealed introduction for another device of the same vault</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <code>POST /api/direct/flush</code>
+                    </td>
+                    <td>Hands changes over, each with the version it replaces; answers per memory with written, already there, conflict, gone or refused</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <code>POST /api/direct/versions</code>
+                    </td>
+                    <td>The fingerprints of the versions Sigil holds for some memories</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <code>GET /api/direct/kept</code>, <code>DELETE /api/direct/kept/&lt;fingerprint&gt;</code>
+                    </td>
+                    <td>The versions that did not win, as ciphertext, and discarding one</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </section>
 
           <section id="agents" className="doc-section">

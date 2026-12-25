@@ -10,6 +10,24 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-25",
+    title: "Your devices sync directly with each other",
+    area: "Devices",
+    summary:
+      "Devices of the same vault that are open on the same network now exchange changes directly, over an encrypted connection between the two browsers. Sigil only introduces them, with a sealed note it cannot read or change. You can add, change and delete memories while Sigil cannot be reached. They wait on the device, sealed, and reach Sigil once. The first part of Everywhere you are.",
+    items: [
+      "Each browser that opens your vault makes a signing key of its own for this and is put on a list at Sigil. The entry is sealed with your vault key, so Sigil cannot add a device of its own. Devices that are open at the same time are introduced. Each seals a short note with a key made from your vault key, signs it with its device key, and names in it the certificate of the connection it is about to open. The connection is used only when both notes check out, the certificates are the ones named, and both sides have signed what was exchanged",
+      "No outside server takes part, and no address is asked from one. The connection names only the two devices' own addresses, so it comes about when both are on the same network. On different networks, or on a network or with a VPN that keeps devices apart, it does not. An attempt that does not connect is given up within seconds without a word, and changes go through Sigil as before",
+      "When Sigil cannot be reached at all, one device shows a code, as a QR code and as text, and the other shows its answer. Nothing leaves the two devices. Both must have reached Sigil once since direct sync was turned on, so that each knows the other is on the list, and they still need the same network",
+      "A change made without Sigil waits on the device, sealed with your vault key. It goes to every connected device at once and is handed to Sigil by whichever device reaches it first. Handing over names the version it replaces, so the same change from two devices is written once, an older version sent again is not taken as new, and a deleted memory is not brought back by a device that was away",
+      "The rules when two devices changed the same memory apart. A change built on the other one replaces it, whatever the clocks say. Two changes of the text, the later one is shown and the other is kept as a version you can read, use or discard. A change and a deletion, the change stays. A move and a change, the changed text in the folder it was moved to. Two moves, the later one. A device does not follow another device's clock more than five minutes ahead of its own",
+      "Under Devices you see which devices are connected directly right now, when they last exchanged, what waits on this device, a switch to turn it off, and Connect by code. The top line of the vault shows open connections and waiting changes, and a memory with a kept version says so in the list",
+      "Messages have a size, a count per minute and a time limit, and a device that breaks them three times is left alone for ten minutes. A change for a folder the device has not seen from Sigil is held, so another device cannot make a folder appear. Suggestions from apps, the inbox, protected folders and the read log work as before, since they do not travel on this path",
+      "Where it ends. Taking a device off the list ends direct sync with it once your other devices hear of it, from Sigil or from each other. A removed device that stayed offline still holds the vault key and every memory it had received, and a device that has not heard of the removal would still exchange with it. Taking it off the list does not sign it out. Revoke the device or remove its passkey for that. What it already holds cannot be taken back",
+      "Also where it ends. Folders are made, renamed and shared through Sigil only. An import or any batch of more than fifty memories goes through Sigil. A private window keeps nothing, so nothing waits there. Opening the vault with no network at all needs the offline copy turned on. A waiting change whose folder got a new key meanwhile can no longer be opened and is shown for you to discard. Kept versions are not part of a backup or an export. It is tested between separate browser windows on one machine in Chrome, in WebKit up to the connection itself, and not yet between two physical devices",
+    ],
+  },
+  {
     date: "2026-12-22",
     title: "Agent fleets with budgets and handoffs",
     area: "Agents",

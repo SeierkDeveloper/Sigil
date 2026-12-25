@@ -125,7 +125,9 @@ describe("a capsule that opens on a date", () => {
 
     // Nothing the node is handed is readable.
     const wire = JSON.stringify(sealed);
-    for (const word of [CANARY, "eighteenth", "Mia", "Sam", "snowed", "Family"]) expect(wire).not.toContain(word);
+    for (const word of [CANARY, "eighteenth", "snowed", "Family"]) expect(wire).not.toContain(word);
+    // A three-letter name can turn up by chance inside random ciphertext, so the names are looked for as the fields they would be in the clear.
+    for (const name of ["Mia", "Sam"]) expect(wire).not.toContain(`"${name}"`);
 
     // The owner's record is the outside of the capsule: no key, no message.
     const record = await openCapsuleRecord(vk, sealed.id, sealed.ownerBox);
@@ -234,7 +236,8 @@ describe("a capsule that opens when people confirm an event", () => {
     expect(s.sealed.recipients.map((r) => r.keyBox)).toEqual([null, null]);
     expect(s.sealed.confirmers).toHaveLength(3);
     const wire = JSON.stringify(s.sealed);
-    for (const word of [CANARY, "finished school", "Ana", "Mia"]) expect(wire).not.toContain(word);
+    for (const word of [CANARY, "finished school"]) expect(wire).not.toContain(word);
+    for (const name of ["Ana", "Mia"]) expect(wire).not.toContain(`"${name}"`);
   });
 
   it("tells each person asked what to confirm and who the capsule is for, and nothing of what is inside", async () => {

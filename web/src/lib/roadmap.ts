@@ -114,10 +114,13 @@ export const stages: Stage[] = [
   },
   {
     title: "Everywhere you are",
-    horizon: "vision",
+    horizon: "now",
     summary: "Sigil in every device you carry and every place you live, without a central server in the middle.",
+    built: [
+      "Your own devices sync directly with each other: devices of one vault that are open on the same network exchange changes over a direct, encrypted connection, and the node only introduces them with a sealed note it cannot read or change. With the node away they connect by a code, changes made offline wait sealed on the device and reach the node once, and when two devices changed the same memory the version that did not win is kept (live 25 Dec)",
+    ],
     items: [
-      "Native apps for phones, computers and watches, syncing directly between your own devices",
+      "Native apps for phones, computers and watches",
       "Glasses and wearables that capture hands-free into the inbox, sealed on the device",
       "Car and home: your self knows where you are going and what the house needs, within the rules you set",
     ],

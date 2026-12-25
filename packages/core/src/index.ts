@@ -67,6 +67,7 @@ export * from "./speech";
 export * from "./immune";
 export * from "./immunerun";
 export * from "./versions";
+export * from "./direct";
 export * from "./telegram/index";
 
 /** The version of the Sigil open standard this code follows (docs/spec). */

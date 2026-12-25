@@ -7,6 +7,7 @@ import type { SemanticIndex } from "./semantic";
 import type { AgentState } from "./useSelfAgent";
 import type { SyncAgentState } from "./useLiveSync";
 import type { TelegramAgent } from "./useTelegramAgent";
+import type { Direct } from "./useDirect";
 
 export interface VaultCtx {
   api: Api;
@@ -33,6 +34,8 @@ export interface VaultCtx {
   logTick: number;
   /** Telegram: the bot's state for this vault, and the work this open vault does on what the bot sealed. */
   telegram: TelegramAgent;
+  /** Direct sync between this vault's own devices: who is connected, what waits on this device. */
+  direct: Direct;
   lock(): void;
   signOut(): Promise<void>;
 }

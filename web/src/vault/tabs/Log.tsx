@@ -230,6 +230,8 @@ export function LogTab() {
       if (step.startsWith("added-")) return "A device was added by code and received your vault, sealed to its own key";
       if (step.startsWith("signed-in-")) return "A device you added opened your vault for the first time";
       if (step.startsWith("revoked-")) return "A device was revoked: its key slot and sessions were removed";
+      if (step.startsWith("direct-on-")) return "A device turned direct sync on: it may now exchange changes with your other devices";
+      if (step.startsWith("direct-off-")) return "A device was removed from direct sync";
       return "A device step";
     }
     if (e.kind === "remember") {

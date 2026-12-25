@@ -6,6 +6,7 @@ import { AI_SITE_IDS, foldersForSite, isAiSite, randomBytes, randomId, readEntry
 import type { StoredApp, StoredFolder, StoredGrant, StoredMemory } from "@sigil/core";
 import { tx, type Db } from "./db";
 import { serverConfig } from "./config";
+import { markGone } from "./direct";
 
 export class HttpError extends Error {
   constructor(
@@ -325,6 +326,8 @@ export function purgeExpired(db: Db, at = new Date()): number {
 /** Real delete: the rows are removed and, with secure_delete on, overwritten on disk. */
 export function deleteMemories(db: Db, userId: string, ids: string[]): number {
   return tx(db, () => {
+    // Which versions go is remembered, so a device that was offline does not bring them back (server/direct.ts).
+    markGone(db, userId, ids);
     const del = db.prepare("DELETE FROM memories WHERE user_id = ? AND id = ?");
     let n = 0;
     for (const id of ids) n += Number(del.run(userId, id).changes);

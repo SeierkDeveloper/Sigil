@@ -705,8 +705,9 @@ You can change the set or take it back any time before the release; every change
 
 ## Your phone and every device
 
-- **Installable.** A web app manifest with icons from the mark, a service worker with an offline app shell, and a share target. Optionally an encrypted copy of the vault on the device (ciphertext and the locked vault key for the way you signed in there), readable offline.
+- **Installable.** A web app manifest with icons from the mark, a service worker with an offline app shell, and a share target. Optionally an encrypted copy of the vault on the device (ciphertext and the locked vault key for the way you signed in there), which opens offline; what you change there waits on the device.
 - **Add a device by QR code.** The new device makes a one-time X25519 key and shows it as a QR code (a link to `/vault/pair#...`) and a ten-character code made from the key. The signed-in device scans it, or the phone's camera opens it, or you type the code; it checks the key against the code, both screens show the same fingerprint, and it sends the vault key and a fresh device secret sealed to the one-time key through a relay that keeps the box ten minutes.
+- **Direct sync between your own devices.** Devices of one vault that are open on the same network exchange changes over a WebRTC data channel between the two browsers. Each browser has an Ed25519 key for this, listed at the node in an entry sealed with the vault key. The node passes on introductions it cannot read or change (sealed with a key made from the vault key, signed by the device, naming the connection's certificate, kept two minutes), and both sides sign again over the channel before anything is exchanged. No STUN or TURN server is used, so it works on the same network; elsewhere changes go through the node as before. With the node away, two devices connect by a code and its answer. Memories added, changed or deleted offline wait sealed on the device and are handed to the node once, by compare and swap. When two devices changed the same memory apart, the later change is shown and the other is kept as a version; a change beats a deletion. A removed device is refused once the others hear of it; one that stayed offline keeps what it had. Details and limits: `/docs#direct-sync`.
 - **Devices and revoke.** Each device has its own key slot. Revoke deletes it and ends its sessions at once; the device forgets its key the next time it reaches Sigil.
 - **Quick capture.** `/capture`, and on Android the share sheet once installed, seal text, a link or a photo on the phone to your vault's public key (checked against the key the device pinned) and put it in your inbox, without unlocking. Photos are shrunk on the device and kept inside the memory's encrypted body. Offline, captures wait sealed on the device.
 
@@ -909,6 +910,9 @@ Sigil
 | `GET /api/orgs/<id>/folders/<id>/index`, `POST .../read`, `PUT .../memories` | A folder's titles, memories and writes, as ciphertext; listing and reading are written to the organisation's read log |
 | `GET /api/orgs/<id>/log`, `/log/<entry>/proof` | The organisation's read log, by member, and the seal proof of one line |
 | `POST /api/devices/pairings`, `/<id>/poll` | A new device opens a pairing and picks up its sealed keys, once |
+| `GET /api/direct`, `PUT`, `DELETE /api/direct/devices/<id>` | The vault's devices for direct sync: the list, putting one on it, removing one for good |
+| `POST /api/direct/poll`, `/api/direct/intros` | Which devices are open, and sealed introductions between two of them, kept two minutes and handed out once |
+| `POST /api/direct/flush`, `/api/direct/versions`, `GET /api/direct/kept`, `DELETE /api/direct/kept/<fingerprint>` | Changes handed over with the version each replaces, the versions the node holds, and the versions that did not win |
 | `POST /api/seals/roots` | Published roots of many hours, for checking a certificate |
 | `GET /api/certificates/<id>` | A life certificate published by link |
 | `GET /api/ask/<link>` | A link's public key, sealed greeting, state and whether it is online |
@@ -938,7 +942,7 @@ Sigil
 | `GET /api/connector/v1/telegram`, `/telegram/pending`, `POST /telegram/items/<id>/result`, `PUT /telegram/state` | The owner's own node: its sealed config, what waits (a long poll), its results, and what it keeps (app token) |
 | `POST /api/connector/v1/ask-owner`, `GET /ask-owner/<id>` | An agent asks its owner in Telegram, and picks up the sealed answer (app token) |
 
-The connector routes answer any origin, since they take a bearer token and never a cookie. The vault's own routes (sign-up, sign-in, memories, folders and their key rotation, apps, the inbox, shares, encrypted settings, ask links and the open vault answering them, legacy plans and the release room, devices, agents, team spaces, presence and certificates, protected folders and access requests, live sync sources, the public AI self, selves meet, the self's identity, drafts, proofs, the emergency card, agreements, packs, the bundle and backups, nodes and moves, capture keys, sessions, shared memory heirs, export, delete) are under `web/src/server/api.ts`.
+The connector routes answer any origin, since they take a bearer token and never a cookie. The vault's own routes (sign-up, sign-in, memories, folders and their key rotation, apps, the inbox, shares, encrypted settings, ask links and the open vault answering them, legacy plans and the release room, devices and their direct sync, agents, team spaces, presence and certificates, protected folders and access requests, live sync sources, the public AI self, selves meet, the self's identity, drafts, proofs, the emergency card, agreements, packs, the bundle and backups, nodes and moves, capture keys, sessions, shared memory heirs, export, delete) are under `web/src/server/api.ts`.
 
 </details>
 
@@ -1091,7 +1095,7 @@ Only what comes next. Everything already built is in the sections above and on t
 | 2 | **A model of you**: a personal model fine-tuned on your device from the folders you allow, weights encrypted in your vault; every lesson shown in plain words, one lesson or the whole model rolled back to a date; one model for every app through the connector | Next |
 | 5 | **The network of selves**: private matching so two selves learn only what they share; reputation from sealed agreements kept and broken; rooms where many selves meet, end to end encrypted; introductions sent only with your yes | Later |
 | 6 | **Recovery and inheritance**: recovery through people you trust (any three of five); a legacy self that speaks in your voice to the people you chose; time capsules that open on a date, an age or an event; a last instruction set carried out by the network | Later |
-| 8 | **Everywhere you are**: native apps for phones, computers and watches syncing directly between your own devices; glasses and wearables capturing hands-free; car and home | Vision |
+| 8 | **Everywhere you are**: native apps for phones, computers and watches; glasses and wearables capturing hands-free; car and home. Direct sync between your own devices is live | In progress |
 | 9 | **A network nobody can switch off**: nodes keeping encrypted, erasure-coded copies of each other's vaults, checked every hour; the protocol governed by the people who run and use it | Vision |
 | 10 | **The memory economy**: licensed knowledge packs and paid sessions with expert selves; your data offered at your price, revoked when you say; Sigil's own memory model trained only on what people chose to share; the network token, paid for network fees and burned on use | Vision |
 

@@ -10,6 +10,21 @@ export const metadata: Metadata = {
 
 const covered = [
   {
+    threat: "Sigil's server tries to read or join your devices' direct sync",
+    answer:
+      "It only passes on introductions sealed with a key made from your vault key and signed by a device key, so it cannot read or change one, and an entry on the device list counts only if your vault key opens it. Each introduction names the certificate of the connection it is for, and both devices check it and sign again over the channel before anything is exchanged.",
+  },
+  {
+    threat: "A device you removed tries to sync directly",
+    answer:
+      "The server refuses its introductions, and each of your devices refuses it from the moment it hears of the removal, from the server or from another device. A removal cannot be undone by anyone but you turning that device on again.",
+  },
+  {
+    threat: "Another device, or the server, sends an old version again or floods a device",
+    answer:
+      "A version a device has already seen is not taken as new, and the server writes a change only if it replaces the version it still holds. Messages have a size, a count per minute and a time limit, a device that breaks them is dropped, and a change for a folder the device has not seen from the server is held.",
+  },
+  {
     threat: "The Telegram bot's server is copied",
     answer:
       "Every message, question, draft and answer it kept is a sealed box to your Telegram key, whose private half is wrapped by your vault key (and, if you run a node, by that node's own key). The copy shows which Telegram account is linked, your mode, and when routines and promises are due, and nothing they say.",
@@ -211,6 +226,21 @@ const covered = [
 ];
 
 const notCovered = [
+  {
+    threat: "A removed device that stayed offline",
+    answer:
+      "It keeps the vault key and every memory it had received, and it does not know it was removed. A device of yours that has not heard of the removal either would still exchange with it, by code or on the same network, until one of them reaches the server or a device that knows. Removing a device from direct sync does not sign it out; revoke it or remove its passkey for that.",
+  },
+  {
+    threat: "Direct sync away from home",
+    answer:
+      "Two devices connect directly only on the same network, and not through a VPN tunnel, since no outside server helps them find a way to each other. Elsewhere your changes go through the server as ciphertext, as they always did. A device on the same network can see that two of your devices talk to each other, and how much, not what.",
+  },
+  {
+    threat: "A server that shows an older version of a memory",
+    answer:
+      "A device that had seen a newer version does not take the older one as new, and sends the newer one again if it still holds it. If it no longer does, it tells you, and the older version stays. A device that never saw the newer version cannot tell.",
+  },
   {
     threat: "What reaches the Telegram bot",
     answer:

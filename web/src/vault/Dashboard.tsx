@@ -39,6 +39,7 @@ import { IntroductionsTab } from "./tabs/Introductions";
 import { useIntroTender } from "./useIntroTender";
 import { useLiveSync } from "./useLiveSync";
 import { useLiveVault } from "./useLiveVault";
+import { useDirect } from "./useDirect";
 import { sendPresence } from "./lifeOps";
 import { offlineWanted, saveOfflineCopy } from "./offline";
 import { loadBodies, loadVaultFast, mergeBodies, stillOpening, wantsFastUnlock } from "./fastUnlock";
@@ -158,7 +159,7 @@ const NO_MEMORIES: ops.VaultData["memories"] = [];
 function tabFromHash(): TabId {
   if (typeof window === "undefined") return "memories";
   // A pairing code opened with the camera, and a legacy invite, land on their own tab.
-  if (window.location.pathname.endsWith("/vault/pair")) return "devices";
+  if (window.location.pathname.endsWith("/vault/pair") || window.location.pathname.endsWith("/vault/direct")) return "devices";
   if (window.location.pathname.endsWith("/vault/legacy")) return "legacy";
   const h = window.location.hash.replace("#", "");
   return (TABS.find((t) => t.id === h)?.id ?? "memories") as TabId;
@@ -184,7 +185,7 @@ interface Props {
   fresh?: Fresh;
 }
 
-export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignOut, onDeleted, fresh }: Props) {
+export function Dashboard({ api: baseApi, vault, telegram: launch = null, onLock, onSignOut, onDeleted, fresh }: Props) {
   const [data, setData] = useState<ops.VaultData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>(tabFromHash);
@@ -198,6 +199,13 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
       return next;
     });
   }, []);
+
+  // Stable, so effects that update the data now and then are not restarted by every change.
+  const updateData = useCallback((fn: (d: ops.VaultData) => ops.VaultData) => setData((d) => (d ? fn(d) : d)), []);
+  // Direct sync between this vault's own devices: saving and deleting memories goes through it, and so does loading the vault.
+  const reloadLate = useRef<() => void>(() => undefined);
+  const { api, direct } = useDirect(baseApi, vault, { folders: data?.folders ?? null, update: updateData, reload: () => reloadLate.current(), graceDays: data?.thinking.graceDays });
+  const lay = direct.lay;
 
   // A large vault opens heads first (fastUnlock.ts); its bodies follow in the background, the ones the owner opens first.
   // The loader and the last data are kept per open vault, outside React: locking makes a new vault and leaves them behind.
@@ -233,7 +241,8 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
     if (!usage || !wantsFastUnlock(usage.memories)) {
       FAST.get(vault)?.abort.abort();
       FAST.delete(vault);
-      return ops.loadVault(api, vault, keepCopy);
+      // Changes that wait on this device are laid over what the node sent.
+      return lay(await ops.loadVault(api, vault, keepCopy));
     }
     const before = LAST.get(vault);
     const beforeUpdated = FAST.get(vault)?.updated;
@@ -242,8 +251,8 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
     // Bodies already open and unchanged since are kept: a reload does not fetch them again.
     if (before && beforeUpdated) d = mergeBodies(d, before.memories.filter((m) => !m.pending && beforeUpdated.get(m.id) === fast.updated.get(m.id)));
     startBodies(d, fast.updated);
-    return d;
-  }, [api, vault, startBodies]);
+    return lay(d);
+  }, [api, vault, startBodies, lay]);
 
   /** A memory the owner opens comes first in the bodies queue. */
   const needBodies = useCallback(
@@ -262,6 +271,9 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
       setError(errorText(err));
     }
   }, [openVault]);
+  useEffect(() => {
+    reloadLate.current = () => void reload();
+  }, [reload]);
 
   useEffect(() => {
     let alive = true;
@@ -347,8 +359,6 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
     () => [...(settledMemories ?? NO_MEMORIES), ...(incoming ?? []).filter((s) => s.acceptedAt).flatMap((s) => s.memories)],
     [settledMemories, incoming],
   );
-  // Stable, so effects that update the data now and then are not restarted by every change.
-  const updateData = useCallback((fn: (d: ops.VaultData) => ops.VaultData) => setData((d) => (d ? fn(d) : d)), []);
   const semantic = useSemanticIndex(api, vault, indexed);
   const agent = useSelfAgent(api, vault, settled, semantic, updateData);
   useMatchFinisher(api, vault, settled?.box ?? null);
@@ -412,11 +422,12 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
             liveSync,
             logTick,
             telegram,
+            direct,
             lock: onLock,
             signOut: onSignOut,
           }
         : null,
-    [api, vault, data, updateData, reload, needBodies, goTo, openMemory, focus, semantic, agent, liveSync, logTick, telegram, onLock, onSignOut],
+    [api, vault, data, updateData, reload, needBodies, goTo, openMemory, focus, semantic, agent, liveSync, logTick, telegram, direct, onLock, onSignOut],
   );
 
   if (error && !data) {
@@ -485,6 +496,18 @@ export function Dashboard({ api, vault, telegram: launch = null, onLock, onSignO
               <span>{plural(data.folders.length, "folder")}</span>
               <span>{plural(activeApps, "connected app")}</span>
               <span>{formatBytes(data.usage.bytes)} encrypted</span>
+              {direct.connected > 0 || direct.waiting.length > 0 ? (
+                <span className="direct-sign" data-testid="direct-sign" data-connected={direct.connected} data-waiting={direct.waiting.length}>
+                  <button type="button" className="text-button" onClick={() => goTo("devices")}>
+                    {[
+                      direct.connected > 0 ? `${plural(direct.connected, "device")} connected directly` : null,
+                      direct.waiting.length > 0 ? `${plural(direct.waiting.length, "change")} waiting on this device` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </button>
+                </span>
+              ) : null}
             </div>
           </div>
           <button type="button" className="button button-small" onClick={onLock}>

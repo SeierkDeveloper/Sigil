@@ -89,7 +89,9 @@ test("sign up, import, connect over MCP, read, revoke, read fails", async ({ pag
   // ---- the read log shows it, and the seal verifies in the browser
   await openTab(page, "Read log");
   await expect(page.locator(".log-row", { hasText: 'Read "Planning a garden"' })).toBeVisible();
-  await expect(page.locator(".log-row")).toHaveCount(5);
+  // Five rows of the app, and one from the start: this browser joined direct sync.
+  await expect(page.locator(".log-row")).toHaveCount(6);
+  await expect(page.locator(".log-row", { hasText: "A device turned direct sync on" })).toHaveCount(1);
   await expect(page.locator(".log-row").first()).toContainText("Claude Desktop");
 
   // Seal periods are 4 seconds in this test; wait for the period to end, then refresh.

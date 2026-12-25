@@ -15,6 +15,10 @@ import {
   type SiteRules,
   isBoxPublicKey,
   isEnvelope,
+  DIRECT_LIMITS,
+  isDirectIntro,
+  isDirectPublicKey,
+  tokenHash,
   isHandle,
   isMeetBox,
   isMatchStep,
@@ -166,6 +170,7 @@ import {
 import { capsuleContent, capsuleViews, confirmCapsule, discardCapsule, keptCapsule, markCapsuleOpened, saveCapsule, setCapsuleClockAhead } from "./capsules";
 import { handoverFolders, handoverFor, instructionViews, keptHandover, markHandoverOpened, revokeInstructions, saveInstructions } from "./instructions";
 import { deviceSlot, findPairing, logDeviceStep, openPairing, pairingById, pickUp, revokeDevice, sendToDevice } from "./devices";
+import { dropKept, enrolDirectDevice, FLUSH_ITEMS, flushDirect, listDirectDevices, listKept, pollDirect, postIntro, removeDirectDevice, versionsOf } from "./direct";
 import { agentForget, agentOf, agentProfile, agentRemember, assertTool, createAgent, leaveHandoff, listAgents, ownerHandoffs, pendingHandoffs, pickHandoffs, updateAgent } from "./agents";
 import { acceptSpace, addMember, agentSpaceIds, agentSpaces, createSpace, deleteSpace, deleteSpaceMemories, memberFor, putSpaceMemories, rotateSpace, setRole, vaultSpaces } from "./spaces";
 import { answerRequest, gateRead, listRequests, requestAccess, setProtected, takeApproval, useApproval } from "./protect";
@@ -1657,6 +1662,88 @@ route("DELETE", "devices/:id", (ctx, [keyslotId]) => {
   const userId = userOf(ctx);
   revokeDevice(ctx.db, userId, keyslotId);
   return json({ keyslots: listKeyslots(ctx.db, userId) });
+});
+
+// ---- direct sync: a vault's own devices exchange changes with each other. The node lists the devices, carries their
+// sealed introductions, and takes in what a device changed while the node could not be reached. It carries no memory
+// from one device to another on this path.
+
+const directKey = z.string().refine(isDirectPublicKey, "Expected a device key");
+const directIntro = z.string().max(DIRECT_LIMITS.introBytes).refine(isDirectIntro, "Expected a sealed introduction");
+const versionShape = z.string().regex(/^[0-9a-f]{64}$/, "Expected a version");
+const conflictRule = z.enum(["edit-edit", "edit-delete", "delete-delete", "move-edit", "move-move", "same"]);
+const keptShape = z.object({ vh: versionShape, memoryId: id, folderId: id, head: envelope(64_000), body: envelope(3_000_000), rule: conflictRule, device: z.string().regex(/^[A-Za-z0-9_-]{4,64}$/), at: isoTime });
+
+/** The key slot the session was opened with: a device that syncs directly is removed together with its way in. */
+function sessionKeyslot(ctx: Ctx): string | null {
+  const cookie = getCookie(ctx.req, SESSION_COOKIE);
+  if (!cookie) return null;
+  const r = ctx.db.prepare("SELECT keyslot_id FROM sessions WHERE token_hash = ?").get(tokenHash(cookie)) as { keyslot_id: string | null } | undefined;
+  return r?.keyslot_id ?? null;
+}
+
+route("GET", "direct", (ctx) => json({ devices: listDirectDevices(ctx.db, userOf(ctx)) }, 200, { "cache-control": "no-store" }));
+
+route("PUT", "direct/devices/:id", async (ctx, [deviceId]) => {
+  const userId = userOf(ctx);
+  rateLimit(`direct-enrol:${userId}`, 30, 60_000);
+  const body = parse(z.object({ publicKey: directKey, seal: envelope(1024) }), await readJson(ctx.req, 4 * KB));
+  enrolDirectDevice(ctx.db, userId, sessionKeyslot(ctx), { id: parse(id, deviceId), publicKey: body.publicKey, seal: body.seal });
+  return json({ devices: listDirectDevices(ctx.db, userId) });
+});
+
+route("DELETE", "direct/devices/:id", (ctx, [deviceId]) => {
+  const userId = userOf(ctx);
+  removeDirectDevice(ctx.db, userId, deviceId);
+  return json({ devices: listDirectDevices(ctx.db, userId) });
+});
+
+// Asked every few seconds while direct sync is on. Like vault/changes it does not count as the owner being active,
+// so a tab left open never keeps a legacy plan from starting.
+route("POST", "direct/poll", async (ctx) => {
+  const userId = sessionUser(ctx.db, getCookie(ctx.req, SESSION_COOKIE));
+  if (!userId) throw new HttpError(401, "Please sign in to your vault.", "signed_out");
+  assertNotCrossSite(ctx.req);
+  assertSameOrigin(ctx.req);
+  rateLimit(`direct-poll:${userId}`, 600, 60_000);
+  const body = parse(z.object({ device: id }), await readJson(ctx.req, 1 * KB));
+  return json(pollDirect(ctx.db, userId, sessionKeyslot(ctx), body.device), 200, { "cache-control": "no-store" });
+});
+
+route("POST", "direct/intros", async (ctx) => {
+  const userId = userOf(ctx);
+  rateLimit(`direct-intro:${userId}`, 120, 60_000);
+  const body = parse(z.object({ from: id, to: id, kind: z.enum(["offer", "answer"]), sealed: directIntro }), await readJson(ctx.req, DIRECT_LIMITS.introBytes + 2 * KB));
+  return json(postIntro(ctx.db, userId, sessionKeyslot(ctx), body), 201);
+});
+
+route("POST", "direct/flush", async (ctx) => {
+  const userId = userOf(ctx);
+  rateLimit(`direct-flush:${userId}`, 240, 60_000);
+  const body = parse(
+    z.object({
+      device: id.optional(),
+      items: z
+        .array(z.object({ id, expect: versionShape.nullable(), put: memoryShape.nullable(), clock: z.object({ t: z.number().int().min(0).max(8.64e15), c: z.number().int().min(0).max(1e9) }).optional(), device: id.optional() }))
+        .max(FLUSH_ITEMS),
+      kept: z.array(keptShape).max(50).optional(),
+    }),
+    await readJson(ctx.req, 24 * MB),
+  );
+  return json(flushDirect(ctx.db, userId, body.items, body.kept ?? []));
+});
+
+route("POST", "direct/versions", async (ctx) => {
+  const userId = userOf(ctx);
+  const body = parse(z.object({ ids: z.array(id).min(1).max(2000) }), await readJson(ctx.req, 256 * KB));
+  return json(versionsOf(ctx.db, userId, [...new Set(body.ids)]), 200, { "cache-control": "no-store" });
+});
+
+route("GET", "direct/kept", (ctx) => json({ kept: listKept(ctx.db, userOf(ctx)) }, 200, { "cache-control": "no-store" }));
+
+route("DELETE", "direct/kept/:vh", (ctx, [vh]) => {
+  const userId = userOf(ctx);
+  return json({ deleted: dropKept(ctx.db, userId, parse(versionShape, vh)) });
 });
 
 // ---- quick capture: sealed on the phone to the vault public key, into the inbox, without opening the vault
