@@ -9,6 +9,7 @@ import { tx, type Db } from "./db";
 import { HttpError, logRead, type AppAuth } from "./store";
 import { getBoxKey, userByBoxKey } from "./inbox";
 import { agentOf } from "./agents";
+import { asWriter, assertWakeWrites } from "./livewriter";
 
 type Row = Record<string, unknown>;
 const now = () => new Date().toISOString();
@@ -77,6 +78,13 @@ function need(db: Db, spaceId: string, actor: Actor, role: "read" | "write" | "a
 
 function logAgent(db: Db, actor: Actor, spaceId: string, step: string, count = 1): void {
   if (actor.kind === "agent") logRead(db, actor.auth, "space", `${step}-${spaceId}`, count);
+}
+
+/** Runs a member's write under the name of the agent that makes it, and within the wake it works on. */
+function written<T>(db: Db, actor: Actor, spaceId: string, fn: () => T): T {
+  if (actor.kind !== "agent") return fn();
+  assertWakeWrites(db, actor.auth.appId, [spaceId]);
+  return asWriter(db, actor.auth.appId, fn);
 }
 
 export interface NewMember {
@@ -253,20 +261,22 @@ export function putSpaceMemories(db: Db, actor: Actor, spaceId: string, memories
     let added = 0;
     const at = now();
     const memory = isMemory(spaceRow(db, spaceId));
-    for (const m of memories) {
-      if (m.folderId !== spaceId || !m.body) throw new HttpError(400, "A memory points at another space.", "invalid");
-      const e = elsewhere.get(m.id) as Row | undefined;
-      if (e && String(e.space_id) !== spaceId) throw new HttpError(409, "A memory with this id already exists elsewhere.");
-      if (!e) added++;
-      let author = me.id;
-      if (e && memory) {
-        // In a shared memory an entry keeps the member who added it; only they or an admin change it.
-        const was = db.prepare("SELECT author FROM space_memories WHERE id = ?").get(m.id) as Row;
-        if (was.author != null && String(was.author) !== me.id && me.role !== "admin") throw new HttpError(403, "Someone else added this. Only they or an admin may change it.", "not_author");
-        author = was.author == null ? me.id : String(was.author);
+    written(db, actor, spaceId, () => {
+      for (const m of memories) {
+        if (m.folderId !== spaceId || !m.body) throw new HttpError(400, "A memory points at another space.", "invalid");
+        const e = elsewhere.get(m.id) as Row | undefined;
+        if (e && String(e.space_id) !== spaceId) throw new HttpError(409, "A memory with this id already exists elsewhere.");
+        if (!e) added++;
+        let author = me.id;
+        if (e && memory) {
+          // In a shared memory an entry keeps the member who added it; only they or an admin change it.
+          const was = db.prepare("SELECT author FROM space_memories WHERE id = ?").get(m.id) as Row;
+          if (was.author != null && String(was.author) !== me.id && me.role !== "admin") throw new HttpError(403, "Someone else added this. Only they or an admin may change it.", "not_author");
+          author = was.author == null ? me.id : String(was.author);
+        }
+        upsert.run(m.id, spaceId, m.head, m.body, m.head.length + m.body.length, author, at, at);
       }
-      upsert.run(m.id, spaceId, m.head, m.body, m.head.length + m.body.length, author, at, at);
-    }
+    });
     if (Number(n.n) + added > SPACE_MEMORY_LIMIT) throw new HttpError(400, `A space holds up to ${SPACE_MEMORY_LIMIT} memories.`);
     db.prepare("UPDATE spaces SET updated_at = ? WHERE id = ?").run(at, spaceId);
     logAgent(db, actor, spaceId, "wrote", memories.length);
@@ -281,13 +291,15 @@ export function deleteSpaceMemories(db: Db, actor: Actor, spaceId: string, ids: 
     const del = db.prepare("DELETE FROM space_memories WHERE id = ? AND space_id = ?");
     const authorOf = db.prepare("SELECT author FROM space_memories WHERE id = ? AND space_id = ?");
     let n = 0;
-    for (const id of ids) {
-      if (memory && me.role !== "admin") {
-        const a = authorOf.get(id, spaceId) as Row | undefined;
-        if (a && a.author != null && String(a.author) !== me.id) throw new HttpError(403, "Someone else added this. Only they or an admin may delete it.", "not_author");
+    written(db, actor, spaceId, () => {
+      for (const id of ids) {
+        if (memory && me.role !== "admin") {
+          const a = authorOf.get(id, spaceId) as Row | undefined;
+          if (a && a.author != null && String(a.author) !== me.id) throw new HttpError(403, "Someone else added this. Only they or an admin may delete it.", "not_author");
+        }
+        n += Number(del.run(id, spaceId).changes);
       }
-      n += Number(del.run(id, spaceId).changes);
-    }
+    });
     logAgent(db, actor, spaceId, "forgot", n);
     return n;
   });

@@ -174,6 +174,8 @@ test("three devices: one change reaches the other two directly, and a device tak
   await expect(title(phone, "Reading list")).toBeVisible();
   await expect(title(tablet, "Reading list")).toBeVisible();
   expect(await onNode(laptop)).toHaveLength(0);
+  // Its sign says so first: a count read before the page has drawn it would be the zero from before the change.
+  await expect(sign(laptop)).toHaveAttribute("data-waiting", "1");
   for (const d of [laptop, phone, tablet]) await d.ctx.unroute(isData);
   await expect(sign(laptop)).toHaveAttribute("data-waiting", "0", { timeout: 30_000 });
   expect(await onNode(laptop)).toHaveLength(1);

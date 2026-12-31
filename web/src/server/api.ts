@@ -36,6 +36,8 @@ import {
   type OrgBudget,
   type OrgFolderAccess,
   type OrgRole,
+  LIVE,
+  WAKE_KINDS,
   BUNDLE_FORMAT,
   PUBLIC_MAX_PER_VISITOR,
   randomId,
@@ -244,6 +246,8 @@ import { assertNotMoved, cancelMove, fetchMove, fetchRemote, finishMove, health,
 import { captureByToken, captureInto, captureText, captureVaultKey, createCaptureKey, listCaptureKeys, revokeCaptureKey, type CaptureAuth } from "./captures";
 import { askInSession, book, closeSession, ownerSessions, publicOffer, saveOffer, sessionQuestionStatus, sessionStatus } from "./sessions";
 import { addHeir, leaveSpace, removeHeir, setSpaceProofTag, spaceProofTag } from "./spaces";
+import { ackLive, assertLive, deleteRule, finishWake, isPaused, liveView, pauseApp, readyWake, saveRule, setChanges, startWake } from "./live";
+import { connectionsOf, nudgeLive, openLive, pumpLive } from "./livehub";
 import { acceptOrg, agentOrgs, changeOrg, createOrg, createOrgFolder, deleteOrg, deleteOrgFolder, deleteOrgMemories, inviteOrgMember, leaveOrg, orgFolderIndex, orgLogList, orgLogProof, orgRead, putOrgMemories, vaultOrgs } from "./orgs";
 import { agentHandoffs, answerOrgHandoff, openOrgHandoffFor, orgHandoffs, pauseOrgAgent, pauseOrgFleet, sendOrgHandoff, setOrgBudget } from "./orgfleets";
 import { answerOrgRequest, forgetOrgRequest, openOrgRequest, orgRequests, searchOrgFolder, withdrawOrgRequest } from "./orgrequests";
@@ -504,6 +508,8 @@ function appOf(ctx: Ctx): AppAuth {
   const auth = m ? appByToken(ctx.db, m[1]) : null;
   if (!auth) throw new HttpError(401, "This app key was revoked or does not exist. Create a new one in your Sigil vault.", "app_revoked");
   assertNotMoved(ctx.db, "vault", auth.userId);
+  // Paused by its owner: the key opens nothing until they let it go on.
+  if (isPaused(ctx.db, auth.appId)) throw new HttpError(403, "The owner paused this app. It can go on when they resume it in their vault.", "app_paused");
   rateLimit(`app:${auth.appId}`, APP_REQUESTS[tierOf(ctx.db, auth.userId) ?? "none"], 60_000);
   return auth;
 }
@@ -2188,6 +2194,86 @@ route("POST", "connector/v1/orgs/:id/handoffs/:hid/answer", async (ctx, [orgId, 
   return json({ appId: auth.appId, ok: true });
 });
 
+// ---- live memory: told the moment something changes, and rules that wake an agent
+
+const ruleShape = z
+  .object({
+    appId: id,
+    scope: z.object({
+      source: z.object({ kind: z.enum(["folder", "space", "org", "tasks", "agent"]), id, orgId: id.optional() }).strict(),
+      kinds: z.array(z.enum(WAKE_KINDS)).min(1).max(WAKE_KINDS.length),
+      write: z.array(id).max(200),
+    }).strict(),
+    sealed: envelope(32 * KB),
+    enabled: z.boolean(),
+    daily: z.number().int().min(1).max(LIVE.maxDaily),
+    quiet: z.number().int().min(0).max(LIVE.maxQuietSeconds),
+  })
+  .strict();
+
+route("GET", "live", (ctx) => {
+  const userId = userOf(ctx);
+  return json(liveView(ctx.db, userId, (appId) => connectionsOf(ctx.db, appId)));
+});
+
+route("PUT", "live/apps/:id", async (ctx, [appId]) => {
+  const userId = userOf(ctx);
+  setChanges(ctx.db, userId, appId, parse(z.object({ changes: z.boolean() }).strict(), await readJson(ctx.req, KB)).changes);
+  return json({ ok: true });
+});
+
+route("POST", "apps/:id/pause", async (ctx, [appId]) => {
+  const userId = userOf(ctx);
+  pauseApp(ctx.db, userId, appId, parse(z.object({ paused: z.boolean() }).strict(), await readJson(ctx.req, KB)).paused);
+  return json({ ok: true });
+});
+
+route("PUT", "live/rules/:id", async (ctx, [ruleId]) => {
+  const userId = userOf(ctx);
+  saveRule(ctx.db, userId, { id: parse(id, ruleId), ...parse(ruleShape, await readJson(ctx.req, 64 * KB)) });
+  return json({ ok: true });
+});
+
+route("DELETE", "live/rules/:id", (ctx, [ruleId]) => {
+  deleteRule(ctx.db, userOf(ctx), ruleId);
+  return json({ ok: true });
+});
+
+const subscriber = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, "Invalid name");
+
+// The open connection. What travels on it is ids, a folder, a kind, a version and a number.
+route("GET", "connector/v1/live", (ctx) => {
+  const auth = appOf(ctx);
+  rateLimit(`live:${auth.appId}`, 60, 60_000);
+  return openLive(ctx.db, auth, parse(subscriber, ctx.url.searchParams.get("sub") ?? "main"));
+});
+
+route("POST", "connector/v1/live/ack", async (ctx) => {
+  const auth = appOf(ctx);
+  const body = parse(z.object({ sub: subscriber, seq: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER), listed: z.boolean().optional() }).strict(), await readJson(ctx.req, KB));
+  return json({ appId: auth.appId, acked: ackLive(ctx.db, auth, body.sub, body.seq, body.listed ?? false) });
+});
+
+// The wake an agent can take now, for a client that asks instead of holding a connection.
+route("GET", "connector/v1/live/wake", (ctx) => {
+  const auth = appOf(ctx);
+  assertLive(ctx.db, auth);
+  pumpLive(ctx.db);
+  return json({ appId: auth.appId, id: readyWake(ctx.db, auth.appId) });
+});
+
+route("POST", "connector/v1/live/wakes/:id/start", async (ctx, [wakeId]) => {
+  const auth = appOf(ctx);
+  const body = parse(z.object({ seconds: z.number().int().min(10).max(LIVE.maxRunSeconds) }).strict(), await readJson(ctx.req, KB));
+  return json({ appId: auth.appId, ...startWake(ctx.db, auth, wakeId, body.seconds) });
+});
+
+route("POST", "connector/v1/live/wakes/:id/end", async (ctx, [wakeId]) => {
+  const auth = appOf(ctx);
+  finishWake(ctx.db, auth, wakeId, parse(z.object({ result: z.enum(["done", "failed", "released"]) }).strict(), await readJson(ctx.req, KB)).result);
+  return json({ appId: auth.appId, ok: true });
+});
+
 // ---- protected folders: the owner's yes for each read
 
 route("PUT", "folders/:id/protect", async (ctx, [folderId]) => {
@@ -3741,6 +3827,11 @@ function match(pattern: string, path: string[]): string[] | null {
 export async function handleApi(req: Request, path: string[], db: Db = getDb()): Promise<Response> {
   const t0 = performance.now();
   const res = await answerApi(req, path, db);
+  try {
+    nudgeLive(db);
+  } catch {
+    // What was written stands; the next request or heartbeat hands it out.
+  }
   try {
     recordRequest(db, performance.now() - t0, res.status);
   } catch {

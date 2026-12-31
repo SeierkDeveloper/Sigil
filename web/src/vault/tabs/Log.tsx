@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { aiSiteName, isAiSite, type AiSite } from "@sigil/core";
+import { aiSiteName, CHAIN_STOP_TEXT, isAiSite, parseLiveStep, WAKE_DROP_TEXT, type AiSite, type LiveStep } from "@sigil/core";
 import { SealIcon } from "@/components/icons";
 import { formatDateTime, formatSealPeriod, formatTime, plural, shortHash } from "@/lib/format";
 import * as ops from "../ops";
@@ -14,6 +14,31 @@ import { errorText, useVault } from "../context";
 import { Empty, Notice, Spinner } from "../ui";
 
 type Verify = { state: "checking" } | ops.VerifyResult;
+
+/** Live memory: being told of changes, being woken, and why a chain or a wake did not go on. */
+function liveWords(s: LiveStep | null, count: number): string {
+  if (!s) return "A step of live memory";
+  switch (s.step) {
+    case "told":
+      return `Was told of ${plural(count, "change")}, without what they say`;
+    case "woke":
+      return s.depth > 1 ? `Was woken by the work of another agent, for ${plural(count, "change")} (wake ${s.depth} in a row)` : `Was woken, for ${plural(count, "change")}`;
+    case "done":
+      return "Finished the work it was woken for";
+    case "failed":
+      return "The work it was woken for failed";
+    case "held":
+      return "A wake waits until 00:00 UTC: the rule reached its daily ceiling";
+    case "stopped":
+      return `A chain was stopped here: ${CHAIN_STOP_TEXT[s.why]}`;
+    case "dropped":
+      return `A wake was let go: ${WAKE_DROP_TEXT[s.why]}`;
+    case "paused":
+      return "You paused it: its key opens nothing and its connections were closed";
+    case "resumed":
+      return "You resumed it";
+  }
+}
 
 const RECOVERY_STEPS: Record<string, string> = {
   dealt: "You dealt the pieces of your recovery secret to the people you trust",
@@ -239,6 +264,7 @@ export function LogTab() {
       return t ? `Remembered "${t}"` : "Remembered a memory that has since been changed or deleted";
     }
     if (e.kind === "forget") return "Forgot a memory, for good";
+    if (e.kind === "handoff" && step.startsWith("live-")) return liveWords(parseLiveStep(step), e.count);
     if (e.kind === "handoff") return step.startsWith("left-") ? "Left a handoff note" : "Picked up a handoff note";
     if (e.kind === "space" && step.startsWith("org-")) {
       // What one of your agents did in an organisation. The organisation's own read log holds the same step.

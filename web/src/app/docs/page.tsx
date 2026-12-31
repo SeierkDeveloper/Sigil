@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { CodeBlock } from "@/components/CodeBlock";
-import { buildFromSource, claudeCodeCommand, configLocations, mcpConfig, shellCommand, vscodeConfig } from "@/lib/connector";
+import { buildFromSource, claudeCodeCommand, configLocations, mcpConfig, shellCommand, vscodeConfig, liveCommand } from "@/lib/connector";
 import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -179,6 +179,7 @@ const toc = [
   ["devices", "Phone and devices"],
   ["direct-sync", "Direct sync between devices"],
   ["agents", "Agent vaults"],
+  ["live", "Live memory"],
   ["spaces", "Team spaces"],
   ["organisations", "Organisations"],
   ["proof", "Proof of a real life"],
@@ -1941,6 +1942,123 @@ if (r.rank >= 2) {
               <code>POST /api/connector/v1/spaces/&lt;id&gt;/memories</code> and <code>/forget</code>. Each is in the{" "}
               <Link href="/docs/api">API reference</Link>.
             </p>
+          </section>
+
+          <section id="live" className="doc-section">
+            <h2>Live memory</h2>
+            <p>
+              An agent does not have to come and ask whether something is new. You write a rule under <strong>Agents</strong>, <strong>Live memory</strong>: when this
+              changes, wake this agent, with what it should do. When it happens, the node tells the agent, and the agent reads what changed through the same calls as
+              always, so folders, protected folders, budgets, pauses and the read log apply unchanged.
+            </p>
+            <h3 id="live-rules">Rules</h3>
+            <ul>
+              <li>
+                <strong>What it waits for.</strong> A folder the agent may read, a team space it is in, a folder of an <a href="#organisations">organisation</a> its role
+                opens, tasks handed to it there, or another of your agents finishing a run. For a folder you choose between new memories, edits and deletions.
+              </li>
+              <li>
+                <strong>What it should do.</strong> Your instruction and the name of the rule are encrypted with a key made from that agent&apos;s own secret. You and that
+                agent can read them; the node cannot. The text is bound to the rest of the rule, so a rule the node changed does not open and the agent does not act on
+                it.
+              </li>
+              <li>
+                <strong>What it may write.</strong> The folders you tick, out of those it may write already. The node refuses any other write by that agent until the run
+                ends. With nothing ticked it only reads.
+              </li>
+              <li>
+                <strong>How often.</strong> Changes are gathered until nothing has moved for ten seconds, or as long as you choose, and are one wake. A rule wakes its agent
+                at most 20 times a day unless you choose another number, up to 500. What comes after that waits until 00:00 UTC.
+              </li>
+            </ul>
+            <p>Only you make, change or widen a rule, signed in to your vault. No app key can.</p>
+            <h3 id="live-chains">Chains</h3>
+            <p>
+              What a woken agent writes can wake the next one. The node counts the chain: everything an agent writes during a run, and for ten minutes after it, belongs to
+              the wake that caused it. An agent is not woken by its own writing, one rule wakes its agent once in a chain, and a chain ends after six wakes in a row. When a
+              chain is stopped, your read log says which agent was not woken and why.
+            </p>
+            <h3 id="live-run">Waiting for wakes on your machine</h3>
+            <p>
+              <code>sigil-connector live</code> (from 0.12.0) keeps running and starts a program of yours for each wake. Everything after <code>--</code> is the program and
+              its arguments, exactly as you wrote them:
+            </p>
+            <CodeBlock code={liveCommand(KEY)} label="Terminal" />
+            <ul>
+              <li>
+                The program gets one text on its standard input: your instruction first, then what changed, then the memories, each quoted as data between lines with a code
+                that is new every time. With <code>--file</code> it gets a file only you can read instead, whose path is in <code>SIGIL_WAKE_FILE</code>.
+              </li>
+              <li>
+                What it runs comes from that command line, or from a file you name with <code>--config</code>, and from nowhere else. No shell is started, and nothing from the
+                vault is ever in the program&apos;s arguments or its environment.
+              </li>
+              <li>
+                One run at a time, ten minutes at most, or as many seconds as you give with <code>--timeout</code> (up to 3,600). Then the program and what it started are
+                stopped. Pausing or revoking the agent stops it too.
+              </li>
+              <li>
+                <code>--save &quot;Folder&quot;</code> keeps what the program prints as a memory in that folder, if the rule allows it. The program does not get the agent key
+                unless you add <code>--with-key</code>.
+              </li>
+            </ul>
+            <p>
+              An MCP client that is open can wait by itself with <code>wait_for_work</code> and say how it went with <code>finish_work</code>.
+            </p>
+            <p>
+              A memory can hold text from anyone: a mail, a page, another agent. The quoting tells your model what is data. It does not make a model immune to it, so let a rule
+              write only where a mistake can be undone.
+            </p>
+            <h3 id="live-apps">In your own app</h3>
+            <p>
+              With the SDK (<code>sigil-memory</code>, from 0.7.0) an app hears of changes in its own folder and the folders the person gave it. It needs their yes: ask with{" "}
+              <code>live: true</code> in <a href="#sign-in-with-sigil">Sign in with Sigil</a>, or they turn on <strong>Tell it when something changes</strong> under Permissions.
+            </p>
+            <CodeBlock
+              code={`const memory = new SigilClient({ vault: "${site.url}", appKey: process.env.SIGIL_APP_KEY });
+
+memory.on("change", async (e) => {
+  // e.kind is "created", "changed", "deleted" or "handoff"
+  const m = await e.read();          // an ordinary read, in the person's read log
+  if (m) console.log(m.title);
+});
+memory.on("resync", () => listAgain());   // away too long: some changes are gone`}
+              label="app.mjs"
+              language="js"
+            />
+            <h3 id="live-kept">What is kept, and for how long</h3>
+            <ul>
+              <li>
+                An event holds the kind of change, the ids of the folder and the memory, the time of the version and a number that grows by one. Never a title or a text. It
+                says nothing about a folder the app cannot read, and each app&apos;s events are numbered on their own, so the numbers do not show that there are others.
+              </li>
+              <li>
+                Each subscriber has a place of its own on the node, moved on when it acknowledges. After a break, a restart of your program or of the node, it gets what it
+                missed, in order. After a crash the last event may come twice, with the same id.
+              </li>
+              <li>
+                Events are kept for seven days and up to 5,000 for each app. A subscriber that falls further behind is told <code>resync</code> and lists again. Up to 100 wakes
+                wait for an agent, for seven days.
+              </li>
+              <li>Being told of changes, each wake, how it ended and each stopped chain are lines in your read log, sealed with the hour.</li>
+              <li>Pausing or revoking an app closes its connections at once and empties what waited for it.</li>
+            </ul>
+            <h3 id="live-limits">Where it ends</h3>
+            <ul>
+              <li>The agent wakes only where its connector or your app is running. Sigil runs no agent and calls no model for it.</li>
+              <li>
+                The node is relied on to pass changes on, to count and to enforce what a run may write. It can hold a wake back, or give an agent an older version of a rule you wrote.
+                It cannot write a rule or read one. It learns which folder a rule waits for and which agent it wakes.
+              </li>
+              <li>
+                What a rule lets an agent write holds until the run ends. After that the agent has its own rights again, so give it no more than you would at any other time. If you
+                use the same agent key by hand during a run, those writes count as the run&apos;s.
+              </li>
+              <li>Protected folders wake no one. Deleting a whole folder is not an event for the memories in it.</li>
+              <li>In an organisation, a rule belongs to the vault the agent belongs to. An admin can pause that agent there but cannot write rules for it.</li>
+              <li>A vault keeps up to 50 rules. Rules are not part of a bundle or a move to another node and are written again there.</li>
+              <li>Two apps that react to each other&apos;s writes through <code>on(&quot;change&quot;)</code> are not a chain the node counts. Only the hourly write limits end that.</li>
+            </ul>
           </section>
 
           <section id="spaces" className="doc-section">

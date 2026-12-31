@@ -12,6 +12,8 @@ import * as ops from "../ops";
 import { errorText, useVault } from "../context";
 import { CopyButton, Empty, Notice } from "../ui";
 import { PrivacyScoreCard } from "../Score";
+import { ChangesToggle, PauseButton, useLive, type Live } from "./LiveRules";
+import { setChanges } from "../liveOps";
 import { SiteRulesEditor, SiteRulesSummary } from "./AppSites";
 
 const KINDS: { kind: AppKind; label: string; Icon: typeof ClaudeIcon }[] = [
@@ -57,6 +59,7 @@ function SuggestToggle({ id, checked, onChange }: { id: string; checked: boolean
 
 export function AppsTab() {
   const { data } = useVault();
+  const live = useLive();
   const [connecting, setConnecting] = useState(false);
   const [created, setCreated] = useState<{ appKey: string; kind: AppKind; name: string } | null>(null);
   // Agents have their own tab.
@@ -106,7 +109,7 @@ export function AppsTab() {
       {active.length > 0 ? (
         <ul className="list">
           {active.map((a) => (
-            <AppRow key={a.id} app={a} />
+            <AppRow key={a.id} app={a} live={live} />
           ))}
         </ul>
       ) : null}
@@ -116,7 +119,7 @@ export function AppsTab() {
           <h3 className="settings-heading">Revoked</h3>
           <ul className="list">
             {revoked.map((a) => (
-              <AppRow key={a.id} app={a} />
+              <AppRow key={a.id} app={a} live={live} />
             ))}
           </ul>
         </>
@@ -328,13 +331,15 @@ function AppKeyPanel({ appKey, kind, name, onDone }: { appKey: string; kind: App
   );
 }
 
-function AppRow({ app }: { app: ops.AppView }) {
+function AppRow({ app, live }: { app: ops.AppView; live: Live }) {
   const { api, vault, data, update } = useVault();
   const [editing, setEditing] = useState(false);
   const [sites, setSites] = useState(false);
   const [confirm, setConfirm] = useState<null | "revoke" | "remove">(null);
   const [selected, setSelected] = useState<Set<string>>(new Set(app.folderIds));
   const [suggest, setSuggest] = useState(app.canPropose);
+  const state = live.view?.apps.find((a) => a.appId === app.id);
+  const [told, setTold] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { Icon, label } = kindInfo(app.kind);
@@ -357,7 +362,7 @@ function AppRow({ app }: { app: ops.AppView }) {
       <div className="list-row-main">
         <p className="list-row-title">
           <Icon /> {app.name}
-          <span className="badge">{app.revokedAt ? "Revoked" : "Active"}</span>
+          <span className="badge">{app.revokedAt ? "Revoked" : state?.pausedAt ? "Paused" : "Active"}</span>
         </p>
         <p className="list-row-meta">
           {label}. Connected {formatDateTime(app.createdAt)}.{" "}
@@ -375,6 +380,7 @@ function AppRow({ app }: { app: ops.AppView }) {
               <span className="chip">No folders</span>
             )}
             {app.canPropose ? <span className="chip chip-strong">May suggest memories</span> : null}
+            {state?.changes ? <span className="chip chip-strong">Told of changes</span> : null}
           </div>
         ) : null}
         {!app.revokedAt && app.kind === "extension" && !sites ? <SiteRulesSummary app={app} folders={data.folders} /> : null}
@@ -386,6 +392,7 @@ function AppRow({ app }: { app: ops.AppView }) {
           <div className="subpanel">
             <FolderPicker folders={data.folders} selected={selected} onChange={setSelected} idPrefix={`edit-${app.id}`} />
             <SuggestToggle id={`edit-${app.id}-suggest`} checked={suggest} onChange={setSuggest} />
+            {state ? <ChangesToggle id={`edit-${app.id}-changes`} checked={told} onChange={setTold} /> : null}
             <p className="field-hint">{plainWords(data.folders, selected, suggest)}</p>
             <div className="row form-actions">
               <button
@@ -396,6 +403,10 @@ function AppRow({ app }: { app: ops.AppView }) {
                   void act(async () => {
                     await ops.setAppFolders(api, vault, app, data.folders.filter((f) => selected.has(f.id)));
                     if (suggest !== app.canPropose) await ops.setAppSuggestions(api, vault, app, data.boxPublic, suggest);
+                    if (state && told !== state.changes) {
+                      await setChanges(api, app.id, told);
+                      await live.reload();
+                    }
                     update((d) => ({ ...d, apps: d.apps.map((a) => (a.id === app.id ? { ...a, folderIds: [...selected], canPropose: suggest } : a)) }));
                     setEditing(false);
                   })
@@ -460,11 +471,13 @@ function AppRow({ app }: { app: ops.AppView }) {
                 onClick={() => {
                   setSelected(new Set(app.folderIds));
                   setSuggest(app.canPropose);
+                  setTold(state?.changes ?? false);
                   setEditing(true);
                 }}
               >
                 Permissions
               </button>
+              <PauseButton app={app} live={live} onError={setError} />
               <button type="button" className="button button-small button-ghost" onClick={() => setConfirm("revoke")}>
                 Revoke
               </button>

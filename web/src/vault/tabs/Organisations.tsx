@@ -912,6 +912,10 @@ function ReadLog({ org, titles }: { org: orgs.OrgView; titles: Map<string, strin
         return `accepted the task from ${other(e)}`;
       case "declined":
         return `declined the task from ${other(e)}`;
+      case "told":
+        return `was told of ${plural(e.count, "change")}`;
+      case "woken":
+        return `was woken for ${plural(e.count, "change")} here`;
       case "refused": {
         const [by, why] = (e.subject ?? "").split(":");
         const where = e.folderId ? ` in ${f}` : "";

@@ -8,6 +8,7 @@ import type { StoredApp, StoredFolder, StoredMemory } from "@sigil/core";
 import { tx, type Db } from "./db";
 import { HttpError, logRead, putMemoriesIn, type AppAuth } from "./store";
 import { AGENT_WRITES, tierOf } from "./holders";
+import { asWriter, assertWakeWrites } from "./livewriter";
 
 type Row = Record<string, unknown>;
 const now = () => new Date().toISOString();
@@ -147,7 +148,9 @@ export function agentRemember(db: Db, auth: AppAuth, memories: StoredMemory[], a
       const e = existing.get(auth.userId, m.id) as Row | undefined;
       if (e && !writableFolder(db, auth, String(e.folder_id))) throw new HttpError(403, "This agent may not change that memory.", "read_only");
     }
-    putMemoriesIn(db, auth.userId, memories);
+    // A memory moved out of a folder is a write there too.
+    assertWakeWrites(db, auth.appId, memories.flatMap((m) => [m.folderId, String((existing.get(auth.userId, m.id) as Row | undefined)?.folder_id ?? m.folderId)]), at.getTime());
+    asWriter(db, auth.appId, () => putMemoriesIn(db, auth.userId, memories));
     for (const m of memories) logRead(db, auth, "remember", m.id, 1, at);
     return memories.length;
   });
@@ -167,7 +170,8 @@ export function agentForget(db: Db, auth: AppAuth, ids: string[], at = new Date(
         refused.push(id);
         continue;
       }
-      del.run(auth.userId, id);
+      assertWakeWrites(db, auth.appId, [String(m.folder_id)], at.getTime());
+      asWriter(db, auth.appId, () => del.run(auth.userId, id));
       deleted.push(id);
       logRead(db, auth, "forget", id, 1, at);
     }
@@ -179,12 +183,14 @@ export function agentForget(db: Db, auth: AppAuth, ids: string[], at = new Date(
 
 export function leaveHandoff(db: Db, auth: AppAuth, h: { id: string; sealed: string; spaceId: string | null }, spaceMember: (spaceId: string) => boolean): void {
   tx(db, () => {
-    assertTool(db, auth, "handoff");
+    const me = assertTool(db, auth, "handoff");
+    // A note for the agent itself counts as writing its own folder.
+    assertWakeWrites(db, auth.appId, [h.spaceId ?? me!.homeFolderId]);
     if (h.spaceId && !spaceMember(h.spaceId)) throw new HttpError(403, "This agent is not in that space.", "not_member");
     if (db.prepare("SELECT 1 FROM handoffs WHERE id = ?").get(h.id)) throw new HttpError(409, "A note with this id already exists.");
     const waiting = db.prepare("SELECT COUNT(*) AS n FROM handoffs WHERE from_app = ?").get(auth.appId) as Row;
     if (Number(waiting.n) >= 500) db.prepare("DELETE FROM handoffs WHERE id IN (SELECT id FROM handoffs WHERE from_app = ? ORDER BY created_at LIMIT 100)").run(auth.appId);
-    db.prepare("INSERT INTO handoffs (id, user_id, from_app, space_id, sealed, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(h.id, auth.userId, auth.appId, h.spaceId, h.sealed, now());
+    asWriter(db, auth.appId, () => db.prepare("INSERT INTO handoffs (id, user_id, from_app, space_id, sealed, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(h.id, auth.userId, auth.appId, h.spaceId, h.sealed, now()));
     logRead(db, auth, "handoff", `left-${h.id}`, 1);
   });
 }

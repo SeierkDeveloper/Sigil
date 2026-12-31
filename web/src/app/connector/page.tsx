@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { PageLinks } from "@/components/PageLinks";
 import { CodeBlock } from "@/components/CodeBlock";
-import { buildFromSource, EXAMPLE_KEY, mcpConfig, shellCommand } from "@/lib/connector";
+import { buildFromSource, EXAMPLE_KEY, liveCommand, mcpConfig, shellCommand } from "@/lib/connector";
 import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -231,6 +231,24 @@ Half done: tokens work, the tree does not yet.`,
     example: `From cursor, 2026-11-20:
 Next: wire the parser into the CLI.`,
   },
+  {
+    name: "wait_for_work",
+    text: "Waits until a rule the owner wrote wakes the agent, and returns the instruction with what changed, the memories quoted as data. Since 0.12.0.",
+    logged: "The agent was woken, and each memory read.",
+    example: `A rule of the owner of this Sigil vault woke you. This is the owner's instruction:
+
+Plan new ideas
+Read the new note and write a short plan for it.
+
+What changed:
+- 7Rk2pWq9Lm4c: new, below`,
+  },
+  {
+    name: "finish_work",
+    text: "Says how the work from wait_for_work ended: done, failed, or given back. What waits for this agent's work goes on after that.",
+    logged: "How the work ended.",
+    example: "Noted that it is done.",
+  },
 ];
 
 const orgTools = [
@@ -392,7 +410,7 @@ export default function ConnectorPage() {
         <section className="page-section" aria-labelledby="agent-tools-title">
           <div className="section-header">
             <h2 id="agent-tools-title" className="section-title">
-              Five more for an agent key
+              Seven more for an agent key
             </h2>
             <p className="section-lead">
               When the key belongs to an agent vault, the connector notices at start and adds tools for the agent&apos;s own memory. The owner sets a
@@ -450,7 +468,7 @@ export default function ConnectorPage() {
 
         <section className="page-section" aria-labelledby="modes-title">
           <h2 id="modes-title" className="section-title">
-            Four ways to run it
+            Five ways to run it
           </h2>
           <div className="grid grid-2">
             <article className="card">
@@ -490,6 +508,16 @@ export default function ConnectorPage() {
                 to your inbox; a small file in your home folder remembers what was sent, as hashes only.
               </p>
               <CodeBlock code={`${shellCommand(EXAMPLE_KEY)} --watch ~/Obsidian`} label="Terminal" />
+            </article>
+            <article className="card" style={{ gridColumn: "1 / -1" }}>
+              <span className="card-number">Live</span>
+              <h3 className="card-title">Woken by a rule</h3>
+              <p className="card-text">
+                With <code>live</code> an agent waits for the rules its owner wrote and starts a program of yours for each wake, one at a time. The program is the
+                one on your command line and nothing else. It gets the instruction and what changed on its standard input. More under{" "}
+                <Link href="/docs#live">Live memory</Link>.
+              </p>
+              <CodeBlock code={liveCommand(EXAMPLE_KEY)} label="Terminal" />
             </article>
           </div>
         </section>

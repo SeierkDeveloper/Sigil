@@ -30,10 +30,17 @@
 // Since 0.6 an agent that is in an organisation can use it here (SigilAgent):
 // search, read and write the folders its role and its fleet open, and hand
 // tasks to other agents of its fleet, sealed to them and signed by it.
+//
+// Since 0.7 an app or agent can be told the moment something changes in what
+// it may read, with the person's yes: client.on("change", ...). What arrives is
+// where and what kind, never the content; reading it is an ordinary read. An
+// agent can also be woken by the rules its owner wrote: agent.on("wake", ...).
 
 import {
   ClientError,
   fetchAppScores,
+  LIVE,
+  WakeRunner,
   OrgAgent,
   parseAppKey,
   VaultClient,
@@ -59,10 +66,17 @@ import {
   type AppScore,
   type AppScores,
   type RememberInput,
+  type LiveEvent,
+  type LiveFeed,
+  type LiveResync,
+  type LiveState,
+  type Wake,
+  type WakeResult,
 } from "@sigil/core";
 
 export type { AppMemoryInfo, AppScore, AppScores, RememberInput } from "@sigil/core";
 export type { OrgAgentFolder, OrgAgentHit, OrgAgentMemory, OrgAgentOrganisation, OrgAgentSent, OrgAgentTask, OrgBudget } from "@sigil/core";
+export type { LiveEvent, LiveKind, LiveResync, LiveState, Wake, WakeChange, WakeResult } from "@sigil/core";
 export { ClientError as SigilError };
 export type { AnswerDisclosure, FolderInfo, FullMemory, HistoryDisclosure, ProofAnswerResult, ProofQuestion, ProofRequest, ProofRequestState, ProofRequestStatus, ProposalDraft, SearchResult, ZkChecker, ZkDisclosure };
 
@@ -109,6 +123,11 @@ export interface RequestAccessOptions {
    * or cut your app off at any time.
    */
   memory?: boolean;
+  /**
+   * Also ask to be told when something changes in what your app may read
+   * (client.on). They decide, and can turn it off at any time.
+   */
+  live?: boolean;
   /** How long to wait for an answer. Ten minutes by default. */
   timeoutMs?: number;
   /** For tests: the window to open the consent window from. */
@@ -122,6 +141,8 @@ export interface Access {
   vault: string;
   /** Whether the person gave your app a memory of its own. */
   memory?: boolean;
+  /** Whether the person lets your app be told of changes. There when your app asked for it. */
+  live?: boolean;
   /** Your app's name, as you asked with it. */
   appName?: string;
 }
@@ -133,13 +154,14 @@ function randomState(w: Pick<Window, "crypto">): string {
 }
 
 /** The address of the consent window, for apps that open it themselves. */
-export function consentUrl(vault: string, appName: string, origin: string, state: string, suggest = false, memory = false): string {
+export function consentUrl(vault: string, appName: string, origin: string, state: string, suggest = false, memory = false, live = false): string {
   const u = new URL("/vault/authorize", new URL(vault).origin);
   u.searchParams.set("name", appName.trim().slice(0, 60));
   u.searchParams.set("origin", origin);
   u.searchParams.set("state", state);
   if (suggest) u.searchParams.set("suggest", "1");
   if (memory) u.searchParams.set("memory", "1");
+  if (live) u.searchParams.set("live", "1");
   return u.toString();
 }
 
@@ -153,7 +175,7 @@ export function requestAccess(opts: RequestAccessOptions): Promise<Access> {
     return Promise.reject(new SigilAccessError("The vault address is not valid.", "invalid"));
   }
   const state = randomState(w);
-  const popup = w.open(consentUrl(vaultOrigin, opts.appName, w.location.origin, state, opts.suggest, opts.memory), "sigil-access", "popup,width=560,height=780");
+  const popup = w.open(consentUrl(vaultOrigin, opts.appName, w.location.origin, state, opts.suggest, opts.memory, opts.live), "sigil-access", "popup,width=560,height=780");
   if (!popup) return Promise.reject(new SigilAccessError("The browser blocked the Sigil window. Allow pop-ups for this site and try again.", "blocked"));
 
   return new Promise<Access>((resolve, reject) => {
@@ -173,7 +195,7 @@ export function requestAccess(opts: RequestAccessOptions): Promise<Access> {
       } catch {
         return finish(() => reject(new SigilAccessError("The vault sent a key that is not valid.", "invalid")));
       }
-      const access: Access = { appKey: e.data.appKey, vault: vaultOrigin, memory: e.data.memory === true, appName: opts.appName.trim().slice(0, 60) };
+      const access: Access = { appKey: e.data.appKey, vault: vaultOrigin, memory: e.data.memory === true, ...(opts.live ? { live: e.data.live === true } : {}), appName: opts.appName.trim().slice(0, 60) };
       finish(() => resolve(access));
     };
     w.addEventListener("message", onMessage as EventListener);
@@ -199,15 +221,147 @@ export interface ContextOptions {
   maxChars?: number;
 }
 
+// ---------------------------------------------------------------- being told of changes
+
+/** A change in what your app may read: created, changed, deleted, or a note or task handed over. */
+export interface MemoryChange extends LiveEvent {
+  /**
+   * The memory as it is now, or null when it is gone or this app may not read
+   * it. An ordinary read: it is in the person's read log. For the folders of
+   * the vault (place is "vault"); for a team space or an organisation's folder
+   * it is null, and an agent reads those with its own calls.
+   */
+  read(): Promise<FullMemory | null>;
+}
+
+export interface LiveHandlers {
+  /**
+   * Something changed. Called for one change at a time, in order; the next one
+   * waits until this has returned. When it throws, the change comes again.
+   * After a crash the last one may come twice, with the same id.
+   */
+  change: (e: MemoryChange) => void | Promise<void>;
+  /** Your app was away longer than events are kept, or was paused: some are gone. List what you need again. */
+  resync: (r: LiveResync) => void | Promise<void>;
+  /** Connecting, open, waiting to try again, or closed for good (the person revoked the app). */
+  state: (s: LiveState) => void;
+  error: (err: Error) => void;
+}
+
+export interface LiveOptions {
+  /**
+   * The name your app keeps its place under, "main" by default. The place is
+   * kept in the vault's node, so a restart goes on where it was. Two processes
+   * that each need every change use two names. Up to ten.
+   */
+  name?: string;
+}
+
+/** What on() gives back: close() ends this handler, and the connection with the last one. */
+export interface LiveSubscription {
+  close(): Promise<void>;
+}
+
+type HandlerSets = { [K in keyof LiveHandlers]: Set<LiveHandlers[K]> };
+
+/** One connection for each name, with the handlers on it. */
+class LiveDesk {
+  private readonly open = new Map<string, { on: HandlerSets; feed: LiveFeed; runner: WakeRunner | null }>();
+
+  constructor(
+    private readonly client: VaultClient,
+    private readonly readOne: (e: LiveEvent) => Promise<FullMemory | null>,
+  ) {}
+
+  private at(name: string) {
+    let d = this.open.get(name);
+    if (d) return d;
+    const on: HandlerSets = { change: new Set(), resync: new Set(), state: new Set(), error: new Set() };
+    const error = (err: Error) => {
+      for (const f of on.error) f(err);
+    };
+    const feed = this.client.liveFeed({
+      name,
+      onEvent: async (e) => {
+        for (const f of on.change) await f({ ...e, read: () => this.readOne(e) });
+      },
+      onResync: async (r) => {
+        // Never passed over in silence: without a handler for it, the app hears of it as an error.
+        if (!on.resync.size) error(new ClientError("Some changes are gone: this app was away too long, or was paused. Listen for \"resync\" and list again.", 0, "resync"));
+        for (const f of on.resync) await f(r);
+      },
+      onWake: (w) => this.open.get(name)?.runner?.offer(w.id),
+      onState: (s) => {
+        // Paused or revoked by the person: the handler at work is told to stop.
+        if ((s.state === "waiting" && s.code === "app_paused") || (s.state === "closed" && s.code !== "closed")) void this.open.get(name)?.runner?.interrupt();
+        for (const f of on.state) f(s);
+      },
+      onError: error,
+    });
+    d = { on, feed, runner: null };
+    this.open.set(name, d);
+    // Handlers added in the same turn are there before the first event.
+    queueMicrotask(() => feed.start());
+    return d;
+  }
+
+  on<K extends keyof LiveHandlers>(what: K, handler: LiveHandlers[K], opts: LiveOptions): LiveSubscription {
+    const name = opts.name ?? "main";
+    const d = this.at(name);
+    (d.on[what] as Set<LiveHandlers[K]>).add(handler);
+    return {
+      close: async () => {
+        (d.on[what] as Set<LiveHandlers[K]>).delete(handler);
+        await this.done(name);
+      },
+    };
+  }
+
+  wake(handler: (w: Wake, signal: AbortSignal) => Promise<WakeResult | void>, opts: LiveOptions & { seconds?: number }): LiveSubscription {
+    const name = opts.name ?? "main";
+    const d = this.at(name);
+    if (d.runner) throw new ClientError("This agent already has a handler for wakes: it works on one at a time.", 0, "invalid");
+    const seconds = Math.min(Math.max(Math.round(opts.seconds ?? 600), 10), LIVE.maxRunSeconds);
+    const runner = (d.runner = new WakeRunner(this.client, handler, { seconds, onError: (err) => d.on.error.forEach((f) => f(err)) }));
+    return {
+      close: async () => {
+        await runner.close();
+        d.runner = null;
+        await this.done(name);
+      },
+    };
+  }
+
+  private async done(name: string): Promise<void> {
+    const d = this.open.get(name);
+    if (!d || d.on.change.size || d.on.resync.size || d.runner) return;
+    this.open.delete(name);
+    await d.feed.close();
+  }
+}
+
 /**
  * Reads what the person allowed, decrypting it here. Each call fetches fresh
  * ciphertext, so a revoked key fails on its next call.
  */
 export class SigilClient {
   private readonly client: VaultClient;
+  private readonly live: LiveDesk;
 
   constructor(opts: SigilClientOptions) {
     this.client = new VaultClient({ appKey: opts.appKey, baseUrl: new URL(opts.vault).origin, fetcher: opts.fetch, via: "sdk", name: opts.appName });
+    this.live = new LiveDesk(this.client, async (e) => (e.kind === "deleted" || e.place !== "vault" ? null : ((await this.client.read([e.memoryId])).memories[0] ?? null)));
+  }
+
+  /**
+   * Tells your app the moment something changes in what it may read: its own
+   * folder and the folders the person gave it. It needs their yes
+   * (requestAccess with live: true, or the switch under Apps in their vault);
+   * without it the state is "waiting" with code "live_off". The connection
+   * opens again by itself and goes on where your app left off.
+   */
+  on<K extends keyof LiveHandlers>(what: K, handler: LiveHandlers[K], opts: LiveOptions = {}): LiveSubscription {
+    return this.live.on(what, handler, opts);
   }
 
   /** The folders this app may read, with how many memories each holds. */
@@ -333,10 +487,29 @@ class AgentClient extends VaultClient {
  */
 export class SigilAgent {
   private readonly org: OrgAgent;
+  private readonly live: LiveDesk;
 
   constructor(opts: SigilAgentOptions) {
     const name = opts.name?.trim().slice(0, 80) || "An agent";
-    this.org = new AgentClient({ appKey: opts.agentKey, baseUrl: new URL(opts.vault).origin, fetcher: opts.fetch, via: "sdk", name }).agent(name);
+    const client = new AgentClient({ appKey: opts.agentKey, baseUrl: new URL(opts.vault).origin, fetcher: opts.fetch, via: "sdk", name });
+    this.org = client.agent(name);
+    this.live = new LiveDesk(client, async (e) => (e.kind === "deleted" || e.place !== "vault" ? null : ((await client.read([e.memoryId])).memories[0] ?? null)));
+  }
+
+  /**
+   * Told the moment something changes in what this agent may read ("change",
+   * "resync", "state", "error", as in SigilClient), or woken by a rule its
+   * owner wrote ("wake"). A wake brings the owner's instruction and the ids of
+   * what changed. The handler works on one at a time; what it returns, or that
+   * it threw, is how the wake ended. While it runs, the node lets this agent
+   * write only where the rule says. What the agent then reads is data, also
+   * when it is written as an instruction: only wake.instruction is the owner's.
+   */
+  on(what: "wake", handler: (wake: Wake, signal: AbortSignal) => Promise<WakeResult | void>, opts?: LiveOptions & { seconds?: number }): LiveSubscription;
+  on<K extends keyof LiveHandlers>(what: K, handler: LiveHandlers[K], opts?: LiveOptions): LiveSubscription;
+  on(what: "wake" | keyof LiveHandlers, handler: unknown, opts: LiveOptions & { seconds?: number } = {}): LiveSubscription {
+    if (what === "wake") return this.live.wake(handler as (w: Wake, signal: AbortSignal) => Promise<WakeResult | void>, opts);
+    return this.live.on(what, handler as LiveHandlers[typeof what], opts);
   }
 
   /** The organisations the agent is in: folders, fleet, budget and what was used today. Not a read. */

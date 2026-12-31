@@ -7,6 +7,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { trackVersions } from "./versions";
 import { trackDirect } from "./direct";
+import { trackLive } from "./livewriter";
 import { trackHolders } from "./holders";
 import { trackTelegram } from "./telegram/store";
 import { trackKept } from "./kept";
@@ -20,7 +21,7 @@ import { trackKeptQueue } from "./keptv3";
 
 export type Db = DatabaseSync;
 
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -1609,6 +1610,9 @@ export function openDb(file: string): Db {
   addColumn(db, "orgs", "agent_budget", "TEXT");
   addColumn(db, "org_members", "sign_key", "TEXT");
   addColumn(db, "org_log", "fleet_id", "TEXT");
+  // Live memory: an app its owner stopped for now, and everything that tells agents of changes and wakes them (needs every memory table above).
+  addColumn(db, "apps", "paused_at", "TEXT");
+  trackLive(db);
   db.exec("CREATE INDEX IF NOT EXISTS org_log_by_fleet ON org_log (org_id, fleet_id, at) WHERE fleet_id IS NOT NULL;");
   db.exec("CREATE INDEX IF NOT EXISTS memories_to_delete ON memories (delete_after) WHERE delete_after IS NOT NULL;");
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);

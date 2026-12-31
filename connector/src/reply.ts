@@ -61,6 +61,14 @@ const SERVER_REASONS: Record<string, string> = {
   gone: "The agent that sent this task is no longer in the organisation.",
   no_org: "That organisation was not found.",
   exists: "A request with that id was sent already.",
+  app_paused: "The user paused this app in their Sigil vault, so nothing is served to it. Stop, and tell the user.",
+  live_off: "No rule of the user wakes this agent. They can make one in their Sigil vault, under Agents.",
+  live_many: "This agent has too many open connections already.",
+  live_full: "The Sigil node holds as many live connections as it can. Try again later.",
+  wake_scope: "The rule that woke this agent does not let it write there. Do not try to get around it; finish without it and say so.",
+  wake_busy: "This agent works on something already. Finish that first with finish_work.",
+  wake_gone: "That work is over, or was never this agent's. Call wait_for_work again.",
+  wake_over: "That work was not running any more: its time ran out, or the user stopped it.",
   telegram: "Telegram did not take the question. Try again later.",
 };
 

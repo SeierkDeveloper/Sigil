@@ -14,6 +14,7 @@ import { appKeys, parseAppKey } from "./keys";
 import { search } from "./search";
 import { checkProofAnswer, type AnswerDisclosure, type DisclosureVerifyOptions, type ProofAnswerResult, type ZkChecker } from "./disclose";
 import type { RootSource } from "./life";
+import { LiveFeed, openWake, type LiveFeedOptions, type LiveFeedTransport, type Wake, type WakeResult, type WireWake } from "./livefeed";
 import { newProofRequest, openProofAnswer, openProofRequest, proofRequestKey, sealProofRequest, type ProofRequest } from "./proofrequest";
 import { redactMemory } from "./protect";
 import {
@@ -226,6 +227,49 @@ export class VaultClient {
       throw new ClientError(typeof data.error === "string" ? data.error.slice(0, 500) : `Sigil answered ${res.status}.`, res.status, typeof data.code === "string" && /^[a-z_]{1,40}$/.test(data.code) ? data.code : "error", true);
     }
     return data as T;
+  }
+
+  // ---------------------------------------------------------------- live memory
+
+  /** Opens a connection on which the node says what changed where this app may read, and which wakes wait for this agent. start() begins, close() ends it. */
+  liveFeed(opts: LiveFeedOptions): LiveFeed {
+    const transport: LiveFeedTransport = {
+      open: async (path, signal) => {
+        const { authToken } = await appKeys(this.secret);
+        const headers: Record<string, string> = { authorization: `Bearer ${authToken}`, accept: "text/event-stream" };
+        if (this.userAgent) headers["user-agent"] = this.userAgent;
+        return this.fetcher(`${this.baseUrl}/api/connector/v1/${path}`, { headers, signal, cache: "no-store" });
+      },
+      ack: async (sub, seq, listed) => {
+        await this.call("POST", "live/ack", { sub, seq, ...(listed ? { listed } : {}) });
+      },
+    };
+    return new LiveFeed(transport, opts);
+  }
+
+  /** The id of the wake this agent can take now, or null. For a client that asks now and then instead of holding a connection. */
+  async nextWake(): Promise<string | null> {
+    return (await this.call<{ id: string | null }>("GET", "live/wake")).id;
+  }
+
+  /**
+   * Takes a wake for up to this many seconds and opens the owner's
+   * instruction. From now until endWake, the node lets this agent write only
+   * where the rule says. A rule that does not open is reported as failed.
+   */
+  async takeWake(id: string, seconds: number): Promise<Wake> {
+    const w = await this.call<WireWake>("POST", `live/wakes/${encodeURIComponent(id)}/start`, { seconds });
+    try {
+      return await openWake(this.secret, w);
+    } catch {
+      await this.endWake(id, "failed").catch(() => undefined);
+      throw new ClientError("The rule behind this wake does not open with this agent's key, so it was not followed.", 0, "bad_rule");
+    }
+  }
+
+  /** Says how a wake ended. */
+  async endWake(id: string, result: WakeResult): Promise<void> {
+    await this.call("POST", `live/wakes/${encodeURIComponent(id)}/end`, { result });
   }
 
   protected async openFolders(wire: WireFolder[]): Promise<Map<string, OpenFolder>> {

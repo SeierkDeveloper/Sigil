@@ -69,6 +69,40 @@ When the key belongs to an agent (made under Agents in the vault), the connector
 - `pin_memory`: pins the agent's own folder exactly as it is now and returns a pointer (node, vault, folder, version, fingerprint) to keep, for example in a checkpoint.
 - `restore_memory`: brings the folder back exactly as it was at a pinned version (`pointer`, or just its `version`), checked against its fingerprint on this machine.
 
+### Live memory: woken by a rule
+
+Since 0.12.0 an agent can wait for work instead of asking for it. The owner writes a rule in the vault, under Agents, Live memory: what it waits for, what this agent should do and which folders it may write meanwhile.
+
+```sh
+SIGIL_APP_KEY=sigil_app.<app id>.<secret> SIGIL_URL=<address of your Sigil site> \
+  node /path/to/Sigil/connector/dist/index.js live --save "Research" -- node work.mjs
+```
+
+This keeps running and starts `node work.mjs` once for every wake. Everything after `--` is the program and its arguments, as written.
+
+- **What the program gets.** One text on standard input: the owner's instruction, what changed, then each memory quoted as data between lines with a code that is new every time. `SIGIL_WAKE_ID` holds the id of the wake. With `--file` the text is in a file only this user can read, named in `SIGIL_WAKE_FILE`, and is deleted after the run.
+- **What decides what runs.** That command line, or a file named with `--config` that no other user of the computer can change. Nothing from the vault, the node or a wake. There is no shell, and nothing from a wake is in the arguments or the environment.
+- **One run at a time**, with a limit of 600 seconds (`--timeout`, 5 to 3600). Then the program and what it started are stopped. Pausing or revoking the agent, or ending the connector, stops it too.
+- **How it ended.** Exit code 0 is done, anything else failed. The read log says which.
+- `--save FOLDER` keeps what the program prints as a memory there, when the rule allows it. The first line is its title.
+- `--with-key` gives the program `SIGIL_APP_KEY` and `SIGIL_URL`. Without it they are left out.
+- `--name NAME` keeps a separate place for a second machine.
+
+The same as a file, for `live --config live.json`:
+
+```json
+{ "command": ["node", "work.mjs"], "timeoutSeconds": 600, "input": "stdin", "save": "Research" }
+```
+
+On Windows, name an executable: a `.cmd` or `.bat` file needs a shell and does not start.
+
+In an MCP client that is open:
+
+- `wait_for_work`: waits up to `seconds` (45 by default) for a wake and returns the instruction with what changed. The work is this agent's for `minutes` (15 by default).
+- `finish_work`: says how it ended (`done`, `failed`, or `released` to have it given out again).
+
+While a wake runs, the server refuses a write by this agent outside the folders the rule names. After it ends the agent has its own rights again. A memory can hold text from anyone, and quoting it does not make a model immune, so let a rule write only where a mistake can be undone.
+
 ### In an organisation
 
 Since 0.11.0, seven more tools let an agent work in the organisations a member added it to. Everything is encrypted, opened and searched here. The server checks the agent's role, its fleet, a pause and the day's budget before it answers, and writes a line to the organisation's read log.

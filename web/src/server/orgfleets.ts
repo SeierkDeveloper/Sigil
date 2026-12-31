@@ -18,6 +18,8 @@ import {
 import { tx, type Db } from "./db";
 import { HttpError, type AppAuth } from "./store";
 import { assertGoing, controlsOf, fleetsOf, fleetWith, refusing, setControl, spend } from "./orgbudget";
+import { asWriter, assertWakeWrites } from "./livewriter";
+import { orgPauseLive } from "./live";
 import { activeMembers, folders, log, logRefused, need, needManager, shapeOf, type MemberRow } from "./orgs";
 
 type Row = Record<string, unknown>;
@@ -84,6 +86,7 @@ export function pauseOrgAgent(db: Db, userId: string, orgId: string, memberId: s
     if (!!was === paused && !own) return;
     setControl(db, orgId, a.appId, manager ? "paused_by_manager" : "paused_by_owner", paused ? now() : null);
     if (own) setControl(db, orgId, a.appId, "paused_by_owner", null);
+    orgPauseLive(db, orgId, a.appId);
     log(db, orgId, me, paused ? "paused" : "resumed", { subject: `agent:${a.id}`, fleetId: fleetWith(db, orgId, a.id)?.id });
   });
 }
@@ -94,6 +97,7 @@ export function pauseOrgFleet(db: Db, userId: string, orgId: string, fleetId: st
     const f = fleetIn(db, orgId, fleetId);
     if (!!f.pausedAt === paused) return;
     db.prepare("UPDATE org_fleets SET paused_at = ?, updated_at = ? WHERE id = ? AND org_id = ?").run(paused ? now() : null, now(), fleetId, orgId);
+    for (const a of activeMembers(db, orgId)) if (a.appId && f.agents.includes(a.id)) orgPauseLive(db, orgId, a.appId);
     log(db, orgId, me, paused ? "paused" : "resumed", { subject: `fleet:${fleetId}`, fleetId });
   });
 }
@@ -143,6 +147,8 @@ export function sendOrgHandoff(db: Db, auth: AppAuth, orgId: string, h: SignedOr
   return refusing(db, () => {
     const me = need(db, orgId, actor);
     assertGoing(db, orgId, me);
+    // While it works on a wake, an agent hands tasks on only where the rule names the organisation.
+    assertWakeWrites(db, auth.appId, [orgId]);
     const s = verifyOrgHandoff(h);
     if (!s) throw new HttpError(400, "The handoff is not signed the way a handoff is.", "bad_signature");
     if (s.orgId !== orgId || s.from !== me.id) throw new HttpError(403, "A handoff is signed by the agent that sends it, for this organisation.", "bad_signature");
@@ -166,18 +172,8 @@ export function sendOrgHandoff(db: Db, auth: AppAuth, orgId: string, h: SignedOr
     spend(db, orgId, me, "writes", 1);
 
     if (!known) db.prepare("UPDATE org_members SET sign_key = ? WHERE id = ?").run(h.signingKey, me.id);
-    db.prepare("INSERT INTO org_handoffs (id, org_id, fleet_id, from_id, to_id, statement, signing_key, signature, sealed, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?)").run(
-      s.id,
-      orgId,
-      fleet.id,
-      me.id,
-      to.id,
-      h.statement,
-      h.signingKey,
-      h.signature,
-      h.sealed,
-      now(),
-    );
+    const put = db.prepare("INSERT INTO org_handoffs (id, org_id, fleet_id, from_id, to_id, statement, signing_key, signature, sealed, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?)");
+    asWriter(db, auth.appId, () => put.run(s.id, orgId, fleet.id, me.id, to.id, h.statement, h.signingKey, h.signature, h.sealed, now()));
     log(db, orgId, me, "handoff", { subject: `${s.id}.${to.id}`, count: s.memories.length }, actor);
     return s.id;
   }, logRefused(db, orgId, actor, null));

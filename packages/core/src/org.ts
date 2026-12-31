@@ -467,11 +467,14 @@ export async function rotateOrg(
  *   cleared   sealed tasks that named erased memories were deleted
  *   withdrawn, forgot
  *             the request was closed unanswered; the name kept with it was deleted
+ *   told      live memory: an agent was told that something changed in a folder, without its content
+ *   woken     live memory: a change here, or a task, woke an agent; the subject is the wake
  */
 export const ORG_LOG_STEPS = [
   "index", "read", "rekey", "rekeyed", "wrote", "deleted", "created", "invited", "joined", "left", "removed", "role", "folder", "access", "folder-deleted",
   "fleet", "fleet-deleted", "budget", "paused", "resumed", "handoff", "received", "accepted", "declined", "refused",
   "request", "searched", "exported", "erased", "cleared", "withdrawn", "forgot",
+  "told", "woken",
 ] as const;
 export type OrgLogStep = (typeof ORG_LOG_STEPS)[number];
 /** The steps in which the node served content to someone. */

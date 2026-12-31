@@ -60,3 +60,9 @@ export function watchCommand(appKey: string, url = site.url): string {
   const { command, args } = launchCommand();
   return `SIGIL_APP_KEY=${appKey} \\\nSIGIL_URL=${url} \\\n${[command, ...args, "--watch"].join(" ")}`;
 }
+
+/** The connector waiting for work: it starts a program of the user's own for every wake. */
+export function liveCommand(appKey: string, url = site.url, run = "node work.mjs"): string {
+  const { command, args } = launchCommand();
+  return `SIGIL_APP_KEY=${appKey} \\\nSIGIL_URL=${url} \\\n${[command, ...args, "live", "--", run].join(" ")}`;
+}

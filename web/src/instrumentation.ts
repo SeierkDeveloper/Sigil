@@ -92,6 +92,10 @@ export async function register() {
       /* the process is ending either way */
     }
   });
+  // Live connections do not end by themselves, and a stop waits for open requests: they are ended first, and come back to the next process.
+  const { closeLive, liveTick, nudgeLive } = await import("./server/livehub");
+  process.once("SIGTERM", closeLive);
+  process.once("SIGINT", closeLive);
   let lastUpkeep = 0;
   const tick = async () => {
     try {
@@ -106,6 +110,8 @@ export async function register() {
       // Heirs of shared memories whose member's plan released; vaults that moved away and whose period is over.
       heirsTick(db);
       moveTick(db);
+      // Live memory: what the steps above changed, wakes that waited through a restart, and old rows out.
+      liveTick(db);
       db.prepare("DELETE FROM device_pairings WHERE expires_at < ?").run(Date.now());
       // Once an hour: expired sessions and challenges out, planner statistics fresh, the write-ahead log folded back.
       if (Date.now() - lastUpkeep >= 3_600_000) {
@@ -163,7 +169,7 @@ export async function register() {
   const { tgConfig } = await import("./server/telegram/config");
   if (tgConfig.enabled) {
     const { telegramTick } = await import("./server/telegram/watch");
-    const tg = setInterval(() => void telegramTick(getDb()), 2000);
+    const tg = setInterval(() => void telegramTick(getDb()).finally(() => nudgeLive(getDb())), 2000);
     tg.unref?.();
     console.log(`[sigil] telegram bot on as @${tgConfig.username}`);
   } else if (process.env.NODE_ENV === "production") {

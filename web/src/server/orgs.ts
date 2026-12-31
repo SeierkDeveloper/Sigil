@@ -43,6 +43,7 @@ import { HttpError, hourOf, logRead, type AppAuth } from "./store";
 import { getBoxKey, userByBoxKey } from "./inbox";
 import { agentOf } from "./agents";
 import { getSeal, proofForLeaf } from "./seal";
+import { asWriter, assertWakeWrites } from "./livewriter";
 import { agentBudget, agentScope, controlsOf, fleetScope, fleetsOf, fleetWith, refusing, spend, stoppedBy, usedToday, type FleetRow, type Refused } from "./orgbudget";
 
 type Row = Record<string, unknown>;
@@ -579,6 +580,13 @@ export function accessIn(db: Db, orgId: string, folderId: string, me: MemberRow)
   return { folder, access };
 }
 
+/** Runs a member's write under the name of the agent that makes it, and within the wake it works on. */
+function written<T>(db: Db, actor: OrgActor, folderId: string, fn: () => T): T {
+  if (actor.kind !== "agent") return fn();
+  assertWakeWrites(db, actor.auth.appId, [folderId]);
+  return asWriter(db, actor.auth.appId, fn);
+}
+
 /** A member whose role may write adds or changes memories, encrypted on their device with the folder key. */
 export function putOrgMemories(db: Db, actor: OrgActor, orgId: string, folderId: string, memories: StoredMemory[]): number {
   return refusing(db, () => {
@@ -591,13 +599,15 @@ export function putOrgMemories(db: Db, actor: OrgActor, orgId: string, folderId:
       ON CONFLICT (id) DO UPDATE SET head = excluded.head, body = excluded.body, size = excluded.size, updated_at = excluded.updated_at`);
     let added = 0;
     const at = now();
-    for (const m of memories) {
-      if (m.folderId !== folderId || !m.body) throw new HttpError(400, "A memory points at another folder.", "invalid");
-      const e = elsewhere.get(m.id) as Row | undefined;
-      if (e && String(e.folder_id) !== folderId) throw new HttpError(409, "A memory with this id already exists elsewhere.");
-      if (!e) added++;
-      upsert.run(m.id, orgId, folderId, m.head, m.body, m.head.length + m.body.length, me.id, at, at);
-    }
+    written(db, actor, folderId, () => {
+      for (const m of memories) {
+        if (m.folderId !== folderId || !m.body) throw new HttpError(400, "A memory points at another folder.", "invalid");
+        const e = elsewhere.get(m.id) as Row | undefined;
+        if (e && String(e.folder_id) !== folderId) throw new HttpError(409, "A memory with this id already exists elsewhere.");
+        if (!e) added++;
+        upsert.run(m.id, orgId, folderId, m.head, m.body, m.head.length + m.body.length, me.id, at, at);
+      }
+    });
     if (Number(n.n) + added > MAX_ORG_FOLDER_MEMORIES) throw new HttpError(400, `A folder of an organisation holds up to ${MAX_ORG_FOLDER_MEMORIES} memories.`);
     log(db, orgId, me, "wrote", { folderId, count: memories.length, subject: memories.length === 1 ? memories[0].id : null }, actor);
     return memories.length;
@@ -610,7 +620,9 @@ export function deleteOrgMemories(db: Db, actor: OrgActor, orgId: string, folder
     if (accessIn(db, orgId, folderId, me).access !== "write") throw new HttpError(403, "Your role reads this folder but does not write to it.", "role");
     const del = db.prepare("DELETE FROM org_memories WHERE id = ? AND folder_id = ?");
     let n = 0;
-    for (const id of ids) n += Number(del.run(id, folderId).changes);
+    written(db, actor, folderId, () => {
+      for (const id of ids) n += Number(del.run(id, folderId).changes);
+    });
     // Counted by what was really there. Past the budget, the whole deletion is rolled back.
     spend(db, orgId, me, "writes", n);
     if (n) log(db, orgId, me, "deleted", { folderId, count: n, subject: ids.length === 1 ? ids[0] : null }, actor);

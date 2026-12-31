@@ -647,6 +647,66 @@ const connectorEndpoints: Endpoint[] = [
       "POST the same path with { statement, signingKey, signature, sealed } hands a task over: the statement holds ids only and is signed by the sending agent, the task is sealed to the receiving one. POST /orgs/:id/handoffs/:hid/answer with { answer } (accepted or declined) answers it, once. 403 fleet when the two are not in one fleet, 403 role or receiver_role when either may not read a memory it names, 409 exists for one sent before. Each step is a line in the organisation's read log.",
   },
   {
+    id: "live",
+    method: "GET",
+    path: "/api/connector/v1/live",
+    summary: "Live memory: a connection that stays open (server-sent events) and says when something this app may read changes, or that work waits for an agent. Ids only, never a title or a text.",
+    params: [["sub", "The name this subscriber keeps its place under: up to 40 letters, digits, - or _. Default main. Up to 10 for an app."]],
+    response: `event: hello
+data: { "appId": "...", "changes": true, "heartbeat": 20 }
+
+event: change
+id: 42
+data: { "id": "...", "seq": 42, "kind": "created", "place": "vault", "orgId": null, "folderId": "...", "memoryId": "...", "version": "2026-12-01T10:00:00.000Z", "at": "2026-12-01T10:00:00.004Z" }
+
+event: wake
+data: { "id": "..." }
+
+event: resync
+data: { "after": 12, "upTo": 40, "wakes": 0 }
+
+event: bye
+data: { "reason": "reconnect" }`,
+    notes:
+      "kind is created, changed, deleted or handoff; place is vault, space or org. seq grows by one for each event of this app. A comment line comes every 20 seconds, and after ten minutes the node says bye and the app connects again. resync means events after one number and up to another are gone: list again, then acknowledge upTo. Events are kept for 7 days, 5,000 at most. 403 live_off until the owner allows it or writes a rule, 403 app_paused while the app is paused, 429 live_many past 8 connections of one app, 503 live_full when the node holds as many as it can. Revoking or pausing the app ends the connection with that reason.",
+  },
+  {
+    id: "live-ack",
+    method: "POST",
+    path: "/api/connector/v1/live/ack",
+    summary: "Moves this subscriber's place on. Until then the same events come again after a reconnect.",
+    params: [
+      ["sub", "The same name as on the connection."],
+      ["seq", "Every event up to this number was dealt with. An older number changes nothing."],
+      ["listed", "true after a resync, once the app has listed again."],
+    ],
+    response: `{ "appId": "...", "acked": 42 }`,
+    notes: "404 no_subscriber when no connection was ever opened under this name.",
+  },
+  {
+    id: "live-wake",
+    method: "GET",
+    path: "/api/connector/v1/live/wake",
+    summary: "For an agent key: the id of the next wake that waits for this agent, or null.",
+    response: `{ "appId": "...", "id": "..." }`,
+    notes: "For a client that asks now and then instead of holding a connection.",
+  },
+  {
+    id: "live-wake-start",
+    method: "POST",
+    path: "/api/connector/v1/live/wakes/:id/start",
+    summary: "Takes a wake for a number of seconds. The rule's name and instruction are ciphertext for this agent.",
+    params: [["seconds", "How long the run may take, 10 to 3,900. When it is over and nothing was said, the wake is given out again, three times at most."]],
+    response: `{
+  "appId": "...", "id": "...", "ruleId": "...", "sealed": "v1...",
+  "scope": { "source": { "kind": "folder", "id": "..." }, "kinds": ["created"], "write": ["..."] },
+  "chain": "...", "depth": 1, "more": false, "until": "2026-12-01T10:10:00.000Z", "writes": ["..."],
+  "changes": [{ "kind": "created", "place": "vault", "orgId": null, "folderId": "...", "memoryId": "...", "version": "...", "at": "..." }]
+}`,
+    notes:
+      "sealed is an envelope under HKDF(secret, sigil:live:rule), with the rule's id and the hash of its scope as additional data. Changes the agent may no longer read are left out. While the wake runs, a write outside writes is 403 wake_scope. 409 wake_busy while another wake of this agent runs, 404 wake_gone when it is over. POST /live/wakes/:id/end with { result } (done, failed or released) ends it; 409 wake_over when its time had run out. Each wake is logged as handoff.",
+  },
+  {
     id: "protected-reads",
     method: "POST",
     path: "/api/connector/v1/read",
@@ -694,6 +754,9 @@ const errors: [string, string, string][] = [
   ["404", "not_found", "No such endpoint. Also no_seal and not_in_seal on the seal endpoints."],
   ["405", "method", "The endpoint exists, the method does not."],
   ["409", "not_sealed", "A proof was asked for an entry whose hour has not been sealed yet."],
+  ["403", "live_off", "Live memory: the owner has not let this app be told of changes, and no rule wakes it."],
+  ["403", "app_paused", "The owner paused this app or agent. Its key works again when they resume it."],
+  ["403", "wake_scope", "The rule that woke this agent does not let it write there."],
   ["410", "moved", "The vault moved to another node; to names it. Sign-ins, app keys and its public addresses answer this until the old node deletes it."],
   ["401", "capture_revoked", "The capture key was revoked or never existed."],
   ["403", "plain_off", "This capture key seals on the device; the owner has not allowed plain text for it."],
@@ -972,7 +1035,7 @@ export default function ApiReference() {
                 (with <code>/rotate</code> for a new folder key), <code>/api/apps</code> (with <code>/inbox</code> for suggestions),{" "}
                 <code>/api/proposals</code>, <code>/api/shares</code>, <code>/api/settings</code> (encrypted settings: the AI self&apos;s rules, the
                 model key, how the vault thinks), <code>/api/self</code> (ask links, and the open vault answering them), <code>/api/log</code>,{" "}
-                <code>/api/keyslots</code>, <code>/api/access</code> (requests to read a protected folder, and the owner&apos;s yes or no),{" "}
+                <code>/api/live</code> (the rules of live memory, and the switch for apps), <code>/api/keyslots</code>, <code>/api/access</code> (requests to read a protected folder, and the owner&apos;s yes or no),{" "}
                 <code>/api/sync</code> (live sync sources), <code>/api/public/self</code> (the public AI self and its public copy), <code>/api/meets</code>{" "}
                 (selves meet), <code>/api/rooms</code> (encrypted rooms), <code>/api/intros</code> (introductions), <code>/api/recovery</code> (recovery through people you trust), <code>/api/self/identity</code> (the self key&apos;s address and its signed statement), <code>/api/drafts</code> (the AI self&apos;s approval
                 queue), <code>/api/disclosures</code> (proofs of a fact), <code>/api/emergency</code> (the emergency card and its openings),{" "}

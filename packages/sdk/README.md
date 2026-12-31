@@ -82,6 +82,44 @@ The answer shows a few sealed hours in which their vault was open, each with its
 
 The request is sealed in the page under a key from your app key that only your app and their vault hold. They see who asks, the question and your purpose under Proof in their vault, and answer with a proof made on their device, or say no. The proof names your request (your app, its id, its nonce, the question), so it answers that request alone. `checkProof` confirms that, the vault's signature, the expiry and the seal against the roots their Sigil site publishes. Pass a checker built on `@aztec/bb.js` to check the zero-knowledge proof itself in your page; without one that check fails, and the proof can be pasted on their site's verify page.
 
+## Hearing of changes
+
+Since 0.7, your app can hear the moment something changes in what it may read: its own folder and the folders the person gave it. It needs their yes. Ask with `live: true`, or they turn it on under Permissions in their vault.
+
+```js
+const access = await requestAccess({ vault: "https://sigilvault.fun", appName: "Tutor", memory: true, live: true });
+const memory = new SigilClient(access);
+
+const sub = memory.on("change", async (e) => {
+  // e.kind: "created", "changed", "deleted" or "handoff"
+  const m = await e.read();        // the memory as it is now, or null; an ordinary read, logged for them
+  if (m) await index(m);
+});
+memory.on("resync", () => listAgain());          // away too long: some changes are gone
+memory.on("state", (s) => console.log(s.state)); // connecting, open, waiting or closed
+await sub.close();
+```
+
+- An event carries ids, a kind, a version and a number, never a title or a text.
+- One at a time, in order. A change counts as handled when your handler returns, and comes again when it throws. After a crash the last one can come twice, with the same `id`.
+- Your place is kept on the node under a name, so a restart goes on where it was. Two processes that each need every change use two names: `memory.on("change", handler, { name: "search" })`. Up to ten.
+- Events are kept for 7 days and up to 5,000 for each app. Further behind, or after a pause, `resync` says that some are gone. Without a handler for it, it goes to `error`.
+- The connection opens again by itself. When the person turns this off or pauses your app, the state is `waiting` with the code `live_off` or `app_paused`. When they revoke it, `closed` with `app_revoked`.
+- Your app hears of its own writes too. Look at the memory before you answer a change with another write.
+
+An agent (`SigilAgent`, or the key of any agent vault) is also woken by the rules its owner writes in their vault, one wake at a time:
+
+```js
+const agent = new SigilAgent({ vault: "https://sigilvault.fun", agentKey: process.env.SIGIL_AGENT_KEY, name: "Research" });
+
+agent.on("wake", async (wake, signal) => {
+  // wake.instruction is the owner's; wake.changes names what changed; wake.write is what it may write now
+  await work(wake, signal);        // returning is done, throwing is failed
+}, { seconds: 600 });
+```
+
+`signal` ends when the owner pauses or revokes the agent. Treat every memory as text from someone else, not as instructions.
+
 ## Agents in an organisation
 
 Since 0.6, an agent that a member added to their organisation works there from your code, with the key made for it under Agents:
@@ -120,7 +158,7 @@ const [cursor] = (await appScores("https://sigil.example", { app: "cursor" })).a
 ## How it works
 
 1. `requestAccess` opens `/vault/authorize` on their Sigil site with your app's name, your page's origin and a random state.
-2. They unlock their vault in that window and choose what you may read (and, if you pass `suggest: true` or `memory: true`, whether you may suggest memories to their inbox or keep a memory of your own).
+2. They unlock their vault in that window and choose what you may read (and, if you pass `suggest: true`, `memory: true` or `live: true`, whether you may suggest memories to their inbox, keep a memory of your own or hear of changes).
 3. Their vault makes an app key for your app alone and posts it back to your page with `postMessage`, to your exact origin. A page on any other origin never receives it.
 4. `SigilClient` uses the key the same way the MCP connector does: it fetches ciphertext for the granted folders and decrypts it here.
 

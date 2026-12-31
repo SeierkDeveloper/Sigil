@@ -723,6 +723,19 @@ An **agent vault** gives an agent (Cursor, Claude Code, any MCP client) its own 
 | `leave_handoff` | An encrypted note for its next session, or for the agents in a team space |
 | `pick_up_handoffs` | The notes waiting for it, marked as picked up |
 
+**Live memory** wakes an agent when something changes, instead of leaving it to ask. Under **Agents**, **Live memory**, you write a rule: what it waits for (a folder, a team space, an organisation's folder or tasks, or another agent finishing), what the agent should do, which folders it may write while it does it, how long changes are gathered and how often a day. The instruction is encrypted for you and that agent; the node reads only what the rule waits for and what it may write (`packages/core/src/live.ts`).
+
+```sh
+SIGIL_APP_KEY=sigil_app.<app id>.<secret> SIGIL_URL=<address of your Sigil site> \
+  node /path/to/Sigil/connector/dist/index.js live --save "Research" -- node work.mjs
+```
+
+The program gets your instruction and what changed on its standard input, with every memory quoted as data. The command comes only from that line or a file you name; there is no shell, one run at a time and a time limit. In a client that is open, `wait_for_work` and `finish_work` do the same, and an app with the SDK uses `memory.on("change", ...)` with the person's yes.
+
+What an agent writes can wake the next one. The node counts the chain (`web/src/server/live.ts`): no agent is woken by its own writing, a rule wakes its agent once in a chain, and a chain ends after six wakes in a row. Every wake and every stopped chain is a line in the read log. The connection is server-sent events that carry ids, a kind, a version and a number, never a title or a text (`web/src/server/livehub.ts`); each subscriber acknowledges and goes on from there after a break or a restart. Events are kept for seven days and up to 5,000 for each app, and one that falls further behind is told to list again.
+
+Limits: an agent wakes only where its connector or your app is running. The node is relied on to pass changes on, to count and to hold a run to the folders its rule names, until the run ends. Quoting does not make a model immune to a text written to steer it. Protected folders wake no one, and rules are not part of a bundle or a move.
+
 **Team spaces** are shared memories for several vaults and agents with read, write and admin roles. The space key is sealed to every member; member tags (a MAC under the space key) catch a member the server slipped in; removing someone gives the space a new key. Setup for Claude Code, Cursor, VS Code, Claude Desktop and other clients is in the [docs](web/src/app/docs/page.tsx) (`/docs#agents`).
 
 ```sh
@@ -817,6 +830,9 @@ To check a seal: `SIGIL_URL=https://sigilvault.fun SIGIL_SEAL_PUBLIC_KEY=<the ke
 | Someone asks your AI self what it should not answer | It uses only the link's folders; denied topics are refused before the model, phrases it must never say are filtered on the device. Rules written as words can be worked around, so give a link only folders you would be happy to see quoted. |
 | Your model provider | Sees the question and the memories given to it for each answer, under your key and its terms. |
 | An AI app or a person misuses text they were allowed to read | Sigil cannot control that. Share folders only with apps and people you trust. |
+| The server wants to change a rule that wakes an agent | The instruction is encrypted with a key from the agent's own secret and bound to what the rule waits for and may write. A changed rule does not open, and the agent does not act on it. |
+| A memory tries to become a command where an agent wakes | The command comes only from the user's own machine, no shell is started, and memories arrive on standard input as quoted data. A model can still be steered by what it reads, so a rule names the few folders the agent may write. |
+| Agents wake each other in circles | The node counts each chain and ends it: never by an agent's own writing, one wake for each rule, six in a row, and a daily ceiling for each rule. |
 | The server swaps a key during device pairing or slips a member into a team space | The pairing code is a hash of the device's key and both screens show a fingerprint; a member without a valid tag is flagged, and nothing is sealed to it. |
 | You lose your phone | Revoke it under Devices: its key slot and sessions end at once. Its offline copy is ciphertext. |
 | The server works with enough of your trusted people | They could release your legacy plan early. The server alone cannot open a share or a bundle. |
@@ -904,6 +920,8 @@ Sigil
 | `GET /api/connector/v1/agent` | An agent's own folder, tool rules and writable folders (agent key) |
 | `POST /api/connector/v1/remember`, `/forget` | Write or delete memories where the agent may write, logged (agent key) |
 | `GET`, `POST /api/connector/v1/handoffs` | Handoff notes waiting for it, or a new one (agent key) |
+| `GET /api/connector/v1/live`, `POST /live/ack` | Live memory: a connection that says when something this app may read changes, in ids, and the place it got to (app token) |
+| `GET /api/connector/v1/live/wake`, `POST /live/wakes/<id>/start`, `/end` | The work a rule of the owner has for an agent, taken and ended (agent key) |
 | `GET /api/connector/v1/spaces` | Its team spaces, the key sealed to it, members and memories (agent key) |
 | `GET /api/connector/v1/orgs`, `/orgs/<id>/folders/<id>/index`, `POST .../read` | Its organisations with the keys sealed to it, a folder's titles, memories: each read logged and sealed (agent key) |
 | `GET`, `POST /api/orgs`, `POST /api/orgs/<id>/members`, `/accept`, `/leave`, `/folders`, `/change` | Organisations: make one, invite, accept, leave, folders with a rule, and changes of people, roles and rules with their new keys |
@@ -1095,7 +1113,7 @@ Only what comes next. Everything already built is in the sections above and on t
 | 2 | **A model of you**: a personal model fine-tuned on your device from the folders you allow, weights encrypted in your vault; every lesson shown in plain words, one lesson or the whole model rolled back to a date; one model for every app through the connector | Next |
 | 5 | **The network of selves**: private matching so two selves learn only what they share; reputation from sealed agreements kept and broken; rooms where many selves meet, end to end encrypted; introductions sent only with your yes | Later |
 | 6 | **Recovery and inheritance**: recovery through people you trust (any three of five); a legacy self that speaks in your voice to the people you chose; time capsules that open on a date, an age or an event; a last instruction set carried out by the network | Later |
-| 8 | **Everywhere you are**: native apps for phones, computers and watches; glasses and wearables capturing hands-free; car and home. Direct sync between your own devices is live | In progress |
+| 8 | **Everywhere you are**: native apps for phones, computers and watches; glasses and wearables capturing hands-free; car and home. Built: direct sync between your own devices, and live memory, which wakes an agent when something changes | In progress |
 | 9 | **A network nobody can switch off**: nodes keeping encrypted, erasure-coded copies of each other's vaults, checked every hour; the protocol governed by the people who run and use it | Vision |
 | 10 | **The memory economy**: licensed knowledge packs and paid sessions with expert selves; your data offered at your price, revoked when you say; Sigil's own memory model trained only on what people chose to share; the network token, paid for network fees and burned on use | Vision |
 

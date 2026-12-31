@@ -100,6 +100,82 @@ describe("requestAccess", () => {
     f.post(VAULT, { type: "sigil:authorized", state: f.state(), appKey: key, memory: true });
     await expect(p).resolves.toEqual({ appKey: key, vault: VAULT, memory: true, appName: "Tutor" });
   });
+
+  it("asks to be told of changes, and says what the person chose", async () => {
+    for (const yes of [true, false]) {
+      const f = fakeWindow();
+      const p = requestAccess({ vault: VAULT, appName: "Tutor", live: true, window: f.w });
+      expect(new URL(f.opened[0]).searchParams.get("live")).toBe("1");
+      const key = formatAppKey("webapp123456", newAppSecret());
+      f.post(VAULT, { type: "sigil:authorized", state: f.state(), appKey: key, live: yes });
+      await expect(p).resolves.toEqual({ appKey: key, vault: VAULT, memory: false, live: yes, appName: "Tutor" });
+    }
+  });
+});
+
+describe("client.on", () => {
+  const change = (seq: number) => ({ id: `event-${String(seq).padStart(4, "0")}`, seq, kind: "created", place: "vault", orgId: null, folderId: "folder-0001", memoryId: `memory-${String(seq).padStart(4, "0")}`, version: "2030-01-01T00:00:00.000Z", at: "2030-01-01T00:00:00.000Z" });
+
+  /** A node that serves these frames once, then keeps the connection open and quiet. */
+  function node(frames: [string, unknown][]) {
+    const acks: unknown[] = [];
+    const opened: string[] = [];
+    const fetcher: Fetcher = async (input, init = {}) => {
+      const url = new URL(input);
+      if (url.pathname.endsWith("/live/ack")) return acks.push(JSON.parse(String(init.body))), Response.json({ ok: true });
+      if (!url.pathname.endsWith("/live")) return new Response("", { status: 404 });
+      opened.push(url.searchParams.get("sub")!);
+      const all = [["hello", {}] as [string, unknown], ...(opened.length === 1 ? frames : [])];
+      const body = new ReadableStream<Uint8Array>({
+        start: (c) => c.enqueue(new TextEncoder().encode(all.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join(""))),
+      });
+      return new Response(body, { headers: { "content-type": "text/event-stream" } });
+    };
+    const client = new SigilClient({ vault: VAULT, appKey: formatAppKey("webapp123456", newAppSecret()), fetch: fetcher });
+    return { client, acks, opened };
+  }
+  beforeEach(() => vi.useRealTimers());
+
+  it("calls the handler for each change in order, once, and keeps its place under the name it was given", async () => {
+    const n = node([["change", change(1)], ["change", change(2)], ["change", change(2)], ["change", change(3)]]);
+    const got: [number, string][] = [];
+    const sub = n.client.on("change", async (e) => void got.push([e.seq, e.memoryId]), { name: "server" });
+    await vi.waitFor(() => expect(n.acks).toHaveLength(1));
+    expect(got).toEqual([[1, "memory-0001"], [2, "memory-0002"], [3, "memory-0003"]]);
+    expect(n.acks[0]).toMatchObject({ sub: "server", seq: 3 });
+    expect(n.opened).toEqual(["server"]);
+    await sub.close();
+  });
+
+  it("does not acknowledge a change whose handler failed, and says so", async () => {
+    const n = node([["change", change(1)], ["change", change(2)]]);
+    const errors: string[] = [];
+    n.client.on("error", (e) => void errors.push(e.message));
+    const sub = n.client.on("change", async (e) => {
+      if (e.seq === 2) throw new Error("the disk is full");
+    });
+    await vi.waitFor(() => expect(n.acks).toHaveLength(1));
+    expect(n.acks[0]).toMatchObject({ sub: "main", seq: 1 });
+    expect(errors).toEqual(["the disk is full"]);
+    await sub.close();
+  });
+
+  it("never passes over changes that are gone: resync has its handler, or it is an error", async () => {
+    const gone: [string, unknown][] = [["resync", { after: 4, upTo: 9, wakes: 0 }]];
+    const quiet = node(gone);
+    const errors: unknown[] = [];
+    quiet.client.on("error", (e) => void errors.push((e as { code?: string }).code));
+    const a = quiet.client.on("change", () => undefined);
+    await vi.waitFor(() => expect(errors).toEqual(["resync"]));
+    await a.close();
+    const heard = node(gone);
+    const seen: unknown[] = [];
+    const b = heard.client.on("resync", (r) => void seen.push(r));
+    await vi.waitFor(() => expect(heard.acks).toHaveLength(1));
+    expect(seen).toEqual([{ after: 4, upTo: 9, wakes: 0 }]);
+    expect(heard.acks[0]).toMatchObject({ seq: 9, listed: true });
+    await b.close();
+  });
 });
 
 describe("SigilClient", () => {

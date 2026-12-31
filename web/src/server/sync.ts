@@ -9,6 +9,7 @@
 
 import type { StoredMemory } from "@sigil/core";
 import { tx, type Db } from "./db";
+import { asWriter, assertWakeWrites } from "./livewriter";
 import { HttpError, logRead, putMemoriesIn, type AppAuth } from "./store";
 
 type Row = Record<string, unknown>;
@@ -159,7 +160,8 @@ export function syncWrite(db: Db, auth: AppAuth, id: string, memories: StoredMem
       const e = where.get(auth.userId, m.id) as Row | undefined;
       if (e && String(e.folder_id) !== src.folderId) throw new HttpError(403, "That memory is in another folder.", "wrong_folder");
     }
-    putMemoriesIn(db, auth.userId, memories);
+    assertWakeWrites(db, auth.appId, [src.folderId], at.getTime());
+    asWriter(db, auth.appId, () => putMemoriesIn(db, auth.userId, memories));
     logRead(db, auth, "sync", `wrote-${id}`, memories.length, at);
     return memories.length;
   });
@@ -170,7 +172,10 @@ export function syncDelete(db: Db, auth: AppAuth, id: string, ids: string[], at 
     const src = appSource(db, auth, id);
     const del = db.prepare("DELETE FROM memories WHERE user_id = ? AND id = ? AND folder_id = ?");
     let n = 0;
-    for (const m of ids) n += Number(del.run(auth.userId, m, src.folderId).changes);
+    assertWakeWrites(db, auth.appId, [src.folderId], at.getTime());
+    asWriter(db, auth.appId, () => {
+      for (const m of ids) n += Number(del.run(auth.userId, m, src.folderId).changes);
+    });
     if (n) logRead(db, auth, "sync", `removed-${id}`, n, at);
     return n;
   });

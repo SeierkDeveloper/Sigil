@@ -7,6 +7,7 @@ import { plural } from "@/lib/format";
 import type { Api } from "./api";
 import * as ops from "./ops";
 import { createAgent } from "./agentOps";
+import { setChanges } from "./liveOps";
 import { errorText } from "./context";
 import { Notice, Spinner } from "./ui";
 
@@ -20,6 +21,8 @@ export interface ConsentRequest {
   suggest: boolean;
   /** The app also asks for a memory of its own: a folder in this vault that only it writes. */
   memory: boolean;
+  /** The app also asks to be told when something it may read changes. */
+  live: boolean;
 }
 
 const isLocal = (host: string) => host === "localhost" || host === "127.0.0.1" || host === "[::1]";
@@ -37,10 +40,10 @@ export function parseConsentRequest(search: string): ConsentRequest | null {
     origin = "";
   }
   if (!name || !origin || !/^[A-Za-z0-9_-]{16,128}$/.test(state)) return null;
-  return { name, origin, state, suggest: q.get("suggest") === "1", memory: q.get("memory") === "1" };
+  return { name, origin, state, suggest: q.get("suggest") === "1", memory: q.get("memory") === "1", live: q.get("live") === "1" };
 }
 
-type Answer = { type: "sigil:authorized"; state: string; appKey: string; vault: string; memory: boolean } | { type: "sigil:denied"; state: string };
+type Answer = { type: "sigil:authorized"; state: string; appKey: string; vault: string; memory: boolean; live: boolean } | { type: "sigil:denied"; state: string };
 
 function answer(request: ConsentRequest, message: Answer): boolean {
   const opener = window.opener as Window | null;
@@ -55,6 +58,7 @@ export function Consent({ api, vault, request }: { api: Api; vault: ops.Unlocked
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [suggest, setSuggest] = useState(false);
   const [memory, setMemory] = useState(true);
+  const [live, setLive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<null | "allowed" | "denied">(null);
@@ -136,7 +140,9 @@ export function Consent({ api, vault, request }: { api: Api; vault: ops.Unlocked
       } else {
         appKey = (await ops.connectApp(api, vault, { name, kind: "web" }, chosen, { canPropose: suggest, boxPublic: data.boxPublic })).appKey;
       }
-      if (!answer(request, { type: "sigil:authorized", state: request.state, appKey, vault: window.location.origin, memory: withMemory })) {
+      const told = request.live && live;
+      if (told) await setChanges(api, parseAppKey(appKey).appId, true);
+      if (!answer(request, { type: "sigil:authorized", state: request.state, appKey, vault: window.location.origin, memory: withMemory, live: told })) {
         throw new Error(`The app's window was closed. Revoke the new app under ${withMemory ? "Agents" : "Apps"} and start again from the app.`);
       }
       setDone("allowed");
@@ -215,6 +221,15 @@ export function Consent({ api, vault, request }: { api: Api; vault: ops.Unlocked
           </span>
         </label>
       ) : null}
+      {request.live ? (
+        <label className="checkbox suggest-toggle" data-testid="consent-live">
+          <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} />
+          <span>
+            May be told when something changes
+            <span className="field-hint">Only in what you let it read, and only that something changed. To read it, it asks as always.</span>
+          </span>
+        </label>
+      ) : null}
       <div className="consent-terms">
         <ul className="consent-list" data-kind="can" aria-label="What it can do">
           {request.memory ? (
@@ -228,6 +243,11 @@ export function Consent({ api, vault, request }: { api: Api; vault: ops.Unlocked
           {request.suggest ? (
             <li data-off={suggest ? undefined : "true"}>
               <CheckIcon /> Suggest memories, if you allow it
+            </li>
+          ) : null}
+          {request.live ? (
+            <li data-off={live ? undefined : "true"}>
+              <CheckIcon /> Hear that something changed, if you allow it
             </li>
           ) : null}
           <li>

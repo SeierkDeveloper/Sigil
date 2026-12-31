@@ -118,6 +118,7 @@ export const stages: Stage[] = [
     summary: "Sigil in every device you carry and every place you live, without a central server in the middle.",
     built: [
       "Your own devices sync directly with each other: devices of one vault that are open on the same network exchange changes over a direct, encrypted connection, and the node only introduces them with a sealed note it cannot read or change. With the node away they connect by a code, changes made offline wait sealed on the device and reach the node once, and when two devices changed the same memory the version that did not win is kept (live 25 Dec)",
+      "Live memory: agents and apps hear of a change wherever they run, on your own computer or a server, and the right agent wakes by itself with an instruction the node cannot read. What one agent writes can wake the next, in a chain the node counts and ends, and every wake is in your read log (live 31 Dec)",
     ],
     items: [
       "Native apps for phones, computers and watches",

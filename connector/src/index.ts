@@ -20,6 +20,9 @@
 //                                   Slack) the owner gave this app in sync, back the
 //                                   vault up when the owner allowed it, and an
 //                                   Obsidian vault through the inbox when a folder is named
+//   sigil-connector live -- program arguments
+//                                   run a program of yours each time a rule in the vault wakes this
+//                                   agent (live.ts says how it is kept safe)
 
 import { createServer as createHttpServer, type IncomingMessage } from "node:http";
 import { randomBytes } from "node:crypto";
@@ -27,7 +30,7 @@ import { isLoopbackHost, isSafeBaseUrl, samePath } from "./net";
 import { connectOnThisComputer } from "./connect";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { VaultReader } from "./reader";
+import { ReaderError, VaultReader } from "./reader";
 import { embedSettings, loadEmbedder } from "./embed";
 import { CONNECTOR_VERSION, createServer } from "./server";
 import { SelfAgent } from "./self";
@@ -36,6 +39,7 @@ import { BackupWorker } from "./backup";
 import { OrgAgent } from "@sigil/core";
 import { AgentMemory } from "./agent";
 import { SyncWorker } from "./sync";
+import { LiveWork, readLiveArgs, runLive, type LiveConfig } from "./live";
 import { ActingClient } from "./acting";
 import { OwnerAsker, TelegramNode } from "./telegram";
 import { ProofAsker } from "./proofs";
@@ -70,6 +74,9 @@ function help(): never {
       "  sigil-connector --telegram           run as your own Telegram node (add --self to answer ask links too)",
       "  sigil-connector --watch              keep the live sync sources you gave this app in sync, and back the vault up if you allowed it",
       "  sigil-connector --watch <folder>     also suggest new and changed Obsidian notes to the inbox",
+      "  sigil-connector live -- PROGRAM ARGS run a program of yours each time a rule in the vault wakes this agent; it gets the",
+      "                                       instruction and what changed on its standard input (--timeout N, --save FOLDER to",
+      "                                       keep what it prints, --file, --with-key, --name NAME, or --config FILE)",
       "  sigil-connector connect --source ID  sign a live sync source in on this computer (Slack, or Google when its",
       "                                       client needs a secret: set SIGIL_SLACK_CLIENT_ID and SIGIL_SLACK_CLIENT_SECRET",
       "                                       or SIGIL_GOOGLE_CLIENT_ID and SIGIL_GOOGLE_CLIENT_SECRET here; never sent to Sigil)",
@@ -92,8 +99,11 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 }
 
 async function main() {
-  if (process.argv.includes("--help") || process.argv.includes("-h")) help();
-  if (process.argv.includes("--version")) {
+  // After "live --", everything is the user's own program: its --help is not ours.
+  const program = process.argv[2] === "live" ? process.argv.indexOf("--") : -1;
+  const mine = program < 0 ? process.argv : process.argv.slice(0, program);
+  if (mine.includes("--help") || mine.includes("-h")) help();
+  if (mine.includes("--version")) {
     process.stdout.write(`${CONNECTOR_VERSION}\n`);
     process.exit(0);
   }
@@ -137,6 +147,37 @@ async function main() {
     } catch (err) {
       fail((err as Error).message);
     }
+  }
+
+  if (process.argv[2] === "live") {
+    let config: LiveConfig;
+    try {
+      config = readLiveArgs(process.argv.slice(3));
+      if (!(await AgentMemory.detect(reader))) fail("This key does not belong to an agent. Rules wake agents: make one in your vault, under Agents.");
+    } catch (err) {
+      fail((err as Error).message);
+    }
+    const agent = new AgentMemory(reader);
+    agent.name = () => "sigil-connector live";
+    const orgs = new OrgAgent(reader.appSecret, (method, path, body) => reader.request(method, path, body), agent.name);
+    // A folder of the vault or a space by that name first, then one of an organisation.
+    const save = async (m: { title: string; body: string; folder: string }): Promise<unknown> => {
+      try {
+        return await agent.remember(m);
+      } catch (err) {
+        if (!(err instanceof ReaderError) || err.fromServer || err.code !== "read_only") throw err;
+        return orgs.write(m).catch(() => {
+          throw err;
+        });
+      }
+    };
+    process.stderr.write(`sigil-connector ${CONNECTOR_VERSION} live (stop with Ctrl+C)\n`);
+    const stop = new AbortController();
+    process.on("SIGINT", () => stop.abort());
+    process.on("SIGTERM", () => stop.abort());
+    const why = await runLive(reader, { reader, agent, orgs }, { config, signal: stop.signal, log: (l) => process.stderr.write(`sigil-connector: ${l}\n`), save });
+    if (why === "closed") process.exit(0);
+    fail(why === "app_revoked" ? "This agent's key was revoked." : why === "moved" ? "This vault moved to another Sigil node. Use its new address." : `The connection ended (${why}).`);
   }
 
   if (process.argv.includes("--telegram")) {
@@ -252,9 +293,10 @@ async function main() {
   // One for the whole run: it remembers which folder a memory was seen in, also between the requests of --http.
   let caller = () => "An agent";
   const orgs = isAgent ? new OrgAgent(reader.appSecret, (method, path, body) => reader.request(method, path, body), () => caller()) : undefined;
+  const live = isAgent && orgs ? new LiveWork(reader, { reader, agent: new AgentMemory(reader), orgs }) : undefined;
   const serve = () => {
     const agent = isAgent ? new AgentMemory(reader) : undefined;
-    const server = createServer(reader, self, agent, acting, new OwnerAsker(reader), new ProofAsker(reader), orgs);
+    const server = createServer(reader, self, agent, acting, new OwnerAsker(reader), new ProofAsker(reader), orgs, live);
     caller = () => server.server.getClientVersion()?.name?.slice(0, 80) || "An agent";
     if (agent) agent.name = caller;
     return server;

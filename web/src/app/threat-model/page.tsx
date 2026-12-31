@@ -10,6 +10,26 @@ export const metadata: Metadata = {
 
 const covered = [
   {
+    threat: "Sigil's server wants to read or write a rule that wakes your agent",
+    answer:
+      "The instruction and the name of a rule are encrypted with a key made from that agent's own secret, which the server never has, and are bound to what the rule waits for and what it may write. The server cannot read one or make one, and a rule it changed does not open, so the agent does not act on it.",
+  },
+  {
+    threat: "A connected app watches for folders it was not given",
+    answer:
+      "An app is told of a change only if it could read that memory at that moment. Nothing is sent about any other folder, protected ones included, and each app's events are numbered on their own, so the numbers do not show that there are others. Pausing or revoking an app closes its connections at once and empties what waited for it.",
+  },
+  {
+    threat: "A memory carries text meant to run as a command where an agent wakes",
+    answer:
+      "The program the connector starts comes only from your own command line or file. No shell is started, and nothing from the vault is in the program's arguments or environment. Memories arrive on its standard input, quoted as data.",
+  },
+  {
+    threat: "Agents wake each other without end",
+    answer:
+      "The server counts every chain. An agent is not woken by its own writing, a rule wakes its agent once in a chain, a chain ends after six wakes in a row, and each rule has a daily ceiling. Your read log says when a chain was stopped and why.",
+  },
+  {
     threat: "Sigil's server tries to read or join your devices' direct sync",
     answer:
       "It only passes on introductions sealed with a key made from your vault key and signed by a device key, so it cannot read or change one, and an entry on the device list counts only if your vault key opens it. Each introduction names the certificate of the connection it is for, and both devices check it and sign again over the channel before anything is exchanged.",
@@ -226,6 +246,16 @@ const covered = [
 ];
 
 const notCovered = [
+  {
+    threat: "A memory written to steer the agent a rule wakes",
+    answer:
+      "The connector tells the model which part is your instruction and quotes the rest as data. That makes such a text easier to resist, not harmless: a model can still follow it. What it can do is bounded by the folders the rule lets it write and by what your own program does with its answer.",
+  },
+  {
+    threat: "A server that is late with a wake",
+    answer:
+      "It is relied on to pass changes on and to count chains and ceilings. It could hold a wake back, give it out twice, or give an agent an older version of a rule you wrote. What an agent then reads and writes still goes through its own rights.",
+  },
   {
     threat: "A removed device that stayed offline",
     answer:

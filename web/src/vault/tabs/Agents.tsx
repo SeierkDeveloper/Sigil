@@ -14,6 +14,8 @@ import { errorText, useVault } from "../context";
 import { AppMark } from "../marks";
 import { CopyButton, Empty, Fingerprint, Notice, Spinner } from "../ui";
 import { PrivacyScoreCard } from "../Score";
+import { ChangesToggle, LiveRules, PauseButton, useLive, type Live } from "./LiveRules";
+import { setChanges } from "../liveOps";
 
 const CLIENTS: { kind: AppKind; label: string }[] = [
   { kind: "cursor", label: "Cursor" },
@@ -31,6 +33,7 @@ const TOOL_TEXT: Record<keyof AgentRules, { label: string; hint: string }> = {
 
 export function AgentsTab() {
   const { data } = useVault();
+  const live = useLive();
   const [making, setMaking] = useState(false);
   const [created, setCreated] = useState<{ appKey: string; kind: AppKind; name: string } | null>(null);
   const rows = data.agents.map((a) => ({ agent: a, app: data.apps.find((x) => x.id === a.appId) })).filter((r) => r.app);
@@ -77,10 +80,12 @@ export function AgentsTab() {
       ) : (
         <ul className="list agent-list">
           {rows.map((r) => (
-            <AgentRow key={r.agent.appId} agent={r.agent} app={r.app!} />
+            <AgentRow key={r.agent.appId} agent={r.agent} app={r.app!} live={live} />
           ))}
         </ul>
       )}
+
+      <LiveRules live={live} />
 
       <Spaces />
     </div>
@@ -295,7 +300,7 @@ function AgentKeyPanel({ appKey, kind, name, onDone }: { appKey: string; kind: A
   );
 }
 
-function AgentRow({ agent, app }: { agent: agents.AgentView; app: ops.AppView }) {
+function AgentRow({ agent, app, live }: { agent: agents.AgentView; app: ops.AppView; live: Live }) {
   const { api, vault, data, reload } = useVault();
   const [editing, setEditing] = useState(false);
   const [notes, setNotes] = useState<agents.OwnerHandoff[] | null>(null);
@@ -305,7 +310,8 @@ function AgentRow({ agent, app }: { agent: agents.AgentView; app: ops.AppView })
   const home = data.folders.find((f) => f.id === agent.homeFolderId);
   const write = new Set(app.writeIds.filter((id) => id !== agent.homeFolderId));
   const read = new Set(app.folderIds.filter((id) => id !== agent.homeFolderId && !write.has(id)));
-  const [draft, setDraft] = useState({ read, write, rules: agent.rules });
+  const state = live.view?.apps.find((a) => a.appId === app.id);
+  const [draft, setDraft] = useState({ read, write, rules: agent.rules, changes: false });
   const names = (ids: Set<string>) => data.folders.filter((f) => ids.has(f.id)).map((f) => f.name);
   const own = data.memories.filter((m) => m.folderId === agent.homeFolderId).length;
 
@@ -326,7 +332,7 @@ function AgentRow({ agent, app }: { agent: agents.AgentView; app: ops.AppView })
       <div className="list-row-main">
         <p className="list-row-title">
           <AppMark kind={app.kind} /> {app.name}
-          <span className="badge">{app.revokedAt ? "Revoked" : "Active"}</span>
+          <span className="badge">{app.revokedAt ? "Revoked" : state?.pausedAt ? "Paused" : "Active"}</span>
         </p>
         <p className="list-row-meta">
           Own folder {home?.name ?? "deleted"} with {plural(own, "memory", "memories")}.
@@ -341,6 +347,7 @@ function AgentRow({ agent, app }: { agent: agents.AgentView; app: ops.AppView })
               {agent.rules[k] ? "" : ": off"}
             </span>
           ))}
+          {state?.changes ? <span className="chip chip-strong">Told of changes</span> : null}
         </p>
         {!app.revokedAt ? <PrivacyScoreCard app={app} /> : null}
         {error ? <Notice kind="error">{error}</Notice> : null}
@@ -348,6 +355,7 @@ function AgentRow({ agent, app }: { agent: agents.AgentView; app: ops.AppView })
           <div className="subpanel">
             <FolderModes read={draft.read} write={draft.write} exclude={agent.homeFolderId} onChange={(r, w) => setDraft((d) => ({ ...d, read: r, write: w }))} idPrefix={`agent-${app.id}`} />
             <RulesPicker rules={draft.rules} onChange={(r) => setDraft((d) => ({ ...d, rules: r }))} idPrefix={`agent-${app.id}-rule`} />
+            {state ? <ChangesToggle id={`agent-${app.id}-changes`} checked={draft.changes} onChange={(on) => setDraft((d) => ({ ...d, changes: on }))} /> : null}
             <div className="row">
               <button
                 type="button"
@@ -357,6 +365,8 @@ function AgentRow({ agent, app }: { agent: agents.AgentView; app: ops.AppView })
                   void act(async () => {
                     const folders = data.folders.filter((f) => f.id === agent.homeFolderId || draft.read.has(f.id) || draft.write.has(f.id));
                     await agents.updateAgent(api, vault, app, agent, folders, draft.write, draft.rules);
+                    if (state && draft.changes !== state.changes) await setChanges(api, app.id, draft.changes);
+                    await live.reload();
                     setEditing(false);
                     await reload();
                   })
@@ -419,9 +429,17 @@ function AgentRow({ agent, app }: { agent: agents.AgentView; app: ops.AppView })
         <div className="list-row-actions">
           {!app.revokedAt ? (
             <>
-              <button type="button" className="button button-small" onClick={() => setEditing(true)}>
+              <button
+                type="button"
+                className="button button-small"
+                onClick={() => {
+                  setDraft({ read, write, rules: agent.rules, changes: state?.changes ?? false });
+                  setEditing(true);
+                }}
+              >
                 Permissions
               </button>
+              <PauseButton app={app} live={live} onError={setError} />
               <button
                 type="button"
                 className="button button-small"

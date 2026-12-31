@@ -10,6 +10,27 @@ export interface Release {
 
 export const releases: Release[] = [
   {
+    date: "2026-12-31",
+    title: "Live memory wakes the right agent when something changes",
+    area: "Agents",
+    summary:
+      "Until now every agent had to come and ask for memory. Now you write a rule, when this folder changes, wake this agent, and it starts by itself with your instruction. What one agent writes can wake the next, in a chain the node counts and ends. The node learns that something changed and in which folder, and never what it says.",
+    items: [
+      "Under Agents, Live memory, a rule names what it waits for, which changes count, what the agent should do and which folders it may write while it does it. It can wait for a folder, a team space, a folder of an organisation, a task handed over there or another of your agents finishing a run. Only you make or change a rule, and it never gives an agent more than it has",
+      "Your instruction is encrypted with a key from that agent's own secret and bound to the rest of the rule. The node cannot read or write one, and a rule it changed does not open",
+      "Changes are gathered until ten seconds pass without another, or as long as you choose, so a burst of edits is one wake. A rule wakes its agent up to 20 times a day unless you set another number. What comes later waits until 00:00 UTC",
+      "The agent reads what changed through the same calls as before, so its folders, protected folders, budgets, pauses and the read log hold as they did. It is told nothing about a folder it cannot read",
+      "An agent is not woken by its own writing, a rule wakes its agent once in a chain, and a chain ends after six wakes in a row. Each wake, how it ended, and each stopped chain with the reason is a line in your read log, sealed with the hour",
+      "An agent that was away gets what it missed, in order, also after the node was started again. Events are kept for seven days and up to 5,000 for each app. One that falls further behind is told so and lists again",
+      "You can pause any app or agent now. Its key opens nothing, its connections close at once and what waited for it is let go. Revoking does the same",
+      "sigil-connector live starts a program of yours for every wake (sigil-connector 0.12.0). What it runs comes only from your own command line or file, with no shell, one run at a time and a time limit. The instruction and the memories arrive on its standard input, the memories quoted as data. An open MCP client can wait with wait_for_work instead",
+      "An app built with the SDK can hear of changes with memory.on, for its own folder and the folders a person gave it, once that person says yes (sigil-memory 0.7.0)",
+      "Where it ends. An agent wakes only where its connector or your app is running, and Sigil calls no model for it. Quoting a memory as data does not make a model immune to what it says. What a rule lets an agent write holds until the run ends, and after that the agent has its own rights again",
+      "Also where it ends. The node is relied on to pass changes on and to count, and it could hold a wake back. Protected folders wake no one. In an organisation only the member an agent belongs to writes rules for it. Rules do not move with a vault to another node",
+      "The hourly seals are published again when one confirmation from the chain gets lost. Before, a single lost confirmation held up every seal after it",
+    ],
+  },
+  {
     date: "2026-12-25",
     title: "Your devices sync directly with each other",
     area: "Devices",
